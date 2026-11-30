@@ -58,6 +58,39 @@ namespace PerkeleRim
         // wrench's size from it while it lies open, so bolting the Satsuma needs it at hand.
         public const float ToolX = 230f, ToolY = -60f;
 
+        // MSC's tools for the car, which come with it (MSC's GarageMover moves and keeps them like the
+        // parts), by their object names under MSC's ITEMS: the spanner set laid flat, the floor jack and
+        // the engine hoist standing (Upright; TiltX is the turn about Unity's X its root stands with in
+        // MSC's scene), Along their heading (radians clockwise from the bay's +X).
+        public struct Tool
+        {
+            public string Name;
+            public float X, Y, Along;
+            public bool Upright;
+            public float TiltX;
+            public Tool(string name, float x, float y, float along, bool upright, float tiltX)
+            { Name = name; X = x; Y = y; Along = along; Upright = upright; TiltX = tiltX; }
+        }
+
+        // The floor jack by the front left wheel; the engine hoist in front of the body's nose, its arm
+        // toward the car.
+        public const float JackX = 150f, JackY = -150f, JackAlong = 0f;
+        public const float HoistX = 330f, HoistY = 60f, HoistAlong = Half;
+
+        public static readonly Tool[] Tools =
+        {
+            new Tool("spanner set(itemx)", ToolX, ToolY, 0f, false, 0f),
+            new Tool("floor jack(itemx)", JackX, JackY, JackAlong, true, 0f),
+            new Tool("motor hoist(itemx)", HoistX, HoistY, HoistAlong, true, -90f),
+        };
+
+        public static int ToolIndex(string name)
+        {
+            for (int i = 0; i < Tools.Length; i++)
+                if (Tools[i].Name == name) return i;
+            return -1;
+        }
+
         // The garage board: an activator (Skyrim's war map, CivilWarMap01: 136 x 100, flat)
         // lying on a low table (CommonShelf04: 134 x 54, 63 tall) in the near back corner, long side
         // along X.

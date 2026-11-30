@@ -156,6 +156,33 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheToolsAreFoundByNameAndTheJackAndHoistStandClearOfEverything()
+        {
+            Assert.That(SatsumaBay.ToolIndex("spanner set(itemx)"), Is.EqualTo(0));
+            Assert.That(SatsumaBay.ToolIndex("floor jack(itemx)"), Is.GreaterThan(0));
+            Assert.That(SatsumaBay.ToolIndex("motor hoist(itemx)"), Is.GreaterThan(0));
+            Assert.That(SatsumaBay.ToolIndex("car jack(itemx)"), Is.EqualTo(-1), "the boot's scissor jack stays with MSC");
+            Assert.That(SatsumaBay.Tools[0].Upright, Is.False, "the spanner set lies flat");
+            // Room each standing tool takes on the floor, from its middle (units): the jack's 0.9 m, the hoist's 1.4 m legs.
+            var room = new Dictionary<string, float> { ["floor jack(itemx)"] = 40f, ["motor hoist(itemx)"] = 70f };
+            foreach (var tool in SatsumaBay.Tools.Where(t => t.Upright))
+            {
+                float r = room[tool.Name];
+                Assert.That(Math.Abs(tool.X), Is.LessThanOrEqualTo(SatsumaBay.FloorX.Max() + SatsumaBay.FloorHalf - r), tool.Name);
+                Assert.That(Math.Abs(tool.Y), Is.LessThanOrEqualTo(SatsumaBay.FloorHalf - r), tool.Name);
+                bool onBody = Math.Abs(tool.X - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + r && Math.Abs(tool.Y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + r;
+                Assert.That(onBody, Is.False, $"{tool.Name} under the body");
+                foreach (var shelf in SatsumaBay.Shelves)
+                    Assert.That(InShelf(shelf, tool.X, tool.Y, r), Is.False, $"{tool.Name} in a shelf");
+                Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), tool.X, tool.Y, r), Is.False, $"{tool.Name} on the board's table");
+                foreach (var s in SatsumaBay.Slots.Where(s => s.Kind == SatsumaBay.Kind.Floor))
+                    Assert.That(Math.Sqrt(Math.Pow(s.X - tool.X, 2) + Math.Pow(s.Y - tool.Y, 2)), Is.GreaterThanOrEqualTo(r + 30f), $"{tool.Name} on a floor slot");
+                foreach (var other in SatsumaBay.Tools.Where(t => t.Name != tool.Name))
+                    Assert.That(Math.Sqrt(Math.Pow(other.X - tool.X, 2) + Math.Pow(other.Y - tool.Y, 2)), Is.GreaterThanOrEqualTo(r + 30f), $"{tool.Name} on the {other.Name}");
+            }
+        }
+
+        [Test]
         public void ShelvesDontOverlapEachOtherOrTheBody()
         {
             var shelves = SatsumaBay.Shelves;

@@ -11,6 +11,7 @@
 #include "look_at.h"
 #include "model/ModelView.h"
 #include "parts/PartTable.h"
+#include "parts/ToolTable.h"
 #include "player/PlayerSync.h"
 #include "shot/Shot.h"
 #include "shout.h"
@@ -123,6 +124,29 @@ namespace PerkeleRim::TestKit
                 throw Error(std::format("no one Satsuma part named '{}' (MSC has {}: {})", a_name, table.Size(), names));
             }
             return *part;
+        }
+
+        // MSC's floor jack or engine hoist as MSC last reported it (ToolState).
+        Json DescribeTool(const Tools::Tool& a_tool)
+        {
+            return JsonObject{ { "tool", Tools::Name(a_tool.tool) }, { "placed", a_tool.Placed() }, { "raised", a_tool.Raised() },
+                { "atLoad", a_tool.AtLoad() }, { "hooked", a_tool.Hooked() }, { "hookBolted", a_tool.HookBolted() }, { "lift", a_tool.lift },
+                { "tightness", a_tool.tightness }, { "tightnessFull", a_tool.tightnessFull }, { "heading", a_tool.heading * 57.29578f },
+                { "x", a_tool.position[0] }, { "y", a_tool.position[1] }, { "z", a_tool.position[2] },
+                { "pointX", a_tool.point[0] }, { "pointY", a_tool.point[1] }, { "pointZ", a_tool.point[2] } };
+        }
+
+        const Tools::Tool& FindTool(std::string_view a_name)
+        {
+            const auto which = Tools::Named(a_name);
+            if (which == 0) {
+                throw Error(std::format("no tool named '{}': jack or hoist", a_name));
+            }
+            const auto* tool = ToolTable::Get().Find(which);
+            if (!tool) {
+                throw Error(std::format("MSC hasn't reported its {} (it does while it has the player)", Tools::Name(which)));
+            }
+            return *tool;
         }
 
         // [Test] MSC=1: the session is ready once MSC has the player standing on its island and has gone quiet sending
@@ -955,6 +979,24 @@ namespace PerkeleRim::TestKit
                         return JsonObject{ { "parts", table.Size() }, { "installed", table.Installed() } };
                     }
                     return DescribePart(FindPart(name));
+                });
+
+            SkseTestKit::AddCommand("pr.tool", "<name>",
+                "MSC's floor jack or engine hoist (name: jack or hoist) as Skyrim last got it (ToolState): where it stands and works (the jack's lift pad, the "
+                "hoist's hook), its lift (the jack's, m; the hoist's arm angle, MSC's 330..380), raised (the jack can't be moved), and the "
+                "hoist's hook: at the block, the block on it, its bolts (tightness, hooked from tightnessFull)",
+                [](Call& a_call) -> Json { return DescribeTool(FindTool(a_call.Text("name"))); });
+
+            // pr.tool:<jack|hoist>: where the tool works (the jack's lift pad, the hoist's hook), facing the way its handle or
+            // arm points, its state as the details of every probe.
+            SkseTestKit::AddTarget("pr.tool", "<jack|hoist>", "MSC's floor jack (its lift pad) or engine hoist (its hook), facing its handle or arm, its state as details",
+                [](std::string_view a_name) {
+                    const auto& tool = FindTool(a_name);
+                    if (!tool.Placed() || tool.generation != PlayerSync::Generation()) {
+                        throw Error(std::format("the {} isn't on the island MSC has Kumpo on now", Tools::Name(tool.tool)));
+                    }
+                    return SkseTestKit::Place{ .x = tool.point[0], .y = tool.point[1], .z = tool.point[2], .heading = tool.heading,
+                        .details = DescribeTool(tool) };
                 });
 
             // pr.part:<name>: where one of the Satsuma's parts is, with MSC's bolt state as the details of every probe.

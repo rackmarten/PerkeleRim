@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 58;
+    inline constexpr std::uint32_t kProtocolVersion = 61;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -473,6 +473,7 @@ namespace PerkeleRim::Protocol
         GarageBay = 40,        // Skyrim -> MSC
         GarageDone = 41,       // MSC -> Skyrim
         PartState = 42,        // MSC -> Skyrim (v58)
+        ToolState = 43,        // MSC -> Skyrim (v61)
     };
 
     struct MessageHeader
@@ -938,6 +939,33 @@ namespace PerkeleRim::Protocol
         char          name[kPartNameMax];  // UTF-8
     };
 
+    // ToolState (v61): MSC's floor jack or engine hoist as MSC has it (protocol/cpp/tools.h, msc/src/Game/ToolLink.cs):
+    // where it stands, how high it lifts and, the hoist, what hangs on its hook. MSC moves both itself (the player
+    // pumps them through MSC's own Use and Usage FSMs); this only reports them. Sent while MSC has the player, when a
+    // flag changes, the lift moves more than kToolLiftMoved, the tool moves more than kPartMoved or the anchor changes,
+    // and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
+    inline constexpr std::uint32_t kToolJack = 1;          // ToolState.tool: ITEMS/floor jack(itemx)
+    inline constexpr std::uint32_t kToolHoist = 2;         // ITEMS/motor hoist(itemx)
+    inline constexpr std::uint32_t kToolPlaced = 0x1;      // position and point are valid: on the current anchor's island
+    inline constexpr std::uint32_t kToolRaised = 0x2;      // the jack's lift is up (its CheckLift in Lift UP: it can't be moved)
+    inline constexpr std::uint32_t kToolAtLoad = 0x4;      // the hoist's hook triggers both touch the block's hoist points (Hook.Trigger1, Trigger2)
+    inline constexpr std::uint32_t kToolHooked = 0x8;      // the engine block hangs on the hoist's hook
+    inline constexpr std::uint32_t kToolHookBolted = 0x10; // the hook's bolts are in (Hook.HoistBolted: BoltCheck at BoltedYES)
+    inline constexpr float         kToolLiftMoved = 0.01f; // the lift (m, or degrees on the hoist) moves this much before it is sent again
+
+    struct ToolState
+    {
+        std::uint32_t tool;          // kToolJack, kToolHoist
+        std::uint32_t flags;         // kTool*
+        std::uint32_t generation;    // WorldspaceChange.generation the position is for
+        float         position[3];   // the tool's root (on the floor), Skyrim world units, with kToolPlaced
+        float         point[3];      // where it works: the jack's lift pad, the hoist's hook; Skyrim world units
+        float         heading;       // radians, Skyrim's (clockwise from north): the way the jack's handle or the hoist's arm points
+        float         lift;          // the jack's lift above its lowest (m, 0 to 0.38); the hoist's arm angle (MSC's Usage Angle, degrees, 330 to 380)
+        float         tightness;     // the hoist's hook bolts (its BoltCheck Tightness, 0 to 16); 0 on the jack
+        float         tightnessFull; // BoltCheck.BoltedYES: hooked from there; 0 on the jack
+    };
+
     // Shopping at Teimo's stall (v52, protocol/cpp/teimo_shop.h, msc/src/Link/StallShop.cs): the
     // stall's goods are MSC's own shop goods, set out on MSC's island where the stall stands. Kumpo
     // carries them to the counter with MSC's hand, pays Teimo (E on him) in MSC's money, which is
@@ -1349,6 +1377,15 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(PartState, object) == 36);
     static_assert(offsetof(PartState, length) == 40);
     static_assert(offsetof(PartState, name) == 44);
+    static_assert(sizeof(ToolState) == 52);
+    static_assert(offsetof(ToolState, flags) == 4);
+    static_assert(offsetof(ToolState, generation) == 8);
+    static_assert(offsetof(ToolState, position) == 12);
+    static_assert(offsetof(ToolState, point) == 24);
+    static_assert(offsetof(ToolState, heading) == 36);
+    static_assert(offsetof(ToolState, lift) == 40);
+    static_assert(offsetof(ToolState, tightness) == 44);
+    static_assert(offsetof(ToolState, tightnessFull) == 48);
     static_assert(sizeof(GarageBay) == 32);
     static_assert(offsetof(GarageBay, position) == 8);
     static_assert(offsetof(GarageBay, heading) == 20);

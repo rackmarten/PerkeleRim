@@ -26,6 +26,7 @@
 #include "needs/NeedEffects.h"
 #include "particle/ParticleView.h"
 #include "parts/PartTable.h"
+#include "parts/ToolTable.h"
 #include "people/People.h"
 #include "piss_tap.h"
 #include "play_mode.h"
@@ -400,6 +401,7 @@ namespace PerkeleRim::PlayerSync
             }
             state.owned = true;
             PartTable::Clear();  // MSC sends every part again now; one a restarted MSC no longer has goes
+            ToolTable::Clear();  // and its floor jack and engine hoist
             Death::Hide();
             Death::OnHandover();
             state.statTime = 0.0f;
@@ -915,6 +917,10 @@ namespace PerkeleRim::PlayerSync
                 }
                 if (a_type == Protocol::MessageType::PartState) {
                     PartTable::OnMessage(a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::ToolState) {
+                    ToolTable::OnMessage(a_data, a_size);
                     return;
                 }
                 if (a_type == Protocol::MessageType::GarageDone) {

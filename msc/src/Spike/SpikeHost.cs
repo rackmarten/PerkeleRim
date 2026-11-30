@@ -58,6 +58,10 @@ namespace PerkeleRim.Spike
     //                        look trigger_door_left (a part's place on the car), look door left(Clone) BoltPM #2
     //                        (#n: the n-th in a fixed order, by path and place among siblings; a trailing $: the
     //                        path ends with the last word, look door left(Clone)$ for the part's own collider)
+    //   jack <corner> [in] [back]  the floor jack, its lift down, rolled under that corner of the Satsuma (jack fl), its
+    //                        handle out to the side (ToolSpike)
+    //   hoist <words>        the engine hoist to the job: with an empty hook, that loose part set upright under it (hoist
+    //                        block); with the block on it, rolled so the block hangs over that place (hoist CarMotorPivot)
     //   textures <name>      read an object's model (GameObject.Find) without sending it and log it
     //   shot                 MSC's view to <MSC>/PerkeleRim_shot.png, the way F11 saves it (ViewShot)
     //   override on|off      InputShim on/off with nothing pressed (on: the link no longer feeds it)
@@ -1158,6 +1162,12 @@ namespace PerkeleRim.Spike
                         break;
                     case "look":  // "look trigger_door_left": the player at the nearest collider with those words in its path, looking at it
                         Look(lines[0].Trim().Substring(4).Trim());
+                        break;
+                    case "jack":  // "jack fl": the floor jack rolled under the Satsuma's front left corner, its handle out (ToolSpike)
+                        ToolSpike.Jack(lines[0].Trim().Substring(4).Trim());
+                        break;
+                    case "hoist":  // "hoist block": the block set under the empty hook; "hoist CarMotorPivot": the hoist rolled so the block on its hook hangs over its place in the car
+                        ToolSpike.Hoist(lines[0].Trim().Substring(5).Trim());
                         break;
                     case "goto":  // "goto chair_pub 2" puts the player 1 m above the first object with that name (inactive ones too)
                         Goto(lines[0].Trim().Substring(4).Trim());

@@ -26,11 +26,14 @@ namespace PerkeleRim.Game
     // away below until the first stand request of the session (Kumpo near the bay of a save that had the
     // move), the board or a move lays them all on their slots again. A part this MSC session saw in its
     // own map or in Kumpo's hands, or that a Skyrim save's snapshot put back, isn't stale.
-    // MSC's spanner set goes with the parts (on the floor by the body's nose) and is kept the same way.
+    // MSC's tools for the car go with the parts and are kept the same way: the spanner set (on the floor
+    // by the body's nose), the floor jack and the engine hoist (SatsumaBay.Tools).
     public unsafe class GarageMover
     {
-        public const string SpannerSetPath = "ITEMS/spanner set(itemx)";
-        public static bool IsSpannerSet(Transform t) => t.root.name == "ITEMS" && t.parent == t.root && t.name == "spanner set(itemx)";
+        // A bay tool: one of SatsumaBay.Tools, a direct child of MSC's ITEMS.
+        public static bool IsBayTool(Transform t) => t.parent != null && t.parent == t.root && t.root.name == "ITEMS" && SatsumaBay.ToolIndex(t.name) >= 0;
+        // The jack and the hoist: their moving parts drawn piece by piece (ItemLink).
+        public static bool IsArticulatedTool(Transform t) => IsBayTool(t) && SatsumaBay.Tools[SatsumaBay.ToolIndex(t.name)].Upright;
         const float GroundWait = 20f;
         const float Clearance = 0.02f;   // meters between a part's bottom and the surface it's set on
         const float HomeRadius = 60f;    // meters around MSC's home (YARD/Building/Garage)
@@ -152,7 +155,7 @@ namespace PerkeleRim.Game
             if ((r.What & (Wire.BayMoveSatsuma | Wire.BayPartsHome)) != 0 || restarted)
             {
                 PutParts(r, (r.What & Wire.BayPartsHome) != 0 || restarted, out slotted, out floor);
-                PutSpannerSet(r, (r.What & Wire.BayPartsHome) != 0 || restarted);
+                PutTools(r, (r.What & Wire.BayPartsHome) != 0 || restarted);
             }
             if ((r.What & Wire.BayVehiclesHome) != 0)
                 brought = BringVehicles(r);
@@ -395,23 +398,48 @@ namespace PerkeleRim.Game
             return -1;
         }
 
-        // The spanner set, at home or (fromIsland) on the island, onto its spot by the body's nose.
-        void PutSpannerSet(GarageMessages.Request r, bool fromIsland)
+        // The bay's tools, each at home or (fromIsland) on the island, onto its spot (SatsumaBay.Tools).
+        void PutTools(GarageMessages.Request r, bool fromIsland)
         {
-            var go = GameObject.Find(SpannerSetPath);
-            var body = go != null ? go.GetComponent<Rigidbody>() : null;
             var p = player();
-            if (body == null || (p != null && go.transform.IsChildOf(p))) { log("garage: no spanner set to put in the bay"); return; }
-            var t = go.transform;
             var home = Home();
-            bool onIsland = t.position.y > IslandBelow || t.position.y < LostBelow;
-            bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
-            Kept k;
-            bool stale = kept.TryGetValue(body, out k) && k.Stale;  // a restarted MSC's, put away below
-            if (!atHome && !stale && !(fromIsland && onIsland)) { log($"garage: the spanner set is elsewhere ({t.position}), left there"); return; }
-            Place(body, BayPoint(r, SatsumaBay.ToolX, SatsumaBay.ToolY, 0f), Yaw(r, 0f));
-            Forget(body);
-            log("garage: the spanner set put by the Satsuma's nose");
+            foreach (var tool in SatsumaBay.Tools)
+            {
+                var go = GameObject.Find("ITEMS/" + tool.Name);
+                var body = go != null ? go.GetComponent<Rigidbody>() : null;
+                if (body == null || (p != null && go.transform.IsChildOf(p))) { log($"garage: no {tool.Name} to put in the bay"); continue; }
+                var t = go.transform;
+                bool onIsland = t.position.y > IslandBelow || t.position.y < LostBelow;
+                bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
+                Kept k;
+                bool stale = kept.TryGetValue(body, out k) && k.Stale;  // a restarted MSC's, put away below
+                if (!atHome && !stale && !(fromIsland && onIsland)) { log($"garage: the {tool.Name} is elsewhere ({t.position}), left there"); continue; }
+                var spot = BayPoint(r, tool.X, tool.Y, 0f);
+                if (tool.Upright) Stand(body, spot, Yaw(r, tool.Along), tool.TiltX);
+                else Place(body, spot, Yaw(r, tool.Along));
+                Forget(body);
+                log($"garage: the {tool.Name} put on its spot in the bay");
+            }
+        }
+
+        // A tool on its wheels or feet at spot: upright (its root turned tiltX degrees about X, as MSC's
+        // scene stands it), heading yaw, its lowest point just above the floor.
+        void Stand(Rigidbody body, Vector3 spot, Quaternion yaw, float tiltX)
+        {
+            var t = body.transform;
+            t.position = spot;
+            t.rotation = yaw * Quaternion.Euler(tiltX, 0f, 0f);
+            var ground = findGround(spot);
+            float bottom;
+            if (Bottom(t, out bottom) && ground.HasValue) t.position += Vector3.up * (ground.Value.y + Clearance - bottom);
+            body.position = t.position;
+            body.rotation = t.rotation;
+            foreach (var b in t.GetComponentsInChildren<Rigidbody>())
+            {
+                if (b.isKinematic) continue;
+                b.velocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+            }
         }
 
         // Sets the part on the surface at spot (a board, the floor): lying on its flattest side (round
@@ -512,10 +540,10 @@ namespace PerkeleRim.Game
                     if (p != null && t.IsChildOf(p))
                     {
                         // In Kumpo's hands (MSC moves it under him): where he drops it is his.
-                        if (playing && (t.CompareTag("PART") || t.name == "spanner set(itemx)")) fresh.Add(body);
+                        if (playing && (t.CompareTag("PART") || IsBayTool(t))) fresh.Add(body);
                         continue;
                     }
-                    if (!(IsSpannerSet(t) && body.gameObject.activeInHierarchy) && !IsLoosePart(body)) continue;
+                    if (!(IsBayTool(t) && body.gameObject.activeInHierarchy) && !IsLoosePart(body)) continue;
                     if (car != null && t.IsChildOf(car)) continue;
                     if (t.position.y < IslandBelow)
                     {
@@ -541,7 +569,7 @@ namespace PerkeleRim.Game
                 if (body == null || !body.gameObject.activeInHierarchy) { gone.Add(body); continue; }
                 var t = body.transform;
                 // In Kumpo's hands, or on the car: not ours until it lies loose again.
-                if ((p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car)) || (t.root.name != "CARPARTS" && !IsSpannerSet(t)))
+                if ((p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car)) || (t.root.name != "CARPARTS" && !IsBayTool(t)))
                 {
                     bool mscHas = (p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car));
                     if (k.Held)
@@ -636,7 +664,7 @@ namespace PerkeleRim.Game
         // afresh there, not sent back to where Keep last had it.
         public bool Restored(Rigidbody body)
         {
-            if (!IsSpannerSet(body.transform) && !IsLoosePart(body)) return false;
+            if (!IsBayTool(body.transform) && !IsLoosePart(body)) return false;
             Kept old;
             bool wasHeld = kept.TryGetValue(body, out old) && old.Held;
             var k = new Kept { Body = body };

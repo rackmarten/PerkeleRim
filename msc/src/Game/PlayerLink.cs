@@ -99,6 +99,7 @@ namespace PerkeleRim.Game
         StallGoods stall;
         ItemLink items;
         PartLink parts;
+        ToolLink tools;
         readonly BoltFocus bolt = new BoltFocus();
         ParticleLink particles;
         ActorLink actors;
@@ -197,6 +198,7 @@ namespace PerkeleRim.Game
             models = new ModelSender(this, log);
             items = new ItemLink(island, models, ground, log);
             parts = new PartLink(island, log);
+            tools = new ToolLink(island, log);
             items.KeptRestored = garage.Restored;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
@@ -462,6 +464,7 @@ namespace PerkeleRim.Game
             windUp.Update(charge, Time.realtimeSinceStartup);
             items.Update(link, playing, player, player != null ? Feet() : Vector3.zero, playing ? bolt.Mesh() : null);
             parts.Update(link, playing, player != null ? Feet() : Vector3.zero);
+            tools.Update(link, playing, player != null ? Feet() : Vector3.zero);
             particles.Update(link, playing, player, player != null ? Feet() : Vector3.zero);
             var driven = playing ? Driven() : null;
             // MSC's push stance (J toggles it): PlayerFunctions holds both hands up in its On state.
