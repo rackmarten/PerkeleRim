@@ -1,0 +1,27 @@
+<#
+.SYNOPSIS
+    Buildings authored in the Creation Kit (docs/DEV_SETUP.md, "Authoring buildings"), through tools/esp-gen:
+    seed   writes the layout's pieces into the CK's scratch plugin, <SkyrimPath>\Data\PerkeleRimLayout.esp (refuses to
+           overwrite one with changes not exported yet unless -Force)
+    read   lists what the scratch plugin has: every piece with its base, position and rotation, and warnings
+    export writes the scratch plugin's pieces back into the layout file
+.EXAMPLE
+    scripts/layout.ps1 seed
+    scripts/layout.ps1 read
+    scripts/layout.ps1 export
+#>
+param(
+    [Parameter(Mandatory)] [ValidateSet('seed', 'read', 'export')] [string] $Action,
+    [switch] $Force
+)
+
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/common.ps1"
+$data = Join-Path (Get-RequiredSetting (Get-LocalConfig) 'SkyrimPath') 'Data'
+$plugin = Join-Path $data 'PerkeleRimLayout.esp'
+if ($Action -ne 'seed' -and -not (Test-Path $plugin)) { throw "$plugin isn't there: scripts/layout.ps1 seed first, then save it in the Creation Kit." }
+
+$arguments = @($Action, '--data', $data, '--plugin', $plugin)
+if ($Force) { $arguments += '--force' }
+dotnet run --project (Join-Path $RepoRoot 'tools/esp-gen') -c Release -- @arguments
+if ($LASTEXITCODE -ne 0) { throw "esp-gen $Action failed ($LASTEXITCODE)" }
