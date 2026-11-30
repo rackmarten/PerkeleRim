@@ -257,7 +257,7 @@ Moving around in the Render Window (click into it first):
 - **Drop onto what's below**: **F** lets it fall onto the ground or the object under it.
 - **Exact numbers**: **double-click** a piece. The Reference window's **3D Data** tab has its position (x, y, z) and rotation (degrees) to type in, and **Scale**. Click **OK**.
 - **Add a piece**: in the **Object Window**, type part of the name into **Filter** (`SFarmShed`, `ShackWall`, `CommonShelf`; leave the category on `*All`), then drag the row into the Render Window. It lands under the cursor; then move it as above. Copy one already placed with **Ctrl+C**, **Ctrl+V** (the copy lands on top of it, drag it away). A new piece gets a layout name from export (its base and a number); to choose one, set its **Reference Editor ID** in its Reference window.
-- **Remove a layout piece**: select it and press **Delete**.
+- **Remove a layout piece**: select it and press **Delete**. Markers with a fixed id in the layout (the spawn, the van's spot, the wake spot, the shelf spots, the bay marker and the board: the plugin and old saves look them up) can be moved but not removed: export keeps them and says so.
 - **Remove a vanilla thing in the way** (a boulder, a bush, a fence): **never Delete it**. Double-click it, tick **Initially Disabled**, **OK**. Export records it as one of Skyrim's references the layout turns off.
 - **Undo**: **Ctrl+Z** (a few steps; save often instead).
 - Leave the landscape alone (**Landscape Editing** in the toolbar): export takes only objects. Moving vanilla things by accident shows up in export as a warning; undo them or close without saving.
@@ -272,8 +272,8 @@ Pieces from vanilla's interior sets (`ShackWall`, `CommonShelf`, `RTDockRamp`) s
 
 ```powershell
 scripts/layout.ps1 read          # what the CK saved: every piece, its base, position and rotation, and warnings
-scripts/layout.ps1 export        # write it into the layout file
-git diff                         # what changed
+scripts/layout.ps1 export        # write it into the layout file (tools/esp-gen/layout/garage.json); lists what changed
+git diff                         # one line per piece: only what you moved shows
 scripts/layout-preview.ps1       # build PerkeleRim.esp from the layout and take pictures of the garage in a test session
 ```
 
