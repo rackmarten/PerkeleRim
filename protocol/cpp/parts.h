@@ -149,6 +149,17 @@ namespace PerkeleRim::Parts
         {
             return static_cast<std::size_t>(std::count_if(_parts.begin(), _parts.end(), [](const auto& a_kv) { return a_kv.second.Installed(); }));
         }
+        // The parts on the car with a bolt not screwed all the way in (a part without bolts isn't one), by name.
+        std::vector<std::string> Loose() const
+        {
+            std::vector<std::string> names;
+            for (const auto& [key, part] : _parts) {
+                if (part.Installed() && part.bolts > 0 && !part.AllTight()) {
+                    names.push_back(part.name);
+                }
+            }
+            return names;
+        }
         void Clear() { _parts.clear(); }
         const std::map<std::string, Part>& All() const { return _parts; }
 

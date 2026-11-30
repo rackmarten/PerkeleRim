@@ -7,13 +7,17 @@
     pictures in out/<time>-satsuma/, as msc-bare.png and msc-half.png beside bare-kumpo.png and half-kumpo.png. A session
     this script started is stopped at the end (-Keep leaves it up); MSC is closed without saving, so the parts put on
     never reach its save. Run it in a fresh session: a session's Satsuma stays half built.
+    -Full runs scenarios/satsuma-full.json instead (the whole stock car built and bolted, checked through MSC's database,
+    then moved) into out/<time>-satsuma-full/, with MSC's view as msc-full.png.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
     scripts/satsuma-test.ps1 -Build -Keep
+    scripts/satsuma-test.ps1 -Full -TimeoutSeconds 1200
 #>
 param(
     [switch] $Build,
+    [switch] $Full,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
@@ -22,7 +26,9 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
-$file = Join-Path $RepoRoot 'scenarios/satsuma.json'
+$scenario = if ($Full) { 'satsuma-full' } else { 'satsuma' }
+$views = if ($Full) { @('full') } else { @('bare', 'half') }
+$file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
 
@@ -36,10 +42,10 @@ try {
     $ranAt = Get-Date
     & $skytest run $file -Timeout $TimeoutSeconds
     $code = $LASTEXITCODE
-    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma' -ErrorAction SilentlyContinue |
+    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$scenario" -ErrorAction SilentlyContinue |
         Where-Object CreationTime -GE $ranAt.AddSeconds(-1) | Sort-Object CreationTime | Select-Object -Last 1
     if ($run) {
-        foreach ($name in 'bare', 'half') {
+        foreach ($name in $views) {
             $shot = Join-Path $msc "PerkeleRim_shot_$name.png"
             if ((Test-Path $shot) -and (Get-Item $shot).LastWriteTime -ge $ranAt) { Copy-Item -Force $shot (Join-Path $run.FullName "msc-$name.png") }
             else { Write-Host "MSC saved no view for $name in this run." -ForegroundColor Yellow }

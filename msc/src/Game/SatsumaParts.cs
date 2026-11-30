@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using HutongGames.PlayMaker;
 using PerkeleRim.Protocol;
 using UnityEngine;
 
@@ -286,63 +287,185 @@ namespace PerkeleRim.Game
                     log($"satsuma: {name}: {(trigger == null ? "no such trigger" : fsm == null ? "no Assembly FSM" : "off (on already)")}");
                     continue;
                 }
-                var went = new bool[1];
-                foreach (var step in Put(fsm, pivot, went, loosePart)) yield return step;
-                if (went[0]) on++;
+                var tried = new Try();
+                foreach (var step in Put(fsm, pivot, tried, loosePart)) yield return step;
+                if (tried.Outcome == SatsumaBuild.Outcome.On) on++;
             }
             log($"satsuma: {on} of {triggers.Length} parts put on");
             nextScan = 0f;
         }
 
-        // Spike command "satsuma full": every part MSC has loose put on, trigger by trigger as in "satsuma
-        // half", over and over until a pass puts nothing on (a part's own triggers, the cylinder head's on
-        // the block, only show once it is on): the triggers on the car and on the loose parts
-        // (CARPARTS), so the engine is built on its block before the block goes in. Parts MSC wants bolted
-        // first (the suspension, the steering, the trail arms: their FSM's Requirements and Check bolts) are
-        // dropped by MSC and stay off: bolting isn't driven here (MSC's global TIGHTEN didn't satisfy them).
-        public IEnumerator AssembleAll() => Building(AssembleAllSteps());
+        const int MaxPasses = 20;       // a stock car goes together in about 8 (each pass bolts what the next hangs on)
+        const float NearCar = 60f;      // meters: the parts lying around the car are the player's
+        const float TurnEvery = 0.35f;  // seconds between a bolt's turns (MSC's wrench turns one a stage every 0.28 s)
+        const int MaxTurns = 12;        // a bolt has 8 stages; a few turns more for one that missed a TIGHTEN mid-turn
 
-        IEnumerator AssembleAllSteps()
+        // Spike command "satsuma full": a whole stock car, built and bolted. Each pass puts every part lying loose on,
+        // trigger by trigger as in "satsuma half", then tightens every bolt of the fitted parts all the way, as MSC's
+        // wrench does (its TIGHTEN, a stage a turn), and goes again until a pass puts nothing on: what hangs on a
+        // bolted part (the suspension and the steering on the subframe, the wheels on the brakes) and a part's own
+        // places (the cylinder head's on the block) only take their parts once that is on and tight. The triggers
+        // are the car's and the loose parts' (CARPARTS), so the engine is built on its block before the block goes in.
+        // Stock only: the aftermarket choice of a place that has a stock one stays empty (SatsumaModel), and a part
+        // comes only from near the car, MSC's home or Skyrim's island (the bay), never a shop's or the junkyard's.
+        // The car stays where it is (on its stand or its wheels). A part that went on and fell off again isn't put
+        // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
+        // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
+        public IEnumerator AssembleAll(bool leaveLoose = false) => Building(AssembleAllSteps(leaveLoose));
+
+        sealed class Try
+        {
+            public SatsumaBuild.Outcome Outcome = SatsumaBuild.Outcome.StayedInHand;
+            public string State;
+        }
+
+        IEnumerator AssembleAllSteps(bool leaveLoose)
         {
             if (car == null) { log("satsuma: not found"); yield break; }
             var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
             var pivot = pivotVar != null && pivotVar.Value != null ? pivotVar.Value.transform : null;
             if (pivot == null) { log("satsuma: no ItemPivot"); yield break; }
-            var loose = GameObject.Find("CARPARTS");
-            int total = 0;
-            for (int pass = 1; pass <= 8; pass++)
+            var carparts = GameObject.Find("CARPARTS");
+            var own = GarageMover.PlayersOwn();
+            var build = new SatsumaBuild();
+            int pass = 0, turned = 0;
+            while (++pass <= MaxPasses && car != null)
             {
-                var loosePart = LooseParts();  // once a pass: a lookup per trigger was hundreds of scene scans a frame
-                var fsms = new List<PlayMakerFSM>();
-                foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>()) if (f.FsmName == "Assembly") fsms.Add(f);
-                if (loose != null)
-                    foreach (var f in loose.GetComponentsInChildren<PlayMakerFSM>()) if (f.FsmName == "Assembly") fsms.Add(f);
+                var near = Near(own);
+                var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 int on = 0, tried = 0;
-                foreach (var fsm in fsms)
+                foreach (var fsm in Places(carparts, near))
                 {
                     if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
                     var handChild = fsm.FsmVariables.FindFsmString("HandChild");
                     if (handChild == null || Loose(loosePart, handChild.Value) == null) continue;
+                    int id = fsm.GetInstanceID();
+                    if (!build.ShouldTry(id)) continue;
                     tried++;
-                    var went = new bool[1];
-                    foreach (var step in Put(fsm, pivot, went, loosePart)) yield return step;
-                    if (went[0]) on++;
+                    var t = new Try();
+                    foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
+                    build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
+                    if (t.Outcome == SatsumaBuild.Outcome.On) on++;
                 }
-                total += on;
-                log($"satsuma: full, pass {pass}: {on} of {tried} parts put on");
+                var bolts = new int[2];
+                foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
+                turned += bolts[0];
+                log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
                 if (on == 0) break;
+            }
+            if (car == null) yield break;
+            if (leaveLoose)
+            {
+                var bolts = new int[2];
+                foreach (var step in Turn(Bolts(carparts, Near(own)), "UNTIGHTEN", bolts)) yield return step;
+                log($"satsuma: full, loose: {bolts[0]} bolts turned out again");
             }
             nextScan = 0f;
             for (int i = 0; i < 5; i++) yield return null;
+            if (car == null) yield break;
             var onCar = new List<Transform>();
-            if (car != null) Find(onCar, lastPlayer);
-            log($"satsuma: full: {total} parts put on, {onCar.Count} on the car");
+            Find(onCar, lastPlayer);
+            log($"satsuma: full: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened, {onCar.Count} parts on the car");
+            var empty = new List<SatsumaBuild.Empty>();
+            foreach (var fsm in Places(carparts, Near(own)))
+            {
+                var handChild = fsm.FsmVariables.FindFsmString("HandChild");
+                if (fsm.gameObject.activeInHierarchy && handChild != null)
+                    empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = handChild.Value });
+            }
+            foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
+        }
+
+        // Where the player's parts are: near the car where it is now, or where own says (home, the island).
+        Predicate<Vector3> Near(Predicate<Vector3> own)
+        {
+            var at = car.position;
+            return p => own(p) || (p - at).sqrMagnitude < NearCar * NearCar;
+        }
+
+        // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
+        // aftermarket choices of a place that has a stock part.
+        List<PlayMakerFSM> Places(GameObject carparts, Predicate<Vector3> near)
+        {
+            var fsms = new List<PlayMakerFSM>();
+            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
+                if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name)) fsms.Add(f);
+            if (carparts != null)
+                foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>())
+                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && near(f.transform.position)) fsms.Add(f);
+            return fsms;
+        }
+
+        // The bolts of the fitted parts (their Screw FSMs, active ones: a loose part's bolts are hidden): every one on
+        // the car, and on the loose parts near it those of a part fitted onto another (the head on the block), not a
+        // loose part's own.
+        struct Bolt
+        {
+            public PlayMakerFSM Screw;
+            public FsmInt Stage;
+        }
+
+        List<Bolt> Bolts(GameObject carparts, Predicate<Vector3> near)
+        {
+            var bolts = new List<Bolt>();
+            AddBolts(car, null, bolts);
+            if (carparts != null)
+                foreach (Transform group in carparts.transform)
+                    foreach (Transform loose in group)
+                        if (loose.gameObject.activeInHierarchy && near(loose.position)) AddBolts(loose, loose, bolts);
+            return bolts;
+        }
+
+        static void AddBolts(Transform root, Transform skipOwner, List<Bolt> bolts)
+        {
+            foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Screw" || !SatsumaModel.IsBolt(f.name)) continue;
+                if (skipOwner != null && Owner(f.transform, skipOwner) == skipOwner) continue;
+                var stage = f.FsmVariables.FindFsmInt("Stage");
+                if (stage != null) bolts.Add(new Bolt { Screw = f, Stage = stage });
+            }
+        }
+
+        // The part a bolt belongs to: the nearest object at or above it with a BoltCheck FSM, up to root.
+        static Transform Owner(Transform bolt, Transform root)
+        {
+            for (var t = bolt.parent; t != null; t = t.parent)
+            {
+                foreach (var f in t.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "BoltCheck") return t;
+                if (t == root) break;
+            }
+            return root;
+        }
+
+        // Every bolt turned all the way in (TIGHTEN, to stage 8) or out (UNTIGHTEN, to 0) through its own Screw FSM,
+        // all together a stage a turn, as MSC's wrench turns one. counts[0]: bolts turned, counts[1]: still not there.
+        IEnumerable Turn(List<Bolt> bolts, string turn, int[] counts)
+        {
+            bool tighten = turn == "TIGHTEN";
+            Predicate<Bolt> there = b => b.Screw == null || (tighten ? b.Stage.Value >= 8 : b.Stage.Value <= 0);
+            var todo = bolts.FindAll(b => !there(b));
+            counts[0] = todo.Count;
+            for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
+            {
+                foreach (var b in todo) b.Screw.SendEvent(turn);
+                yield return new WaitForSeconds(TurnEvery);
+                todo.RemoveAll(there);
+            }
+            counts[1] = todo.Count;
+            if (todo.Count > 0)
+            {
+                var names = new List<string>();
+                foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
+                log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
+            }
         }
 
         // One part on through its trigger's Assembly FSM: the loose part (HandChild) into the hand, the
-        // FSM to Find correct part, then ASSEMBLE. went[0]: it left the hand (destroyed, its copy switched
-        // on, or hung on its pivot); else it goes back where it lay.
-        IEnumerable Put(PlayMakerFSM fsm, Transform pivot, bool[] went, Dictionary<string, List<Transform>> loose)
+        // FSM to Find correct part, then ASSEMBLE. On: it left the hand (destroyed, its copy switched on,
+        // or hung on its pivot); else it goes back where it lay.
+        IEnumerable Put(PlayMakerFSM fsm, Transform pivot, Try result, Dictionary<string, List<Transform>> loose)
         {
             var handChild = fsm.FsmVariables.FindFsmString("HandChild");
             var part = handChild != null ? Loose(loose, handChild.Value) : null;
@@ -374,15 +497,17 @@ namespace PerkeleRim.Game
             }
             // On: destroyed (its copy switched on) or hung somewhere (a pivot of the car or of a loose block).
             // Out of the hand onto nothing is MSC dropping it (its Requirements: what it hangs on isn't bolted).
-            went[0] = part == null || (!part.IsChildOf(pivot) && part.parent != null);
-            if (!went[0] && part != null)
+            bool went = part == null || (!part.IsChildOf(pivot) && part.parent != null);
+            result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
+            result.State = fsm != null ? fsm.ActiveStateName : null;
+            if (!went)
             {
                 part.SetParent(parent, true);
                 part.position = position;
                 part.rotation = rotation;
                 if (body != null) body.isKinematic = kinematic;
             }
-            log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {handChild.Value} {(went[0] ? "on" : "didn't go on (FSM in " + (fsm != null ? fsm.ActiveStateName : "") + ")")}");
+            log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {handChild.Value} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
 
         // Spike command "satsuma bare": takes every part with a Removal FSM off as MSC's Remove part state
@@ -428,15 +553,15 @@ namespace PerkeleRim.Game
             return null;
         }
 
-        // A loose part by name: active, tagged PART, not on a vehicle.
-        // The loose parts by name, looked up once per pass (Loose checks each is still loose when taken).
-        Dictionary<string, List<Transform>> LooseParts()
+        // The loose parts by name (tagged PART; where near says, if given), looked up once per pass (Loose checks each
+        // is still loose when taken).
+        Dictionary<string, List<Transform>> LooseParts(Predicate<Vector3> near = null)
         {
             var byName = new Dictionary<string, List<Transform>>();
             foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
             {
                 var t = body.transform;
-                if (!t.CompareTag("PART")) continue;
+                if (!t.CompareTag("PART") || (near != null && !near(t.position))) continue;
                 List<Transform> list;
                 if (!byName.TryGetValue(t.name, out list)) byName[t.name] = list = new List<Transform>();
                 list.Add(t);

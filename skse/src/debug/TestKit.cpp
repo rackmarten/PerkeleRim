@@ -642,7 +642,7 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.satsuma", "[what]",
                 "The Satsuma (MSC has it on foot): here brings it in front of Kumpo as MSC has it built, half puts half its parts on through "
-                "MSC's own assembly (body panels, front seats, dashboard, radiator), full every loose part MSC lets on without bolting (the suspension and steering stay off), bare takes every part with a Removal FSM off; answers once "
+                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a whole stock car from the parts lying near it, bare takes every part with a Removal FSM off; answers once "
                 "it is drawn and its parts have settled (every part on it drawn from its model, nothing changed for 2 s), as pr.vehicle satsuma",
                 [](Call& a_call) -> Step {
                     RequireMsc();
@@ -947,12 +947,17 @@ namespace PerkeleRim::TestKit
             SkseTestKit::AddCommand("pr.part", "[name]",
                 "One of the Satsuma's parts as MSC's database has it, as Skyrim last got it (PartState): on the car, bolted, its bolts "
                 "(tight, stages 0..8 each added up) and where it is; any spelling of MSC's name (door_left, Door Left, radiator, wheelfl). "
-                "Without a name, how many parts MSC reported and how many are on the car",
+                "Without a name, how many parts MSC reported, how many are on the car and which of those have a bolt not all the way in (loose)",
                 [](Call& a_call) -> Json {
                     const auto name = a_call.Text("name");
                     if (name.empty()) {
                         const auto& table = PartTable::Get();
-                        return JsonObject{ { "parts", table.Size() }, { "installed", table.Installed() } };
+                        const auto  loose = table.Loose();
+                        std::string names;
+                        for (const auto& n : loose) {
+                            names += (names.empty() ? "" : ", ") + n;
+                        }
+                        return JsonObject{ { "parts", table.Size() }, { "installed", table.Installed() }, { "loose", loose.size() }, { "looseParts", names } };
                     }
                     return DescribePart(FindPart(name));
                 });

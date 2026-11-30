@@ -319,6 +319,14 @@ namespace PerkeleRim.Game
 
         static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
+        // Whether a place is the player's own: on Skyrim's island (the bay) or at MSC's home, as the move and the
+        // board count it; MSC's shops and junkyard aren't. For "satsuma full", which builds from the player's parts.
+        public static Predicate<Vector3> PlayersOwn()
+        {
+            var home = Home();
+            return p => p.y > IslandBelow || (home.HasValue && Flat(p - home.Value) < HomeRadius);
+        }
+
         List<SatsumaBay.Part> Describe(List<Rigidbody> bodies)
         {
             var parts = new List<SatsumaBay.Part>();
