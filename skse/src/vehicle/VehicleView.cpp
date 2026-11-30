@@ -39,6 +39,8 @@ namespace PerkeleRim::VehicleView
         {
             RE::NiPointer<RE::NiNode> node;
             std::uint32_t             model = 0;
+            Protocol::AttachedPart    posed{};        // the pose it was last given (PartSets::SamePose)
+            bool                      fresh = true;   // built since: posed whatever it says
         };
         struct Parts
         {
@@ -46,8 +48,9 @@ namespace PerkeleRim::VehicleView
             std::unordered_map<std::uint32_t, std::vector<RE::NiPointer<RE::NiNode>>> pool;   // by model
             PartSets::Built                                                           built;  // part -> model, what nodes has
             RE::NiNode*                                                               under = nullptr;  // the vehicle node they hang under
-            std::uint32_t                                                             drawn = 0;
-            std::uint32_t                                                             waiting = 0;  // parts whose model hasn't arrived, as last logged
+            std::uint32_t                                                             drawn = 0;        // parts (not pieces) built and visible
+            std::uint32_t                                                             piecesDrawn = 0;  // moving pieces likewise (v60)
+            std::uint32_t                                                             waiting = 0;  // parts and pieces whose model hasn't arrived, as last logged
         };
         Parts satsumaParts;
 
@@ -421,6 +424,7 @@ namespace PerkeleRim::VehicleView
                     part.node->parent->DetachChild(part.node.get());
                 }
                 view.node->AttachChild(part.node.get(), true);
+                part.fresh = true;  // the new body was updated without it: posed (and updated) below
             }
             parts.under = view.node.get();
         }
@@ -458,34 +462,56 @@ namespace PerkeleRim::VehicleView
             parts.built[in.part] = in.model;
             built++;
         }
-        std::uint32_t       drawn = 0;
+        std::uint32_t       drawn = 0, piecesDrawn = 0, pieces = 0;
         const std::uint32_t count = (std::min)(a_set.count, Protocol::kPartSetCapacity);
         for (std::uint32_t i = 0; i < count; i++) {
             const auto& in = a_set.parts[i];
-            const auto  it = parts.nodes.find(in.part);
+            const bool  piece = PartSets::IsPiece(in);
+            pieces += piece ? 1 : 0;
+            const auto it = parts.nodes.find(in.part);
             if (it == parts.nodes.end()) {
                 continue;
             }
-            auto& node = *it->second.node;
+            const bool visible = (in.flags & Protocol::kPartVisible) != 0;
+            (piece ? piecesDrawn : drawn) += visible ? 1 : 0;
+            // Most of a car's hundreds of entries (its bolts) sit still: a node already where MSC has
+            // it keeps its pose, and the body's own update this frame has already placed it.
+            auto& part = it->second;
+            if (!part.fresh && PartSets::SamePose(part.posed, in)) {
+                continue;
+            }
+            part.fresh = false;
+            part.posed = in;
+            auto& node = *part.node;
             SetRotation(node.local.rotate, in.rotation);
             node.local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
-            const bool visible = (in.flags & Protocol::kPartVisible) != 0;
             node.SetAppCulled(!visible);
-            drawn += visible ? 1 : 0;
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
         }
         if (!changes.gone.empty() || built > 0 || waiting != parts.waiting) {
-            SKSE::log::info("vehicle view: Satsuma parts: {} attached, {} drawn, {} built, {} taken down, {} waiting for their model",
-                a_set.count, drawn, built, changes.gone.size(), waiting);
+            SKSE::log::info("vehicle view: Satsuma parts: {} attached and {} moving pieces, {} and {} drawn, {} built, {} taken down, {} waiting for their model",
+                a_set.count - pieces, pieces, drawn, piecesDrawn, built, changes.gone.size(), waiting);
         }
         parts.drawn = drawn;
+        parts.piecesDrawn = piecesDrawn;
         parts.waiting = waiting;
     }
 
     std::uint32_t PartsDrawn(std::uint32_t a_vehicle)
     {
         return a_vehicle == Protocol::kVehicleSatsuma && views[a_vehicle - 1].shown ? satsumaParts.drawn : 0;
+    }
+
+    std::uint32_t PiecesDrawn(std::uint32_t a_vehicle)
+    {
+        return a_vehicle == Protocol::kVehicleSatsuma && views[a_vehicle - 1].shown ? satsumaParts.piecesDrawn : 0;
+    }
+
+    RE::NiNode* EntryNode(std::uint32_t a_part)
+    {
+        const auto it = satsumaParts.nodes.find(a_part);
+        return it != satsumaParts.nodes.end() && views[Protocol::kVehicleSatsuma - 1].shown ? it->second.node.get() : nullptr;
     }
 
     std::uint32_t PartsWaiting(std::uint32_t a_vehicle)

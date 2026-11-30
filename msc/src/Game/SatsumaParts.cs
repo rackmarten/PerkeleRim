@@ -12,6 +12,12 @@ namespace PerkeleRim.Game
     // model (VehicleLink, "Satsuma") leaves every part out, on or not. Parts that are off are loose
     // items (ItemLink) as before.
     //
+    // A part's moving pieces (SatsumaModel.IsPiece: its bolts, a seat's back, the glovebox lid) are
+    // entries of their own with the part as their parent, their meshes left out of the part's model,
+    // so turning a bolt or folding a seat moves only that piece's node in Skyrim and never makes the
+    // part a new model. Bolts that look the same share one model. The bolt MSC's wrench is on is
+    // sent with its highlight (its lit model), so Skyrim lights that bolt's own node.
+    //
     // The parts are looked for every half second (a part going on or coming off shows within that);
     // their content keys are asked a few a frame, so a fully built car coming up never asks for 150 at
     // once, and again in turn, so a part that changed its look (painted, a bulb in, its bolts showing
@@ -22,8 +28,8 @@ namespace PerkeleRim.Game
     public sealed class SatsumaParts
     {
         const float ScanEvery = 0.5f;
-        const int KeysPerFrame = 4;   // while parts haven't been asked yet
-        const int RekeysPerFrame = 1; // once they all were: each in turn, for a changed look
+        const int KeysPerFrame = 8;   // while parts haven't been asked yet (a bolt's key is a mesh or two)
+        const int RekeysPerFrame = 3; // once they all were: each in turn, for a changed look (several hundred with the pieces)
         const float RekeyEvery = 10f; // seconds between a part's asks, times the looks it had
         const int MaxLooks = 4;       // a part object's models at most (rekeys stop there)
 
@@ -35,6 +41,16 @@ namespace PerkeleRim.Game
         readonly Dictionary<Transform, uint> models = new Dictionary<Transform, uint>();
         readonly Dictionary<Transform, Predicate<Transform>> includes = new Dictionary<Transform, Predicate<Transform>>();
         readonly Dictionary<Transform, bool> isPart = new Dictionary<Transform, bool>();  // every object below the car seen so far
+        readonly Dictionary<Transform, bool> isPiece = new Dictionary<Transform, bool>();  // by its FSMs (SatsumaModel.IsPiece), likewise
+        // The moving pieces on the car (in parts too) and the part each belongs to, as of the last scan.
+        readonly Dictionary<Transform, uint> pieceOf = new Dictionary<Transform, uint>();
+        // With MSC's highlight. Its own key: ItemLink's lit bolt is read from the bolt's mesh, this one from its BoltPM,
+        // and a content key holds no offset below the root, so the two mustn't share an id.
+        static readonly ModelSender.Look LitBolt = new ModelSender.Look { Key = "litpiece", Lit = true };
+        Transform litPiece;  // the bolt piece MSC's wrench is on, and its lit model
+        uint litModel;
+        bool litSent;        // this frame's set carried the lit model
+        static readonly Func<Transform, Transform> Parent = t => t.parent;
         // A part's looks so far (models it had) and when it may be asked again.
         sealed class Looks
         {
@@ -71,16 +87,35 @@ namespace PerkeleRim.Game
             return part;
         }
 
-        // The part t belongs to (the nearest part object at or above it below the car), or null for the body.
-        Transform PartOf(Transform t)
+        // Whether t may be a moving piece (by its FSMs, SatsumaModel.IsPiece): one when below a part. Cached per object.
+        bool IsPieceObject(Transform t)
         {
-            for (var p = t; p != null && p != car; p = p.parent)
-                if (IsPartObject(p)) return p;
-            return null;
+            bool piece;
+            if (isPiece.TryGetValue(t, out piece)) return piece;
+            piece = !IsPartObject(t) && SatsumaModel.IsPiece(FsmNames(t), t.parent != null ? FsmNames(t.parent) : null, t.GetComponent<MeshRenderer>() != null);
+            isPiece[t] = piece;
+            return piece;
         }
+
+        static List<string> FsmNames(Transform t)
+        {
+            var names = new List<string>();
+            foreach (var fsm in t.GetComponents<PlayMakerFSM>()) names.Add(fsm.FsmName);
+            return names;
+        }
+
+        // The part t belongs to (the nearest part object at or above it below the car), or null for the body.
+        Transform PartOf(Transform t) => SatsumaModel.PartOf(t, car, Parent, IsPartObject);
+
+        // Whose model draws t: its moving piece, else its part, else null (the body).
+        Transform OwnerOf(Transform t) => SatsumaModel.Owner(t, car, Parent, IsPartObject, IsPieceObject);
 
         // For the body's model: everything of a part, on or not, is drawn by the parts.
         public bool Excluded(Transform t) => car != null && PartOf(t) != null;
+
+        // Whether bolt (BoltFocus's highlighted mesh) is drawn lit on its own piece's node this frame, so
+        // ItemLink needn't draw it as an item of its own.
+        public bool DrawsLit(Transform bolt) => bolt != null && litSent && litPiece != null && bolt.IsChildOf(litPiece);
 
         public void Attach(Transform car)
         {
@@ -91,18 +126,25 @@ namespace PerkeleRim.Game
             models.Clear();
             includes.Clear();
             isPart.Clear();
+            isPiece.Clear();
+            pieceOf.Clear();
+            litPiece = null;
+            litModel = 0;
             looks.Clear();
             nextScan = 0f;
         }
 
         // Every frame the Satsuma is on the island: finds the parts, asks for their models, and writes
-        // the PartSet; with onIsland false (or no car) an empty set that is nobody's.
-        public void Update(Link link, bool onIsland, uint generation, ModelSender sender, Transform player)
+        // the PartSet; with onIsland false (or no car) an empty set that is nobody's. bolt: the bolt mesh
+        // MSC's wrench is on (BoltFocus), null for none.
+        public void Update(Link link, bool onIsland, uint generation, ModelSender sender, Transform player, Transform bolt)
         {
             if (link == null) return;
             var set = new PartSet();
+            litSent = false;
             if (!onIsland || car == null)
             {
+                litModel = 0;
                 link.WritePartSet(ref set);
                 return;
             }
@@ -110,7 +152,7 @@ namespace PerkeleRim.Game
             if (Time.realtimeSinceStartup >= nextScan)
             {
                 nextScan = Time.realtimeSinceStartup + ScanEvery;
-                Find(parts, player);
+                Find(parts, player, pieceOf);
                 partSet.Clear();
                 foreach (var t in parts) partSet.Add(t);
                 var gone = new List<Transform>();
@@ -120,14 +162,22 @@ namespace PerkeleRim.Game
                     models.Remove(t);
                     includes.Remove(t);
                 }
+                gone.Clear();
+                foreach (var t in isPiece.Keys) if (t == null) gone.Add(t);  // destroyed: the caches go too
+                foreach (var t in gone)
+                {
+                    isPiece.Remove(t);
+                    isPart.Remove(t);
+                }
                 // A part off for a while keeps its looks (the cap is per part object); a destroyed one goes.
                 var dead = new List<Transform>();
                 foreach (var t in looks.Keys) if (t == null) dead.Add(t);
                 foreach (var t in dead) looks.Remove(t);
             }
             AskModels(sender);
+            AskLit(sender, bolt);
             entries.Clear();
-            var toCar = Quaternion.Inverse(car.rotation);
+            var carScale = car.lossyScale;
             foreach (var t in parts)
             {
                 // Come off since the last scan (a door unhung): its pose isn't the car's any more.
@@ -135,13 +185,19 @@ namespace PerkeleRim.Game
                 uint model;
                 bool asked = models.TryGetValue(t, out model);
                 if (asked && (model == 0 || sender.Dropped(model))) continue;  // nothing of its own to draw (or its read found nothing), asked again in turn
-                var c = ModelSender.RelativeTo(car, t).GetColumn(3);
+                Quaternion r;
+                var c = RelativeTo(t, carScale, out r);
                 var p = Coords.UnityToSkyrim(new Vec3(c.x, c.y, c.z));
-                var r = toCar * t.rotation;
+                uint parent;
+                pieceOf.TryGetValue(t, out parent);
+                bool lit = litModel != 0 && model != 0 && t == litPiece;
+                litSent |= lit;
                 entries.Add(new AttachedParts.Entry
                 {
                     Part = unchecked((uint)t.GetInstanceID()),
                     Model = model,
+                    LitModel = lit ? litModel : 0u,
+                    Parent = parent,
                     Visible = t.gameObject.activeInHierarchy,
                     Rotation = Coords.UnityToSkyrim(new Quat(r.x, r.y, r.z, r.w)),
                     Translation = p,
@@ -152,10 +208,14 @@ namespace PerkeleRim.Game
             link.WritePartSet(ref set);
             if (!AttachedParts.SameSet(entries, lastEntries))
             {
-                int pending = 0;
-                foreach (var e in entries) if (e.Model == 0) pending++;
+                int pending = 0, pieces = 0;
+                foreach (var e in entries)
+                {
+                    if (e.Model == 0) pending++;
+                    if (e.Parent != 0) pieces++;
+                }
                 if (pending == 0 || entries.Count != lastEntries.Count || wasEmpty)
-                    log($"satsuma: {entries.Count} parts on the car{(pending > 0 ? $", {pending} models still to ask" : "")}{(left > 0 ? $", {left} left out" : "")}");
+                    log($"satsuma: {entries.Count - pieces} parts on the car and {pieces} moving pieces{(pending > 0 ? $", {pending} models still to ask" : "")}{(left > 0 ? $", {left} left out" : "")}");
                 wasEmpty = entries.Count == 0;
                 var swap = lastEntries;
                 lastEntries = entries;
@@ -163,13 +223,61 @@ namespace PerkeleRim.Game
             }
         }
 
-        // The parts on the car right now into list: active part objects below it, not the player or
-        // what he holds (a part in the hand of a player sitting in it).
-        void Find(List<Transform> list, Transform player)
+        // Where ModelSender.RelativeTo puts t (its origin in the car's frame, the car's scale applied) and how
+        // it is turned there, from local transforms like it (world ones kilometers out on the island are
+        // noisy, and a body awake on its wheels would change their last bits every frame, so Skyrim would
+        // pose every node again), without a matrix per level: the pieces make several hundred entries a frame.
+        Vector3 RelativeTo(Transform t, Vector3 carScale, out Quaternion rotation)
+        {
+            var v = Vector3.zero;
+            rotation = Quaternion.identity;
+            for (var p = t; p != null && p != car; p = p.parent)
+            {
+                var local = p.localRotation;
+                v = p.localPosition + local * Vector3.Scale(p.localScale, v);
+                rotation = local * rotation;
+            }
+            return Vector3.Scale(carScale, v);
+        }
+
+        // The parts on the car right now into list: active part objects below it, not the player or what
+        // he holds (a part in the hand of a player sitting in it). With pieces given, each part's moving
+        // pieces too, after it, and each piece's part (its instance id) goes there.
+        void Find(List<Transform> list, Transform player, Dictionary<Transform, uint> pieces = null)
         {
             list.Clear();
+            if (pieces != null) pieces.Clear();
             foreach (var t in car.GetComponentsInChildren<Transform>())  // active ones only
-                if (t != car && IsPartObject(t) && (player == null || !t.IsChildOf(player))) list.Add(t);
+            {
+                if (t == car) continue;
+                if (IsPartObject(t))
+                {
+                    if (player == null || !t.IsChildOf(player)) list.Add(t);
+                    continue;
+                }
+                if (pieces == null || !IsPieceObject(t) || (player != null && t.IsChildOf(player))) continue;
+                var part = PartOf(t.parent);
+                if (part == null) continue;  // the body's own bolts: its model moves them
+                list.Add(t);
+                pieces[t] = unchecked((uint)part.GetInstanceID());
+            }
+        }
+
+        // The bolt piece MSC's wrench is on gets its model read with MSC's highlight, sent instead of
+        // its plain one while the wrench stays on it (bolts that look the same share it: read once).
+        void AskLit(ModelSender sender, Transform bolt)
+        {
+            Transform piece = bolt != null && bolt.IsChildOf(car) ? OwnerOf(bolt) : null;
+            Predicate<Transform> include;
+            if (piece == null || !pieceOf.ContainsKey(piece) || !includes.TryGetValue(piece, out include))
+            {
+                litPiece = null;
+                litModel = 0;
+                return;
+            }
+            if (piece != litPiece || litModel == 0 || sender.NeedsAsking(litModel)) litModel = sender.IdFor(piece, include, LitBolt);
+            litPiece = piece;
+            if (sender.Dropped(litModel)) litModel = 0;  // its read found nothing: the plain bolt
         }
 
         // A few content keys a frame: parts without a model first, then each in turn.
@@ -216,7 +324,7 @@ namespace PerkeleRim.Game
             if (!includes.TryGetValue(part, out include))
             {
                 var root = part;
-                include = t => PartOf(t) == root;
+                include = t => OwnerOf(t) == root;
                 includes[part] = include;
             }
             uint before;

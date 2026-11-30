@@ -1,0 +1,82 @@
+// What moves inside the Satsuma's parts moves in Skyrim too (protocol v60: a part's moving pieces, its bolts and a seat's
+// back, are PartSet entries of their own, posed every frame). On its stand in the bay, half built through MSC's own assembly
+// (`pr.satsuma half`: doors, front seats, bootlid, dashboard), held still (`freeze`): one of the left door's bolts turned
+// all the way in with MSC's wrench and out again (`wrench` gives the wrench that bolt's size, `look ... BoltPM #1` aims at it,
+// `pr.wheel` turns it), the passenger seat's back folded and back up (MSC folds only that one), and the bootlid opened and
+// closed (`open` / `close` take their Use FSM to its own Open or Close state, as a click on them does: the kit's keys don't
+// reach those FSMs; MSC's Close state alone leaves the lid up, so that step checks only that Skyrim keeps it where MSC has it). The hood works like the bootlid, but the test save has no hood `satsuma half` can fit. At each step
+// `pr.pose <part>` checks that every piece Skyrim draws is where MSC has it (`allMatch`) and how far its pieces (or the
+// bootlid itself) moved since marked, and both games are pictured: Skyrim with `screenshot`, MSC's own view with `pr.mscshot`.
+// scripts/skytest.ps1 run scenarios/satsuma-live-parts.json in a running session (Kumpo standing, the session's handover has
+// moved the Satsuma onto its stand). MSC's lines (`cmd: look:`, `cmd: open:`, `cmd: wrench:`) are in its PerkeleRim_spike.log,
+// `satsuma: N parts on the car and N moving pieces` in output_log.txt; `vehicle view: Satsuma parts:` in PerkeleRim.log.
+{
+  "name": "satsuma-live-parts",
+  "steps": [
+    {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma on its stand in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
+    {"label": "half built: the doors, front seats, hood, bootlid and dashboard on, each drawn with its moving pieces", "cmd": "pr.satsuma", "what": "half",
+     "expect": ["drawn == true", "attached > 8", "pieces > 20", "allDrawn == true"]},
+    {"label": "the body held still on its stand", "cmd": "pr.send", "line": "freeze SATSUMA"},
+
+    {"label": "the left door's bolts are drawn on their own, where MSC has them", "cmd": "pr.pose", "name": "door_left", "mark": true,
+     "expect": ["attached == true", "piecesCount >= 4", "piecesDrawn >= 4", "allMatch == true"]},
+    {"cmd": "pr.part", "name": "door_left", "expect": ["installed == true", "boltsOut == true", "pieces >= 4"]},
+    {"label": "the tools out (2), a wrench the size of the door's bolts", "cmd": "pr.key", "key": 50},
+    {"cmd": "pr.send", "line": "wrench door left(Clone)"},
+    {"label": "crouched for its bolts (Ctrl)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "at bolt 1", "cmd": "pr.send", "line": "look door left(Clone) BoltPM #1"},
+    {"cmd": "wait", "seconds": 2.5},
+    {"label": "Skyrim's view of the bolt the wrench is on, lit on the car", "cmd": "screenshot", "name": "bolt-lit", "hud": true},
+    {"label": "MSC's view of it", "cmd": "pr.mscshot", "name": "live-bolt-lit"},
+    {"label": "turned all the way in", "cmd": "pr.wheel", "notches": 14, "every": 0.45},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "MSC turned it in", "cmd": "pr.part", "name": "door_left", "expect": ["stages > 0"]},
+    {"label": "and Skyrim's bolt went in with it", "cmd": "pr.pose", "name": "door_left", "expect": ["allMatch == true", "piecesDrawn >= 4", "movedMax > 0.2"]},
+    {"label": "Skyrim's view, the bolt in", "cmd": "screenshot", "name": "bolt-in", "hud": true},
+    {"label": "MSC's view, the bolt in", "cmd": "pr.mscshot", "name": "live-bolt-in"},
+    {"label": "turned all the way out again", "cmd": "pr.wheel", "notches": -14, "every": 0.45},
+    {"cmd": "wait", "seconds": 1},
+    {"cmd": "pr.part", "name": "door_left", "expect": ["boltsOut == true"]},
+    {"label": "and Skyrim's bolt is back where it was", "cmd": "pr.pose", "name": "door_left", "expect": ["allMatch == true", "movedMax < 0.2", "turnedMax < 5"]},
+    {"label": "Skyrim's view, the bolt out", "cmd": "screenshot", "name": "bolt-out", "hud": true},
+    {"label": "MSC's view, the bolt out", "cmd": "pr.mscshot", "name": "live-bolt-out"},
+    {"label": "the hand again (1), standing (Ctrl)", "cmd": "pr.key", "key": 49},
+    {"cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 1},
+
+    {"label": "the passenger seat and its back, drawn where MSC has them (MSC folds only the passenger's, for the back seat)", "cmd": "pr.pose", "name": "seat_passenger", "mark": true,
+     "expect": ["attached == true", "piecesCount > 0", "allMatch == true"]},
+    {"label": "Kumpo at it, looking at it (for the pictures)", "cmd": "pr.send", "line": "aim seat passenger seattop"},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "its back folded forward, as a click on it does", "cmd": "pr.send", "line": "open seat passenger seattop"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "Skyrim's seat back folded with it", "cmd": "pr.pose", "name": "seat_passenger", "expect": ["allMatch == true", "turnedMax > 20"]},
+    {"label": "Skyrim's view, the seat back folded", "cmd": "screenshot", "name": "seat-folded", "hud": true},
+    {"label": "MSC's view, the seat back folded", "cmd": "pr.mscshot", "name": "live-seat-folded"},
+    {"label": "and back up", "cmd": "pr.send", "line": "close seat passenger seattop"},
+    {"cmd": "wait", "seconds": 2},
+    {"cmd": "pr.pose", "name": "seat_passenger", "expect": ["allMatch == true", "turnedMax < 3"]},
+    {"label": "Skyrim's view, the seat back up", "cmd": "screenshot", "name": "seat-up", "hud": true},
+    {"label": "MSC's view, the seat back up", "cmd": "pr.mscshot", "name": "live-seat-up"},
+
+    {"label": "the bootlid, closed, where MSC has it (a lid on its hinge, like the hood)", "cmd": "pr.pose", "name": "bootlid", "mark": true, "expect": ["attached == true", "allMatch == true"]},
+    {"label": "Kumpo at its handles, looking at them (for the pictures)", "cmd": "pr.send", "line": "aim bootlid Handles"},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "opened by its handles, as a click on them does", "cmd": "pr.send", "line": "open bootlid Handles"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "Skyrim's bootlid opened with it", "cmd": "pr.pose", "name": "bootlid", "expect": ["allMatch == true", "partTurned > 20"]},
+    {"label": "Skyrim's view, the bootlid open", "cmd": "screenshot", "name": "bootlid-open", "hud": true},
+    {"label": "MSC's view, the bootlid open", "cmd": "pr.mscshot", "name": "live-bootlid-open"},
+    {"label": "its Close state, as a click on the open lid does (the lid is a free body on its hinge: MSC's state alone leaves it up, a player pushes it shut)", "cmd": "pr.send", "line": "close bootlid Handles"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "Skyrim's bootlid stays where MSC has it", "cmd": "pr.pose", "name": "bootlid", "expect": ["allMatch == true"]},
+    {"label": "Skyrim's view after the Close state", "cmd": "screenshot", "name": "bootlid-closed", "hud": true},
+    {"label": "MSC's view after the Close state", "cmd": "pr.mscshot", "name": "live-bootlid-closed"},
+    {"label": "Kumpo looks where he likes again", "cmd": "pr.send", "line": "aim stop"}
+  ]
+}

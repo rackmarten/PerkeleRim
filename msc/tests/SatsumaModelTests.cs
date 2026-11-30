@@ -24,6 +24,84 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaModel.IsPart(null, false), Is.False);
         }
 
+        // A stand-in for MSC's objects: a name and a parent, its FSMs.
+        sealed class Node
+        {
+            public string Name;
+            public Node Parent;
+            public bool Mesh;
+            public string[] Fsms = new string[0];
+            public override string ToString() => Name;
+        }
+
+        static Node N(string name, Node parent, params string[] fsms) => new Node { Name = name, Parent = parent, Fsms = fsms };
+        static Node M(string name, Node parent, params string[] fsms) => new Node { Name = name, Parent = parent, Fsms = fsms, Mesh = true };
+        static bool IsPart(Node n) => SatsumaModel.IsPart(n.Name, System.Array.IndexOf(n.Fsms, "Removal") >= 0);
+        static bool IsPiece(Node n) => !IsPart(n) && SatsumaModel.IsPiece(n.Fsms, n.Parent != null ? n.Parent.Fsms : null, n.Mesh);
+        static Node Owner(Node n, Node car) => SatsumaModel.Owner(n, car, x => x.Parent, IsPart, IsPiece);
+
+        [Test]
+        public void BoltsAndWhatThePlayerMovesInsideAPartArePieces()
+        {
+            Assert.That(SatsumaModel.IsPiece(new string[0], new[] { "Screw" }, true), "a bolt's mesh, which its Screw FSM moves");
+            Assert.That(SatsumaModel.IsPiece(new[] { "Screw" }, null, false), Is.False, "BoltPM itself stays put and draws nothing");
+            Assert.That(SatsumaModel.IsPiece(new[] { "Paint", "Screw" }, null, true), "a meshed thread, a filler cap");
+            Assert.That(SatsumaModel.IsPiece(new[] { "Use" }, null, true), "a seat's back, seattop; the glovebox lid");
+            Assert.That(SatsumaModel.IsPiece(new[] { "Knob" }, null, true), "a door's opener");
+            Assert.That(SatsumaModel.IsPiece(new[] { "BoltCheck", "Paint" }, null, true), Is.False);
+            Assert.That(SatsumaModel.IsPiece(new string[0], new[] { "BoltCheck" }, true), Is.False, "a plain mesh stays with its part");
+            Assert.That(SatsumaModel.IsPiece(null, null, true), Is.False);
+        }
+
+        [Test]
+        public void APiecesMeshesAreItsOwnAndThePartKeepsTheRest()
+        {
+            var car = N("SATSUMA(557kg, 248)", null);
+            var pivot = N("pivot_seat_driver", car);
+            var seat = N("seat driver(Clone)", pivot, "Removal", "BoltCheck");
+            var top = N("seattop", seat, "Use");
+            var handle = N("handle", top);
+            var bolts = N("Bolts", seat);
+            var bolt = N("BoltPM", bolts, "Screw");
+            var boltMesh = M("bolt1", bolt);
+            var frame = M("mesh", seat);
+            Assert.That(Owner(handle, car), Is.SameAs(top), "the seat's back takes its handle with it");
+            Assert.That(Owner(top, car), Is.SameAs(top));
+            Assert.That(Owner(boltMesh, car), Is.SameAs(boltMesh), "the bolt's mesh, which its Screw moves");
+            Assert.That(Owner(bolt, car), Is.SameAs(seat), "BoltPM draws nothing of its own");
+            Assert.That(Owner(bolts, car), Is.SameAs(seat), "the Bolts holder is no piece");
+            Assert.That(Owner(frame, car), Is.SameAs(seat));
+            Assert.That(Owner(seat, car), Is.SameAs(seat));
+            Assert.That(SatsumaModel.PartOf(boltMesh, car, x => x.Parent, IsPart), Is.SameAs(seat), "a piece's part");
+        }
+
+        [Test]
+        public void TheBodysOwnBoltsAndKnobsStayTheBodys()
+        {
+            var car = N("SATSUMA(557kg, 248)", null);
+            var body = N("Body", car);
+            var bolt = N("BoltPM", body, "Screw");
+            var mesh = M("bolt0", bolt);
+            Assert.That(Owner(mesh, car), Is.Null, "its model moves each of its objects itself");
+            Assert.That(Owner(bolt, car), Is.Null);
+            Assert.That(SatsumaModel.PartOf(mesh, car, x => x.Parent, IsPart), Is.Null);
+        }
+
+        [Test]
+        public void APartNestedInAPieceIsAPartAndAPartsUseFsmMakesNoPiece()
+        {
+            var car = N("SATSUMA(557kg, 248)", null);
+            var hood = N("hood(Clone)", car, "Removal", "Use", "BoltCheck");
+            var block = N("block(xxxxx)", car);
+            var holder = N("Handle", block, "Use");
+            var head = N("cylinder head(xxxxx)", holder);
+            var headBolt = M("bolt3", N("BoltPM", head, "Screw"));
+            Assert.That(Owner(hood, car), Is.SameAs(hood), "the hood opens as a part: its own pose");
+            Assert.That(Owner(head, car), Is.SameAs(head), "a part is never a piece of another");
+            Assert.That(Owner(headBolt, car), Is.SameAs(headBolt));
+            Assert.That(SatsumaModel.PartOf(headBolt.Parent, car, x => x.Parent, IsPart), Is.SameAs(head), "a bolt is its nearest part's");
+        }
+
         [Test]
         public void HalfBuiltPutsOnEachTriggerOnce()
         {
