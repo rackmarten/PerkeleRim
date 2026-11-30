@@ -214,7 +214,7 @@ The loop: **seed** the scratch plugin from the layout, **arrange** it in the CK,
 
 #### Once: install the CK
 
-The Creation Kit is a free Steam tool: in Steam's Library, search for "Skyrim Special Edition: Creation Kit", install it. It lands in the game folder as `CreationKit.exe`. Close Skyrim before starting it (both read the same files; the test sessions refuse to start while it holds them, and so does the CK while a game runs).
+The Creation Kit is a free Steam tool: in Steam's Library, search for "Skyrim Special Edition: Creation Kit", install it. It lands in the game folder as `CreationKit.exe`. The CK and a running game get in each other's way (memory, and the same `Data` files), so close Skyrim before starting it and quit the CK before a test session.
 
 #### 1. Seed the scratch plugin
 
