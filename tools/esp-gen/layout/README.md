@@ -7,7 +7,8 @@ object from `Skyrim.esm` or `PerkeleRim.esp` by its form id.
 
 The file was first written by esp-gen from its own computed layout (`scripts/build-esp.ps1 -WriteLayout`,
 which runs `--write-layout` and then builds from what it wrote). From then on the file is the source.
-Arrange the pieces in the Creation Kit and export them back here, or edit it by hand.
+Arrange the pieces in the Creation Kit and export them back here (`scripts/layout.ps1 seed`, then `export`;
+docs/DEV_SETUP.md, "Authoring buildings"), or edit it by hand.
 
 ```json
 {
