@@ -337,8 +337,8 @@ namespace PerkeleRim.Game
                 foreach (var fsm in Places(carparts, near))
                 {
                     if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
-                    var handChild = fsm.FsmVariables.FindFsmString("HandChild");
-                    if (handChild == null || Loose(loosePart, handChild.Value) == null) continue;
+                    var wanted = Wanted(fsm);
+                    if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
                     if (!build.ShouldTry(id)) continue;
                     tried++;
@@ -371,9 +371,9 @@ namespace PerkeleRim.Game
             var empty = new List<SatsumaBuild.Empty>();
             foreach (var fsm in Places(carparts, own))
             {
-                var handChild = fsm.FsmVariables.FindFsmString("HandChild");
-                if (fsm.gameObject.activeInHierarchy && handChild != null)
-                    empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = handChild.Value });
+                var wanted = Wanted(fsm);
+                if (fsm.gameObject.activeInHierarchy && wanted != null)
+                    empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = wanted });
             }
             foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
         }
@@ -458,16 +458,37 @@ namespace PerkeleRim.Game
             }
         }
 
+        // The loose part a place wants: its HandChild, else the name its Find correct part asks the hand for (the
+        // subframe's Assembly has "sub frame(Clone)" written into its GetChild). Null: neither.
+        static string Wanted(PlayMakerFSM fsm)
+        {
+            var handChild = fsm.FsmVariables.FindFsmString("HandChild");
+            if (handChild != null && !string.IsNullOrEmpty(handChild.Value)) return handChild.Value;
+            var find = fsm.Fsm.GetState("Find correct part");
+            try
+            {
+                if (find != null && find.Actions != null)
+                    foreach (var action in find.Actions)
+                    {
+                        var get = action as HutongGames.PlayMaker.Actions.GetChild;
+                        if (get != null && get.childName != null && !get.childName.UseVariable && !string.IsNullOrEmpty(get.childName.Value))
+                            return get.childName.Value;
+                    }
+            }
+            catch (Exception) { }  // actions not loaded: as no name
+            return null;
+        }
+
         // One part on through its trigger's Assembly FSM: the loose part (HandChild) into the hand, the
         // FSM to Find correct part, then ASSEMBLE. On: it left the hand (destroyed, its copy switched on,
         // or hung on its pivot); else it goes back where it lay.
         IEnumerable Put(PlayMakerFSM fsm, Transform pivot, Try result, Dictionary<string, List<Transform>> loose)
         {
-            var handChild = fsm.FsmVariables.FindFsmString("HandChild");
-            var part = handChild != null ? Loose(loose, handChild.Value) : null;
+            var wanted = Wanted(fsm);
+            var part = wanted != null ? Loose(loose, wanted) : null;
             if (part == null)
             {
-                log($"satsuma: {fsm.name}: no loose {(handChild != null ? handChild.Value : "part")}");
+                log($"satsuma: {fsm.name}: no loose {wanted ?? "part"}");
                 yield break;
             }
             var parent = part.parent;
@@ -477,7 +498,9 @@ namespace PerkeleRim.Game
             bool kinematic = body != null && body.isKinematic;
             if (body != null) body.isKinematic = true;
             part.SetParent(pivot, false);
-            part.localPosition = Vector3.zero;
+            // In the hand, held right at its place: some places want it within 10 cm (the dashboard, the
+            // headlights: their FSM's DistanceTolerance), the others that it entered their trigger.
+            part.position = fsm.transform.position;
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
@@ -510,7 +533,7 @@ namespace PerkeleRim.Game
                 part.rotation = rotation;
                 if (body != null) body.isKinematic = kinematic;
             }
-            log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {handChild.Value} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
+            log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
 
         // Spike command "satsuma bare": takes every part with a Removal FSM off as MSC's Remove part state
