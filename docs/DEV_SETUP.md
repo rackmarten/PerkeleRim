@@ -280,7 +280,9 @@ scripts/layout-preview.ps1       # build PerkeleRim.esp from the layout and take
 
 `layout-preview.ps1` runs `scenarios/layout-preview.json` in a test session (see "Test sessions"; it closes nothing of yours, it waits for the games to be free): the garage from the front and the side, inside looking out and looking back, from above with the roof on and cut away, and from the pit under the van, into `out/<time>-layout-preview/`. Every camera works from the van's marker on the pit, so they follow the garage wherever it goes. `-Keep` leaves the session up to take more with `scripts/skytest.ps1 shot <name> -Camera 'orbit PerkeleRimGarageVanMarker yaw=90 distance=800'`.
 
-esp-gen checks that each `CommonShelf01` of the Satsuma bay stands where the Satsuma's slot map expects it (`msc/src/Link/SatsumaBay.cs`, measured from the bay marker): moving a shelf or the bay marker means changing the slot map with it, or `build-esp.ps1` stops with what moved. When it looks right, commit the layout file. Run `scripts/layout.ps1 seed` again before the next CK session if anyone else changed the layout meanwhile.
+The Satsuma's loose parts go onto shelf slots that `msc/src/Link/SatsumaBay.cs` (`Shelves`) measures from the bay marker, so esp-gen refuses a layout without a `CommonShelf01` where each of those shelves should be. `export` checks the same thing straight away: when you have moved a Satsuma shelf or the bay marker, it still writes the layout, then lists each shelf that no longer matches with where the nearest shelf now stands in the bay's frame, and `layout.ps1` ends with a warning (exit code 3). Either move the shelf back in the CK and export again, or, if the move was meant, put those numbers into `SatsumaBay.Shelves` (a code change: ask for it in the pull request if you don't edit C#) and run `scripts/test.ps1`. Other shelves and pieces can go anywhere.
+
+When it looks right, commit the layout file. Run `scripts/layout.ps1 seed` again before the next CK session if anyone else changed the layout meanwhile.
 
 ## 5. Debugging and inspection tools (optional)
 

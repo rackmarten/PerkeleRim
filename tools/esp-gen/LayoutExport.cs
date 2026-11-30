@@ -135,6 +135,35 @@ static class LayoutExport
         return result;
     }
 
+    /// <summary>The Satsuma's slot map (msc/src/Link/SatsumaBay.cs) puts parts on the shelves where it expects
+    /// them, measured from the bay marker (0xD00), and esp-gen refuses a layout without a shelf piece at each.
+    /// One line per shelf of the map that has none, with where the nearest shelf piece now stands in the bay's
+    /// frame: the numbers to put in SatsumaBay.Shelves if the move was meant.</summary>
+    public static List<string> ShelfMismatches(Layout layout, FormKey shelfBase)
+    {
+        var problems = new List<string>();
+        var bay = layout.Pieces.FirstOrDefault(p => p.Id != null && Convert.ToUInt32(p.Id, 16) == 0xD00);
+        if (bay == null) return new List<string> { "no Satsuma bay marker (id 0xD00): esp-gen needs it" };
+        float h = Layout.Rad(bay.Rot[2]), s = MathF.Sin(h), c = MathF.Cos(h);
+        var shelves = layout.Pieces.Where(p => Layout.ParseForm(p.Base, Self) == shelfBase).ToList();
+        for (int i = 0; i < SatsumaBay.Shelves.Length; i++)
+        {
+            var shelf = SatsumaBay.Shelves[i];
+            SatsumaBay.ToWorld(shelf.X, shelf.Y, 0f, bay.Pos[0], bay.Pos[1], bay.Pos[2], h, out var x, out var y, out _);
+            if (shelves.Any(p => MathF.Abs(p.Pos[0] - x) < 8f && MathF.Abs(p.Pos[1] - y) < 8f)) continue;
+            var line = $"Satsuma shelf {i} ({shelf.Section}, bay {shelf.X:0},{shelf.Y:0}) has no {SatsumaBay.ShelfPiece} at world {x:0},{y:0}";
+            var nearest = shelves.OrderBy(p => (p.Pos[0] - x) * (p.Pos[0] - x) + (p.Pos[1] - y) * (p.Pos[1] - y)).FirstOrDefault();
+            if (nearest != null)
+            {
+                float dx = nearest.Pos[0] - bay.Pos[0], dy = nearest.Pos[1] - bay.Pos[1];
+                float far = MathF.Sqrt((nearest.Pos[0] - x) * (nearest.Pos[0] - x) + (nearest.Pos[1] - y) * (nearest.Pos[1] - y));
+                line += $"; the nearest, {nearest.Name}, is {far:0} away at bay {dx * s + dy * c:0},{-dx * c + dy * s:0}";
+            }
+            problems.Add(line);
+        }
+        return problems;
+    }
+
     static Layout.Piece Copy(Layout.Piece p) => new()
     {
         Name = p.Name, Base = p.Base, Label = p.Label, Id = p.Id, Persistent = p.Persistent, List = p.List,

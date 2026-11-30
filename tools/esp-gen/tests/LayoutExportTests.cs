@@ -176,4 +176,41 @@ public class LayoutExportTests
         Assert.That(text, Does.Contain("""{"name": "PRGarageBoard", "base": "PerkeleRim.esp:0x000DFF", "label": "PerkeleRimGarageBoard", "id": "0xD01", "persistent": true, "pos": [14900, -14140.48, -4563], "rot": [0, 0, 301.7]}"""));
         Assert.That(notes, Is.EqualTo(new[] { "PRGarageBoard changed" }));
     }
+
+    // The bay marker at heading 31.7 and a CommonShelf01 where each shelf of the Satsuma's slot map is.
+    static (Layout Layout, FormKey Shelf) Bay()
+    {
+        var shelf = new FormKey(Fixture.Skyrim, 0x0B1A5E);
+        var layout = new Layout();
+        float heading = 31.7f;
+        layout.Pieces.Add(new Layout.Piece { Name = "Bay", Base = "Skyrim.esm:0x000034", Id = "0xD00", Persistent = true, Pos = new[] { 14438.82f, -14558.06f, -4626f }, Rot = new[] { 0f, 0f, heading } });
+        for (int i = 0; i < SatsumaBay.Shelves.Length; i++)
+        {
+            var s = SatsumaBay.Shelves[i];
+            SatsumaBay.ToWorld(s.X, s.Y, 0f, 14438.82f, -14558.06f, -4626f, Layout.Rad(heading), out var x, out var y, out var z);
+            layout.Pieces.Add(new Layout.Piece { Name = $"Shelf{i}", Base = Layout.FormRef(shelf), Pos = new[] { x, y, z }, Rot = new[] { 0f, 0f, heading } });
+        }
+        return (layout, shelf);
+    }
+
+    [Test]
+    public void ShelvesWhereTheSlotMapHasThemPass()
+    {
+        var (layout, shelf) = Bay();
+        Assert.That(LayoutExport.ShelfMismatches(layout, shelf), Is.Empty);
+    }
+
+    [Test]
+    public void AMovedShelfIsNamedWithWhereItIsNow()
+    {
+        var (layout, shelf) = Bay();
+        var moved = layout.Pieces.Single(p => p.Name == "Shelf1");
+        var s = SatsumaBay.Shelves[1];
+        SatsumaBay.ToWorld(s.X + 60f, s.Y, 0f, 14438.82f, -14558.06f, -4626f, Layout.Rad(31.7f), out var x, out var y, out _);
+        moved.Pos = new[] { x, y, moved.Pos[2] };
+        var problems = LayoutExport.ShelfMismatches(layout, shelf);
+        Assert.That(problems, Has.Count.EqualTo(1));
+        Assert.That(problems[0], Does.StartWith($"Satsuma shelf 1 ({s.Section}, bay {s.X:0},{s.Y:0})"));
+        Assert.That(problems[0], Does.EndWith($"the nearest, Shelf1, is 60 away at bay {s.X + 60f:0},{s.Y:0}"));
+    }
 }

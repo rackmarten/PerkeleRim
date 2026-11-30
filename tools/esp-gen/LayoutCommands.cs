@@ -118,13 +118,19 @@ public static class LayoutCommands
         using var skyrim = SkyrimMod.CreateFromBinaryOverlay(Path.Combine(data, "Skyrim.esm"), SkyrimRelease.SkyrimSE);
         var (text, notes) = Exported(layoutPath, plugin, skyrim);
         foreach (var n in notes) Console.WriteLine($"  {n}");
-        if (text == Layout.Load(layoutPath).ToText())
+        if (text == Layout.Load(layoutPath).ToText()) Console.WriteLine($"{layoutPath}: no changes");
+        else
         {
-            Console.WriteLine($"{layoutPath}: no changes");
-            return 0;
+            File.WriteAllText(layoutPath, text);
+            Console.WriteLine($"wrote {layoutPath}");
         }
-        File.WriteAllText(layoutPath, text);
-        Console.WriteLine($"wrote {layoutPath}");
-        return 0;
+        // Shelves the Satsuma's slot map no longer finds: build-esp.ps1 would stop on them.
+        var shelfBase = skyrim.Statics.First(s => s.EditorID == SatsumaBay.ShelfPiece).FormKey;
+        var shelves = LayoutExport.ShelfMismatches(Layout.Load(layoutPath), shelfBase);
+        if (shelves.Count == 0) return 0;
+        Console.WriteLine($"The Satsuma's slot map (msc/src/Link/SatsumaBay.cs, Shelves) doesn't match the layout any more, so scripts/build-esp.ps1 will stop:");
+        foreach (var line in shelves) Console.WriteLine($"  {line}");
+        Console.WriteLine("Move those shelves back in the CK and export again, or change SatsumaBay.Shelves to the numbers above (bay frame) and run scripts/test.ps1.");
+        return 3;
     }
 }
