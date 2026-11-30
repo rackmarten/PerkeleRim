@@ -1,0 +1,24 @@
+// The garage from fixed cameras, so a layout change (docs/DEV_SETUP.md, "Authoring buildings") can be
+// checked without walking there: outside from the front, inside wide, from above (roof on and cut away)
+// and from the pit under the van. Every camera works from the van's marker on the pit
+// (PerkeleRimGarageVanMarker, facing out of the open front), so they follow the garage wherever the
+// layout puts it. scripts/layout-preview.ps1 builds the ESP from the layout and runs this.
+{
+  "name": "layout-preview",
+  "steps": [
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the garage is there", "cmd": "state", "ref": "PerkeleRimGarageVanMarker" },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    "wait frames=45",
+    "pause",
+    { "cmd": "screenshot", "name": "outside-front", "camera": "orbit PerkeleRimGarageVanMarker yaw=180 distance=1400 pitch=12 height=100" },
+    { "cmd": "screenshot", "name": "outside-side", "camera": "orbit PerkeleRimGarageVanMarker yaw=135 distance=1600 pitch=18 height=100" },
+    { "cmd": "screenshot", "name": "inside-wide", "camera": "orbit PerkeleRimGarageVanMarker yaw=180 distance=320 pitch=8 height=80 fov=95" },
+    { "cmd": "screenshot", "name": "inside-back", "camera": "orbit PerkeleRimGarageVanMarker yaw=0 distance=320 pitch=8 height=80 fov=95" },
+    { "cmd": "screenshot", "name": "top", "camera": "top PerkeleRimGarageVanMarker distance=2200" },
+    { "cmd": "screenshot", "name": "top-no-roof", "camera": "top PerkeleRimGarageVanMarker distance=2200 near=1950" },
+    { "cmd": "screenshot", "name": "pit", "camera": "free PerkeleRimGarageVanMarker height=-45 yaw=180 pitch=-30 world=false fov=95" },
+    "resume",
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

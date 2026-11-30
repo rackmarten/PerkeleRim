@@ -206,6 +206,81 @@ Then check, in this order:
 
 Anything that fails here is an SE vs AE difference in CommonLib (a vfunc index or a runtime-data layout). Note which check failed and the last lines of `PerkeleRim.log`.
 
+### Authoring buildings
+
+The garage's pieces (where each vanilla wall, shelf and marker stands) live in a layout file in the repo, and `tools/esp-gen` builds `PerkeleRim.esp` from it. You arrange them in Bethesda's Creation Kit (the CK) instead of typing coordinates: the CK edits a scratch plugin, `PerkeleRimLayout.esp`, that esp-gen writes from the layout and reads back. The scratch plugin is only for this: it stays in Skyrim's `Data` folder, is never enabled in the game, never committed and never shipped.
+
+The loop: **seed** the scratch plugin from the layout, **arrange** it in the CK, **export** it back into the layout, **preview** the result in a test session, commit the layout.
+
+#### Once: install the CK
+
+The Creation Kit is a free Steam tool: in Steam's Library, search for "Skyrim Special Edition: Creation Kit", install it. It lands in the game folder as `CreationKit.exe`. Close Skyrim before starting it (both read the same files; the test sessions refuse to start while it holds them, and so does the CK while a game runs).
+
+#### 1. Seed the scratch plugin
+
+```powershell
+scripts/layout.ps1 seed
+```
+
+This writes `<SkyrimPath>\Data\PerkeleRimLayout.esp` with every piece of the layout as a reference, each with its layout name as its Reference Editor ID (that's how export matches them back, so leave those names alone). It refuses to overwrite a scratch plugin that has changes not exported yet; `-Force` throws them away.
+
+#### 2. Open it in the CK
+
+1. Start `CreationKit.exe` from the game folder (`C:\Games\Steam\steamapps\common\Skyrim Special Edition\CreationKit.exe` here). The first start may ask to extract `Scripts.zip`: answer **No** (scripts aren't needed for placing things). Four windows open: the **Object Window** (top left, every base object), the **Render Window** (the 3D view), the **Cell View** (bottom left) and a log.
+2. **File > Data...** In the list, **double-click** `Skyrim.esm`, `Update.esm` and `PerkeleRimLayout.esp` so each gets a check mark. Leave `PerkeleRim.esp` unticked (it would put a second garage on top). Select `PerkeleRimLayout.esp` and click **Set as Active File**: edits go into it. Click **OK**.
+3. Loading takes a minute or two and shows warning popups (missing records, bad scripts in vanilla data). They're harmless: click **Yes to All** to stop them.
+
+#### 3. Go to the garage
+
+1. In the **Cell View**, pick **Tamriel** in the **World Space** dropdown.
+2. Type `3` in the **X** box and `-4` in the **Y** box next to it and click **Go**: the list jumps to the garage's cell, `3, -4` (cells are 4096 units square; the garage is at about 15170, -14516). If the garage has moved, divide its x and y by 4096 and round down.
+3. **Double-click** that row. The Render Window loads the cell and the ones around it.
+4. The right half of the Cell View lists the references in the cell. **Double-click** one of the layout's pieces (by its Editor ID) to jump the Render Window to it.
+
+Moving around in the Render Window (click into it first):
+
+| Do | To |
+|---|---|
+| mouse wheel | zoom in and out |
+| hold the **middle button** (or **Space**) and move the mouse | pan |
+| hold **Shift** and move the mouse (no button) | orbit around what's selected |
+| **T** | look straight down from above |
+| **M** | show or hide markers (the spawn, the van's spot and the others are markers) |
+
+**Edit > Render Window Hotkeys** lists every key as your CK has them; the CK wiki has them too ([Creation Kit Keyboard Mapping](https://ck.uesp.net/wiki/Creation_Kit_Keyboard_Mapping)).
+
+#### 4. Move, add and remove things
+
+- **Select**: left-click a piece (it gets a red and white outline). Ctrl+click adds more.
+- **Move**: drag a selected piece with the left button; it slides along the ground plane. Hold **Z** while dragging to move it up and down only, **X** or **Y** to keep to that axis.
+- **Turn**: drag with the **right** button: it turns about its vertical axis.
+- **Drop onto what's below**: **F** lets it fall onto the ground or the object under it.
+- **Exact numbers**: **double-click** a piece. The Reference window's **3D Data** tab has its position (x, y, z) and rotation (degrees) to type in, and **Scale**. Click **OK**.
+- **Add a piece**: in the **Object Window**, type part of the name into **Filter** (`SFarmShed`, `ShackWall`, `CommonShelf`; leave the category on `*All`), then drag the row into the Render Window. It lands under the cursor; then move it as above. Copy one already placed with **Ctrl+C**, **Ctrl+V** (the copy lands on top of it, drag it away). A new piece gets a layout name from export (its base and a number); to choose one, set its **Reference Editor ID** in its Reference window.
+- **Remove a layout piece**: select it and press **Delete**.
+- **Remove a vanilla thing in the way** (a boulder, a bush, a fence): **never Delete it**. Double-click it, tick **Initially Disabled**, **OK**. Export records it as one of Skyrim's references the layout turns off.
+- **Undo**: **Ctrl+Z** (a few steps; save often instead).
+- Leave the landscape alone (**Landscape Editing** in the toolbar): export takes only objects. Moving vanilla things by accident shows up in export as a warning; undo them or close without saving.
+
+Pieces from vanilla's interior sets (`ShackWall`, `CommonShelf`, `RTDockRamp`) snap together: the toolbar's **Snap to Grid** and **Snap to Angle** buttons (with values in **File > Preferences > Movement**) help lining walls up, `64` and `15` degrees are good values.
+
+#### 5. Save
+
+**File > Save** (Ctrl+S). It writes `PerkeleRimLayout.esp` in the `Data` folder. The CK can stay open while you export and preview, but quit it (**File > Exit**) before a test session or the game needs the files.
+
+#### 6. Export, build, preview
+
+```powershell
+scripts/layout.ps1 read          # what the CK saved: every piece, its base, position and rotation, and warnings
+scripts/layout.ps1 export        # write it into the layout file
+git diff                         # what changed
+scripts/layout-preview.ps1       # build PerkeleRim.esp from the layout and take pictures of the garage in a test session
+```
+
+`layout-preview.ps1` runs `scenarios/layout-preview.json` in a test session (see "Test sessions"; it closes nothing of yours, it waits for the games to be free): the garage from the front and the side, inside looking out and looking back, from above with the roof on and cut away, and from the pit under the van, into `out/<time>-layout-preview/`. Every camera works from the van's marker on the pit, so they follow the garage wherever it goes. `-Keep` leaves the session up to take more with `scripts/skytest.ps1 shot <name> -Camera 'orbit PerkeleRimGarageVanMarker yaw=90 distance=800'`.
+
+When it looks right, commit the layout file. Run `scripts/layout.ps1 seed` again before the next CK session if anyone else changed the layout meanwhile.
+
 ## 5. Debugging and inspection tools (optional)
 
 - **Van NIF conversion** (`tools/convert-vehicle.ps1`, Blender, PyNifly, AssetStudioModCLI, texconv; see [tools/README.md](../tools/README.md)) writes the van as a NIF for NifSkope or Blender. Playing doesn't need it: the van comes from MSC's own model at runtime.

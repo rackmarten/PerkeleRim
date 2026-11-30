@@ -13,6 +13,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The tests (tests/) are their own project. -->
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The Satsuma bay's layout, shared with the MSCLoader mod (which puts the parts on its slots). -->
     <Compile Include="..\..\msc\src\Link\SatsumaBay.cs" Link="SatsumaBay.cs" />
   </ItemGroup>

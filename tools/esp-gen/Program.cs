@@ -19,6 +19,8 @@ using Noggog;
 using PerkeleRim;
 using PerkeleRim.EspGen;
 
+if (args.Length > 0 && args[0] == "read") return LayoutCommands.Read(args[1..]);
+
 string? data = null, output = null;
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
