@@ -263,7 +263,7 @@ namespace PerkeleRim::Garage
         state.last.count++;
         const auto& d = state.last.done;
         SKSE::log::info("garage: MSC did {:X} for gen {}: body {}, {} parts on their slots, {} on the floor, {} vehicles home, {} off their slots",
-            d.request, d.generation, d.body ? "on its stand" : "not there", d.slotted, d.floor, d.vehicles, d.missed);
+            d.request, d.generation, d.body ? "over the pit" : "not there", d.slotted, d.floor, d.vehicles, d.missed);
         if ((d.request & Protocol::kBayMoveSatsuma) != 0) {
             state.moved = true;
             SKSE::log::info("garage: the Satsuma moved over, this save remembers it");

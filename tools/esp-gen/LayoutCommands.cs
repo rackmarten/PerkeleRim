@@ -81,8 +81,8 @@ public static class LayoutCommands
         string? Label(FormKey key) => cache.TryResolve<ISkyrimMajorRecordGetter>(key, out var record) ? record.EditorID : null;
         var notes = new List<string>();
         var read = PlacedReader.ReadFile(plugin, notes);
-        var layout = LayoutExport.Export(LayoutExport.Load(layoutPath), read, Label, notes);
-        return (LayoutExport.Format(layout), notes);
+        var layout = LayoutExport.Export(Layout.Load(layoutPath), read, Label, notes);
+        return (layout.ToText(), notes);
     }
 
     public static int Seed(string[] args)
@@ -93,7 +93,7 @@ public static class LayoutCommands
         if (File.Exists(plugin) && !options.ContainsKey("force"))
         {
             var (text, notes) = Exported(layoutPath, plugin, skyrim);
-            if (text != File.ReadAllText(layoutPath).ReplaceLineEndings("\n"))
+            if (text != Layout.Load(layoutPath).ToText())
             {
                 Console.Error.WriteLine($"{plugin} differs from {layoutPath} (changes not exported yet, or the layout changed since):");
                 foreach (var n in notes) Console.Error.WriteLine($"  {n}");
@@ -101,7 +101,11 @@ public static class LayoutCommands
                 return 1;
             }
         }
-        var (pieces, disabled) = LayoutExport.Seed(LayoutExport.Load(layoutPath));
+        // PerkeleRim.esp's own bases aren't in the CK: the board shows as the war map its model is, anything
+        // else as a heading marker. Export keeps their own base.
+        var board = skyrim.Statics.First(s => s.EditorID == SatsumaBay.BoardStatic).FormKey;
+        var marker = new FormKey(skyrim.ModKey, 0x000034);  // XMarkerHeading
+        var (pieces, disabled) = LayoutExport.Seed(Layout.Load(layoutPath), key => key.ID == 0xDFF ? board : marker);
         ScratchPlugin.Write(ScratchPlugin.Build(skyrim, pieces, disabled), plugin);
         Console.WriteLine($"wrote {plugin}: {pieces.Count} pieces, {disabled.Count} vanilla references disabled");
         return 0;
@@ -114,7 +118,7 @@ public static class LayoutCommands
         using var skyrim = SkyrimMod.CreateFromBinaryOverlay(Path.Combine(data, "Skyrim.esm"), SkyrimRelease.SkyrimSE);
         var (text, notes) = Exported(layoutPath, plugin, skyrim);
         foreach (var n in notes) Console.WriteLine($"  {n}");
-        if (text == File.ReadAllText(layoutPath).ReplaceLineEndings("\n"))
+        if (text == Layout.Load(layoutPath).ToText())
         {
             Console.WriteLine($"{layoutPath}: no changes");
             return 0;

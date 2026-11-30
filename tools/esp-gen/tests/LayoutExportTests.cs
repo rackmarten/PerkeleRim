@@ -12,16 +12,17 @@ namespace PerkeleRim.EspGen.Tests;
 // the CK would (moved, removed, added, a vanilla reference disabled), read back and exported.
 public class LayoutExportTests
 {
-    const string Layout = """
+    const string LayoutText = """
         {
           "version": 1,
           "disable": [
             {"master": "Skyrim.esm", "ref": "0x0ABCDE", "label": "RockL03 boulder"}
           ],
           "pieces": [
-            {"name": "PRGarageVanMarker", "base": "Skyrim.esm:0x000034", "label": "XMarkerHeading", "id": "0x801", "persistent": true, "pos": [15170.123, -14516.5, -4650.25], "rot": [0, 0, 301.7]},
+            {"name": "PRGarageVanMarker", "base": "Skyrim.esm:0x000034", "label": "XMarkerHeading", "id": "0x801", "persistent": true, "pos": [15170.12, -14516.5, -4650.25], "rot": [0, 0, 301.7]},
+            {"name": "PRGarageBoard", "base": "PerkeleRim.esp:0x000DFF", "label": "PerkeleRimGarageBoard", "id": "0xD01", "persistent": true, "pos": [14923.56, -14140.48, -4563], "rot": [0, 0, 301.7]},
             {"name": "PRGarageShed", "base": "Skyrim.esm:0x0A1B2C", "label": "SFarmShed01", "pos": [15170, -14516, -4720], "rot": [0, 0, 31.7]},
-            {"name": "PRGarageWallBack", "base": "Skyrim.esm:0x0D0E0F", "pos": [14990.4, -14650.6, -4790], "rot": [2.5, -1.25, 121.7], "scale": 1.1},
+            {"name": "PRGarageWallBack", "base": "Skyrim.esm:0x0D0E0F", "pos": [14990.4, -14650.6, -4790], "rot": [2.5, 358.75, 121.7], "scale": 1.1},
             {"name": "PRGarageLamp", "base": "Skyrim.esm:0x0D0E10", "pos": [15100, -14500, -4600], "rot": [0, 0, 0], "radius": 520}
           ]
         }
@@ -37,16 +38,18 @@ public class LayoutExportTests
     public void Setup()
     {
         Directory.CreateDirectory(dir = Path.Combine(Path.GetTempPath(), "espgen-tests-" + Guid.NewGuid().ToString("N")));
-        File.WriteAllText(LayoutPath, Layout);
+        File.WriteAllText(LayoutPath, LayoutText);
         skyrim = Fixture.FakeSkyrim();
     }
+
+    static FormKey StandIn(FormKey own) => Fixture.Marker;
 
     [TearDown]
     public void RemoveDir() => Directory.Delete(dir, true);
 
     SkyrimMod Seeded()
     {
-        var (pieces, disabled) = LayoutExport.Seed(LayoutExport.Load(LayoutPath));
+        var (pieces, disabled) = LayoutExport.Seed(Layout.Load(LayoutPath), StandIn);
         return ScratchPlugin.Build(skyrim, pieces, disabled);
     }
 
@@ -56,8 +59,8 @@ public class LayoutExportTests
         var cache = skyrim.ToImmutableLinkCache();
         var notes = new List<string>();
         var read = PlacedReader.ReadFile(PluginPath, notes);
-        var layout = LayoutExport.Export(LayoutExport.Load(LayoutPath), read, k => cache.TryResolve<ISkyrimMajorRecordGetter>(k, out var r) ? r.EditorID : null, notes);
-        return (LayoutExport.Format(layout), notes);
+        var layout = LayoutExport.Export(Layout.Load(LayoutPath), read, k => cache.TryResolve<ISkyrimMajorRecordGetter>(k, out var r) ? r.EditorID : null, notes);
+        return (layout.ToText(), notes);
     }
 
     static IEnumerable<PlacedObject> Refs(SkyrimMod mod) =>
@@ -78,13 +81,14 @@ public class LayoutExportTests
     [Test]
     public void SeedsTheLayoutInWorldUnitsAndRadians()
     {
-        var (pieces, disabled) = LayoutExport.Seed(LayoutExport.Load(LayoutPath));
-        Assert.That(pieces.Select(p => p.Name), Is.EqualTo(new[] { "PRGarageVanMarker", "PRGarageShed", "PRGarageWallBack", "PRGarageLamp" }));
+        var (pieces, disabled) = LayoutExport.Seed(Layout.Load(LayoutPath), StandIn);
+        Assert.That(pieces.Select(p => p.Name), Is.EqualTo(new[] { "PRGarageVanMarker", "PRGarageBoard", "PRGarageShed", "PRGarageWallBack", "PRGarageLamp" }));
+        Assert.That(pieces[1].Base, Is.EqualTo(Fixture.Marker), "PerkeleRim.esp's own base as its stand-in");
         Assert.That(pieces[0].Persistent, Is.True);
-        Assert.That(pieces[0].Position, Is.EqualTo(new P3Float(15170.123f, -14516.5f, -4650.25f)));
-        Assert.That(pieces[1].Rotation.Z, Is.EqualTo(31.7f * MathF.PI / 180f).Within(1e-6f));
-        Assert.That(pieces[2].Scale, Is.EqualTo(1.1f));
-        Assert.That(pieces[3].Radius, Is.EqualTo(520f));
+        Assert.That(pieces[0].Position, Is.EqualTo(new P3Float(15170.12f, -14516.5f, -4650.25f)));
+        Assert.That(pieces[2].Rotation.Z, Is.EqualTo(31.7f * MathF.PI / 180f).Within(1e-6f));
+        Assert.That(pieces[3].Scale, Is.EqualTo(1.1f));
+        Assert.That(pieces[4].Radius, Is.EqualTo(520f));
         Assert.That(disabled, Is.EqualTo(new[] { Fixture.Boulder }));
     }
 
@@ -92,7 +96,7 @@ public class LayoutExportTests
     public void AnUntouchedPluginExportsTheSameFile()
     {
         var (text, notes) = Export(Seeded());
-        Assert.That(text, Is.EqualTo(Layout.ReplaceLineEndings("\n")));
+        Assert.That(text, Is.EqualTo(LayoutText.ReplaceLineEndings("\n")));
         Assert.That(notes, Is.Empty);
     }
 
@@ -105,7 +109,7 @@ public class LayoutExportTests
         shed.Placement.Rotation = new P3Float(0f, 0f, 45f * MathF.PI / 180f);
         var (text, notes) = Export(scratch);
 
-        var expected = Layout.ReplaceLineEndings("\n").Replace(
+        var expected = LayoutText.ReplaceLineEndings("\n").Replace(
             """{"name": "PRGarageShed", "base": "Skyrim.esm:0x0A1B2C", "label": "SFarmShed01", "pos": [15170, -14516, -4720], "rot": [0, 0, 31.7]}""",
             """{"name": "PRGarageShed", "base": "Skyrim.esm:0x0A1B2C", "label": "SFarmShed01", "pos": [15200.46, -14516, -4720], "rot": [0, 0, 45]}""");
         Assert.That(text, Is.EqualTo(expected));
@@ -138,10 +142,10 @@ public class LayoutExportTests
         var layout = JsonNode.Parse(text)!.AsObject();
         var pieces = layout["pieces"]!.AsArray().Select(p => p!.AsObject()).ToList();
         Assert.That(pieces.Select(p => (string)p["name"]!), Is.EqualTo(new[]
-            { "PRGarageVanMarker", "PRGarageShed", "PRGarageLamp", "SFarmShed011", "PRGarageWallSide", "Skyrim0D0E0F1" }));
+            { "PRGarageVanMarker", "PRGarageBoard", "PRGarageShed", "PRGarageLamp", "PerkeleRimGarageSFarmShed0101", "PRGarageWallSide", "PerkeleRimGarageSkyrim0D0E0F01" }));
         Assert.That((string)pieces[0]["id"]!, Is.EqualTo("0x801"), "a fixed id survives even a removal");
-        Assert.That(pieces[3].ToJsonString(), Is.EqualTo("""{"name":"SFarmShed011","base":"Skyrim.esm:0x0A1B2C","label":"SFarmShed01","pos":[15000,-14000,-4700],"rot":[0,0,90]}"""));
-        Assert.That(pieces[4]["rot"]!.ToJsonString(), Is.EqualTo("[0,0,270]"), "headings 0 to 360, as the CK shows them");
+        Assert.That(pieces[4].ToJsonString(), Is.EqualTo("""{"name":"PerkeleRimGarageSFarmShed0101","base":"Skyrim.esm:0x0A1B2C","label":"SFarmShed01","pos":[15000,-14000,-4700],"rot":[0,0,90]}"""));
+        Assert.That(pieces[5]["rot"]!.ToJsonString(), Is.EqualTo("[0,0,270]"), "headings 0 to 360, as the CK shows them");
         Assert.That(layout["disable"]!.ToJsonString(), Is.EqualTo("""[{"master":"Skyrim.esm","ref":"0x0ABCDF"}]"""));
         Assert.That(notes, Does.Contain("PRGarageWallBack removed"));
         Assert.That(notes, Has.Some.StartsWith("PRGarageVanMarker is missing"));
@@ -158,7 +162,18 @@ public class LayoutExportTests
         var boulder = Refs(scratch).Single(r => r.FormKey == Fixture.Boulder);
         boulder.MajorRecordFlagsRaw = (boulder.MajorRecordFlagsRaw & ~0x800) | 0x20;
         var (text, notes) = Export(scratch);
-        Assert.That(text, Is.EqualTo(Layout.ReplaceLineEndings("\n")));
+        Assert.That(text, Is.EqualTo(LayoutText.ReplaceLineEndings("\n")));
         Assert.That(notes, Has.Some.Contains("deleted in the CK"));
+    }
+
+    [Test]
+    public void TheBoardMovesButKeepsItsOwnBase()
+    {
+        var scratch = Seeded();
+        var board = Named(scratch, "PRGarageBoard");
+        board.Placement!.Position = new P3Float(14900f, -14140.48f, -4563f);
+        var (text, notes) = Export(scratch);
+        Assert.That(text, Does.Contain("""{"name": "PRGarageBoard", "base": "PerkeleRim.esp:0x000DFF", "label": "PerkeleRimGarageBoard", "id": "0xD01", "persistent": true, "pos": [14900, -14140.48, -4563], "rot": [0, 0, 301.7]}"""));
+        Assert.That(notes, Is.EqualTo(new[] { "PRGarageBoard changed" }));
     }
 }

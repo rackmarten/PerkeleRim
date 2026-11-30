@@ -16,6 +16,7 @@
     <!-- The tests (tests/) are their own project. -->
     <Compile Remove="tests/**" />
     <None Remove="tests/**" />
+    <InternalsVisibleTo Include="EspGen.Tests" />
   </ItemGroup>
 
   <ItemGroup>

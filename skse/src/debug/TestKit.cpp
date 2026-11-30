@@ -701,12 +701,12 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
-            SkseTestKit::AddCommand("pr.garage", "", "The Satsuma bay next to the garage: whether this save had the Satsuma's move, the bay requests sent since the load, and MSC's last answer (what it did, the body on its stand, parts on their slots, on the floor, off their slots, vehicles brought home)",
+            SkseTestKit::AddCommand("pr.garage", "", "The Satsuma bay next to the garage: whether this save had the Satsuma's move, the bay requests sent since the load, and MSC's last answer (what it did, the car over the pit, parts on their slots, on the floor, off their slots, vehicles brought home)",
                 [](Call&) -> Json { return DescribeBay(); });
 
             SkseTestKit::AddTask("pr.garage.ask", "<what>",
                 "Asks MSC for what the bay does (MSC has the player): move (the one-time move, again), parts (the garage board's bring loose car parts "
-                "home), vehicles (bring all vehicles home), check (count the parts on and off their slots), stand (the body back on its stand); "
+                "home), vehicles (bring all vehicles home), check (count the parts on and off their slots), stand (the car back over the pit); "
                 "answers with MSC's GarageDone, as pr.garage",
                 [](Call& a_call) -> Step {
                     RequireMsc();
