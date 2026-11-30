@@ -19,15 +19,17 @@ using Noggog;
 using PerkeleRim;
 using PerkeleRim.EspGen;
 
-string? data = null, output = null;
+string? data = null, output = null, layoutPath = null, writeLayout = null;
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     if (args[i] == "--data") data = args[i + 1];
     else if (args[i] == "--out") output = args[i + 1];
+    else if (args[i] == "--layout") layoutPath = args[i + 1];
+    else if (args[i] == "--write-layout") writeLayout = args[i + 1];
 }
 if (data == null || output == null)
 {
-    Console.Error.WriteLine("usage: EspGen --data <Skyrim Data folder> --out <PerkeleRim.esp>");
+    Console.Error.WriteLine("usage: EspGen --data <Skyrim Data folder> --out <PerkeleRim.esp> [--layout <garage.json>] [--write-layout <garage.json>]");
     return 2;
 }
 
@@ -423,9 +425,59 @@ foreach (float side in new[] { 1f, -1f })
     }
     Console.WriteLine($"bay ramp at y {y:0}: falls {bayFloor - low:0} at {pitch * 180f / MathF.PI:0.0} degrees, ends {bayFloor - 2f * rampLength * s - low:0} above the ground");
 }
-uint bayNextId = nextId;
-if (bayNextId >= 0xDFE - 5) throw new InvalidOperationException($"the Satsuma bay's ids reach {bayNextId:X3}, into the signs' and board's bases from 0xDF9");
-bayNextId = 0xE00;  // past the board's base
+if (nextId >= 0xDFE - 5) throw new InvalidOperationException($"the Satsuma bay's ids reach {nextId:X3}, into the signs' and board's bases from 0xDF9");
+uint bayNextId = 0xE00;  // past the board's base
+
+// ---- The garage site as data ----
+//
+// Everything above is the garage site as computed from the terrain; tools/esp-gen/layout/garage.json
+// holds it as data (layout/README.md), so it can be arranged in the Creation Kit: --write-layout writes
+// what was computed there, --layout builds the site from the file instead. The references the SKSE
+// plugin looks up keep their form ids (the layout's "id"); the rest take free ids in the garage's ranges.
+var siteIds = new HashSet<uint> { 0x800, 0x801, 0x80B, 0xD00, 0xD01 };
+var siteRanges = new (uint, uint)[] { (0x800, 0x8FF), (0xC00, 0xCFF), (0xD00, 0xDF8) };
+string BaseLabel(FormKey key) => key.ModKey == mod.ModKey ? mod.Activators.First(a => a.FormKey == key).EditorID! : cache.Resolve<IPlaceableObjectGetter>(key).EditorID ?? "";
+var disabled = new List<Layout.Disabled>
+{
+    new() { Master = "Skyrim.esm", Ref = "0x0E4346", Label = "RockL03, the boulder in front of the Satsuma bay" },
+    new() { Master = "Skyrim.esm", Ref = "0x0E4347", Label = "RockL03, the smaller one beside it" },
+};
+if (writeLayout != null)
+{
+    var seed = new Layout { Disable = disabled };
+    var counts = new Dictionary<string, int>();
+    foreach (var p in markers.Concat(pieces))
+    {
+        var label = BaseLabel(p.Base.FormKey);
+        counts[label] = counts.GetValueOrDefault(label) + 1;
+        var name = p.EditorID ?? $"PerkeleRimGarage{label}{counts[label]:00}";
+        seed.Pieces.Add(Layout.From(p, name, label, stockSpots.Contains(p) ? "PerkeleRimShelfSpots" : null, siteIds.Contains(p.FormKey.ID)));
+    }
+    seed.Save(writeLayout);
+    Console.WriteLine($"wrote the garage site's layout, {seed.Pieces.Count} pieces, to {writeLayout}");
+}
+if (layoutPath != null)
+{
+    var layout = Layout.Load(layoutPath);
+    var built = layout.Build(mod.ModKey, siteRanges);
+    markers = built.Where(b => b.Piece.Persistent == true).Select(b => b.Ref).ToList();
+    pieces = built.Where(b => b.Piece.Persistent != true).Select(b => b.Ref).ToList();
+    stockSpots = built.Where(b => b.Piece.List == "PerkeleRimShelfSpots").Select(b => b.Ref).ToList();
+    disabled = layout.Disable;
+    foreach (var id in siteIds)
+        if (!built.Any(b => b.Ref.FormKey.ID == id)) throw new InvalidDataException($"{layoutPath}: no piece with the id 0x{id:X3}, which the SKSE plugin looks up");
+    // The Satsuma's slot map (msc/src/Link/SatsumaBay.cs) puts parts on the shelves where it expects them
+    // from the bay marker: each of its shelves must stand there.
+    var bay = built.First(b => b.Ref.FormKey.ID == 0xD00).Ref.Placement!;
+    var shelfBase = Base(skyrim.Statics, SatsumaBay.ShelfPiece);
+    foreach (var shelf in SatsumaBay.Shelves)
+    {
+        SatsumaBay.ToWorld(shelf.X, shelf.Y, 0f, bay.Position.X, bay.Position.Y, bay.Position.Z, bay.Rotation.Z, out var sx, out var sy, out _);
+        if (!pieces.Any(p => p.Base.FormKey == shelfBase && MathF.Abs(p.Placement!.Position.X - sx) < 8f && MathF.Abs(p.Placement.Position.Y - sy) < 8f))
+            throw new InvalidDataException($"{layoutPath}: no {SatsumaBay.ShelfPiece} where SatsumaBay.cs has a shelf (bay {shelf.X:0},{shelf.Y:0}; world {sx:0},{sy:0})");
+    }
+    Console.WriteLine($"built the garage site from {layoutPath}: {built.Count} pieces, {disabled.Count} of Skyrim's references disabled");
+}
 nextId = garageNextId;
 mod.ModHeader.Stats.NextFormID = nextId;
 
@@ -451,6 +503,16 @@ foreach (var p in pieces)
 {
     var cell = Override(ExteriorAt(p.Placement!.Position.X, p.Placement.Position.Y));
     cell.Temporary.Add(p);
+}
+
+// The master's references the layout disables (the boulder in front of the bay): initially disabled.
+foreach (var d in disabled)
+{
+    var key = Layout.ParseForm($"{d.Master}:{d.Ref}", mod.ModKey);
+    var context = cache.ResolveContext<IPlacedObject, IPlacedObjectGetter>(key);
+    var disabledRef = context.GetOrAddAsOverride(mod);
+    disabledRef.MajorRecordFlagsRaw |= (int)SkyrimMajorRecord.SkyrimMajorRecordFlag.InitiallyDisabled;
+    Console.WriteLine($"  disabled {d.Master}:{d.Ref} ({d.Label})");
 }
 
 foreach (var p in markers.Concat(pieces))
