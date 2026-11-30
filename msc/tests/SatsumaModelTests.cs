@@ -33,7 +33,7 @@ namespace PerkeleRim.Tests
                 Assert.That(SatsumaModel.IsAftermarketChoice(t), t);
             foreach (var t in new[] { "trigger_coilspring_rl", "trigger_shock_fl", "trigger_seat_driver", "trigger_seat_passenger", "trigger_carburator",
                          "trigger_steel", "trigger_exhaust", "trigger_exhaust_muffler", "trigger_panel_stock", "trigger_steering_wheel",
-                         "TriggerWheelFL_New", "trigger_radiator" })
+                         "TriggerWheelFL_New", "trigger_radiator", "trigger_racing_harness" })
                 Assert.That(SatsumaModel.IsAftermarketChoice(t), Is.False, t);
             Assert.That(SatsumaModel.IsAftermarketChoice(null), Is.False);
         }

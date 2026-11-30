@@ -8,8 +8,9 @@ namespace PerkeleRim
     // what is missing. Unity-free, so the tests cover it.
     //
     // A place is tried once a pass while its part lies loose. One whose part went on and that is empty again later
-    // lost it (it clipped into something under the car and fell off, MSC took it back off): it isn't tried again, or
-    // the build would put it on forever. One that didn't take its part (MSC dropped it: what it hangs on isn't on or
+    // lost it (it clipped into something under the car and fell off, MSC took it back off): it gets one more try
+    // (what it hangs on may be bolted by now), and after a second fall none, or the build would put it on forever.
+    // One that didn't take its part (MSC dropped it: what it hangs on isn't on or
     // bolted yet) is tried again next pass, after the bolts were tightened.
     public sealed class SatsumaBuild
     {
@@ -32,7 +33,7 @@ namespace PerkeleRim
 
         sealed class Place
         {
-            public bool WentOn;
+            public int Ons;      // times its part went on
             public bool FellOff;
             public string Why;  // the last try's failure, null = never failed
         }
@@ -41,13 +42,13 @@ namespace PerkeleRim
 
         public int PutOn { get; private set; }
 
-        // Whether to put a part on place id this pass (its part lies loose): not after it went on once already.
+        // Whether to put a part on place id this pass (its part lies loose): once more after its part fell off, not
+        // after it fell off twice.
         public bool ShouldTry(int id)
         {
             var p = Get(id);
-            if (!p.WentOn) return true;
-            p.FellOff = true;
-            return false;
+            if (p.Ons > 0) p.FellOff = true;
+            return p.Ons < 2;
         }
 
         public void Tried(int id, Outcome outcome, string detail = null)
@@ -56,7 +57,8 @@ namespace PerkeleRim
             switch (outcome)
             {
                 case Outcome.On:
-                    p.WentOn = true;
+                    p.Ons++;
+                    p.FellOff = false;
                     p.Why = null;
                     PutOn++;
                     break;
@@ -69,13 +71,14 @@ namespace PerkeleRim
             }
         }
 
-        // Why an empty place is empty: it fell off, its last try failed, or its part never lay near the car.
+        // Why an empty place is empty: it fell off (its part went on, wherever it went since), its last try failed,
+        // or its part never lay near the car.
         public string WhyEmpty(int id)
         {
             Place p;
             if (places.TryGetValue(id, out p))
             {
-                if (p.FellOff) return "fell off after going on";
+                if (p.FellOff || (p.Ons > 0 && p.Why == null)) return "fell off after going on";
                 if (p.Why != null) return p.Why;
             }
             return NoPart;

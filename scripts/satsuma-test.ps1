@@ -13,7 +13,7 @@
 .EXAMPLE
     scripts/satsuma-test.ps1
     scripts/satsuma-test.ps1 -Build -Keep
-    scripts/satsuma-test.ps1 -Full -TimeoutSeconds 1200
+    scripts/satsuma-test.ps1 -Full
 #>
 param(
     [switch] $Build,
@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
+if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
 $scenario = if ($Full) { 'satsuma-full' } else { 'satsuma' }
 $views = if ($Full) { @('full') } else { @('bare', 'half') }
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"

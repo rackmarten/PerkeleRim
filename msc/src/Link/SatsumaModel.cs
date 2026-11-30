@@ -37,7 +37,8 @@ namespace PerkeleRim
 
         // The aftermarket choices for a place that has a stock part of its own, by the trigger's name: rally and long
         // coil springs, rally shocks, bucket seats, the racing and twin carburettors, racing headers, exhaust and
-        // muffler (and the harness), the dual tip, the subwoofer panel. "satsuma full" builds a stock car, so it
+        // muffler, the dual tip, the subwoofer panel (an extra without a stock part, the racing harness, goes on if the
+        // player has one). "satsuma full" builds a stock car, so it
         // leaves these places to their stock trigger (trigger_coilspring_rl, trigger_seat_driver, trigger_carburator,
         // trigger_steel, ...). A trigger taking one of two parts takes the stock one through its HandChild (the
         // steering wheel, the radiator: the other is HandChild2).
@@ -45,7 +46,7 @@ namespace PerkeleRim
 
         public static bool IsAftermarketChoice(string trigger)
         {
-            if (trigger == null) return false;
+            if (trigger == null || trigger.IndexOf("harness", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
             foreach (var w in AftermarketWords)
                 if (trigger.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;

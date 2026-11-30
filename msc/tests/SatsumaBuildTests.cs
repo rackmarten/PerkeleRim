@@ -8,16 +8,29 @@ namespace PerkeleRim.Tests
         static SatsumaBuild.Empty Empty(int id, string trigger, string part) => new SatsumaBuild.Empty { Id = id, Trigger = trigger, Part = part };
 
         [Test]
-        public void APlaceThatTookItsPartIsNeverFilledAgain()
+        public void APlaceWhosePartFellOffGetsOneMoreTryThenNone()
         {
             var build = new SatsumaBuild();
             Assert.That(build.ShouldTry(1));
             build.Tried(1, SatsumaBuild.Outcome.On);
-            // Its part lies loose again: it fell off (clipped into the stand). Putting it back would never end.
+            // Its part lies loose again: it fell off (clipped into the stand, or MSC let it go). Once more, after the bolting.
+            Assert.That(build.ShouldTry(1));
+            Assert.That(build.WhyEmpty(1), Is.EqualTo("fell off after going on"));
+            build.Tried(1, SatsumaBuild.Outcome.On);
+            // Off again: putting it back would never end.
             Assert.That(build.ShouldTry(1), Is.False);
             Assert.That(build.ShouldTry(1), Is.False);
             Assert.That(build.WhyEmpty(1), Is.EqualTo("fell off after going on"));
-            Assert.That(build.PutOn, Is.EqualTo(1));
+            Assert.That(build.PutOn, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void APartThatWentOnAndIsGoneFromNearTheCarFellOff()
+        {
+            var build = new SatsumaBuild();
+            build.Tried(5, SatsumaBuild.Outcome.On);
+            // Never seen loose again (it rolled away, or fell in the last pass): still not "no part".
+            Assert.That(build.WhyEmpty(5), Is.EqualTo("fell off after going on"));
         }
 
         [Test]
@@ -45,7 +58,6 @@ namespace PerkeleRim.Tests
         {
             var build = new SatsumaBuild();
             build.Tried(1, SatsumaBuild.Outcome.On);
-            build.ShouldTry(1);
             build.Tried(2, SatsumaBuild.Outcome.Dropped);
             build.Tried(3, SatsumaBuild.Outcome.Dropped);
             var lines = build.Summary(new[]

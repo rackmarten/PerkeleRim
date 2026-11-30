@@ -296,7 +296,7 @@ namespace PerkeleRim.Game
         }
 
         const int MaxPasses = 20;       // a stock car goes together in about 8 (each pass bolts what the next hangs on)
-        const float NearCar = 60f;      // meters: the parts lying around the car are the player's
+        const float Settle = 0.5f;      // seconds a part has to stay hung before it counts as on
         const float TurnEvery = 0.35f;  // seconds between a bolt's turns (MSC's wrench turns one a stage every 0.28 s)
         const int MaxTurns = 12;        // a bolt has 8 stages; a few turns more for one that missed a TIGHTEN mid-turn
 
@@ -307,7 +307,7 @@ namespace PerkeleRim.Game
         // places (the cylinder head's on the block) only take their parts once that is on and tight. The triggers
         // are the car's and the loose parts' (CARPARTS), so the engine is built on its block before the block goes in.
         // Stock only: the aftermarket choice of a place that has a stock one stays empty (SatsumaModel), and a part
-        // comes only from near the car, MSC's home or Skyrim's island (the bay), never a shop's or the junkyard's.
+        // comes only from MSC's home or Skyrim's island (the bay), never a shop's or the junkyard's.
         // The car stays where it is (on its stand or its wheels). A part that went on and fell off again isn't put
         // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
         // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
@@ -331,7 +331,7 @@ namespace PerkeleRim.Game
             int pass = 0, turned = 0;
             while (++pass <= MaxPasses && car != null)
             {
-                var near = Near(own);
+                var near = own;
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 int on = 0, tried = 0;
                 foreach (var fsm in Places(carparts, near))
@@ -347,6 +347,7 @@ namespace PerkeleRim.Game
                     build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
                 }
+                if (car == null) break;  // a load mid-pass
                 var bolts = new int[2];
                 foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
                 turned += bolts[0];
@@ -357,7 +358,8 @@ namespace PerkeleRim.Game
             if (leaveLoose)
             {
                 var bolts = new int[2];
-                foreach (var step in Turn(Bolts(carparts, Near(own)), "UNTIGHTEN", bolts)) yield return step;
+                foreach (var step in Turn(Bolts(carparts, own), "UNTIGHTEN", bolts)) yield return step;
+                if (car == null) yield break;
                 log($"satsuma: full, loose: {bolts[0]} bolts turned out again");
             }
             nextScan = 0f;
@@ -367,20 +369,13 @@ namespace PerkeleRim.Game
             Find(onCar, lastPlayer);
             log($"satsuma: full: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened, {onCar.Count} parts on the car");
             var empty = new List<SatsumaBuild.Empty>();
-            foreach (var fsm in Places(carparts, Near(own)))
+            foreach (var fsm in Places(carparts, own))
             {
                 var handChild = fsm.FsmVariables.FindFsmString("HandChild");
                 if (fsm.gameObject.activeInHierarchy && handChild != null)
                     empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = handChild.Value });
             }
             foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
-        }
-
-        // Where the player's parts are: near the car where it is now, or where own says (home, the island).
-        Predicate<Vector3> Near(Predicate<Vector3> own)
-        {
-            var at = car.position;
-            return p => own(p) || (p - at).sqrMagnitude < NearCar * NearCar;
         }
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
@@ -446,15 +441,16 @@ namespace PerkeleRim.Game
             bool tighten = turn == "TIGHTEN";
             Predicate<Bolt> there = b => b.Screw == null || (tighten ? b.Stage.Value >= 8 : b.Stage.Value <= 0);
             var todo = bolts.FindAll(b => !there(b));
-            counts[0] = todo.Count;
+            int before = todo.Count;
             for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
             {
                 foreach (var b in todo) b.Screw.SendEvent(turn);
                 yield return new WaitForSeconds(TurnEvery);
                 todo.RemoveAll(there);
             }
+            counts[0] = before - todo.Count;
             counts[1] = todo.Count;
-            if (todo.Count > 0)
+            if (todo.Count > 0 && car != null)
             {
                 var names = new List<string>();
                 foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
@@ -497,7 +493,14 @@ namespace PerkeleRim.Game
             }
             // On: destroyed (its copy switched on) or hung somewhere (a pivot of the car or of a loose block).
             // Out of the hand onto nothing is MSC dropping it (its Requirements: what it hangs on isn't bolted).
+            // MSC may hang a part and let it go again a few frames later (what it hangs on isn't bolted): on
+            // only once it still is after Settle.
             bool went = part == null || (!part.IsChildOf(pivot) && part.parent != null);
+            for (float settled = Time.realtimeSinceStartup + Settle; went && part != null && Time.realtimeSinceStartup < settled; )
+            {
+                yield return null;
+                went = part == null || (!part.IsChildOf(pivot) && part.parent != null);
+            }
             result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
             result.State = fsm != null ? fsm.ActiveStateName : null;
             if (!went)
