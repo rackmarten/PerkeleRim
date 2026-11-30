@@ -17,6 +17,7 @@ static class Fixture
     public static readonly FormKey Wall = new(Skyrim, 0x0D0E0F);
     public static readonly FormKey Marker = new(Skyrim, 0x000034);
     public static readonly FormKey Boulder = new(Skyrim, 0x0ABCDE);  // a vanilla reference
+    public static readonly FormKey Bush = new(Skyrim, 0x0ABCDF);  // another
 
     public static PlacedObject Placed(FormKey key, FormKey baseObject, float x, float y, float z, float rotZ = 0f)
         => new(key, SkyrimRelease.SkyrimSE)
@@ -80,5 +81,27 @@ static class Fixture
         var path = Path.Combine(dir, Layout.FileName);
         mod.WriteToBinary(path);
         return path;
+    }
+
+    // A stand-in for Skyrim.esm: Tamriel with its persistent cell, the garage's cell with a boulder in it, and a cell
+    // next to it.
+    public static SkyrimMod FakeSkyrim()
+    {
+        var skyrim = new SkyrimMod(Skyrim, SkyrimRelease.SkyrimSE);
+        var world = new Worldspace(new FormKey(Skyrim, 0x00003C), SkyrimRelease.SkyrimSE) { EditorID = "Tamriel" };
+        world.TopCell = new Cell(new FormKey(Skyrim, 0x000D74), SkyrimRelease.SkyrimSE);
+        var garage = new Cell(new FormKey(Skyrim, 0x00A001), SkyrimRelease.SkyrimSE) { Grid = new CellGrid { Point = new P2Int(3, -4) } };
+        garage.Temporary.Add(Placed(Boulder, new FormKey(Skyrim, 0x01F00D), 15300f, -14400f, -4750f));
+        garage.Temporary.Add(Placed(Bush, new FormKey(Skyrim, 0x01F00E), 15400f, -14450f, -4740f));
+        var next = new Cell(new FormKey(Skyrim, 0x00A003), SkyrimRelease.SkyrimSE) { Grid = new CellGrid { Point = new P2Int(4, -4) } };
+        world.SubCells.Add(new WorldspaceBlock
+        {
+            BlockNumberX = 0, BlockNumberY = -1,
+            Items = { new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = -1, Items = { garage, next } } },
+        });
+        skyrim.Worldspaces.Add(world);
+        skyrim.Statics.Add(new Static(Shed, SkyrimRelease.SkyrimSE) { EditorID = "SFarmShed01" });
+        skyrim.Statics.Add(new Static(new FormKey(Skyrim, 0x01F00D), SkyrimRelease.SkyrimSE) { EditorID = "RockL03" });
+        return skyrim;
     }
 }

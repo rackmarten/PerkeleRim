@@ -1,10 +1,18 @@
 // esp-gen's subcommands for buildings authored in the Creation Kit (docs/DEV_SETUP.md, "Authoring
 // buildings"):
 //
+//   EspGen seed --data <Skyrim Data> --layout <layout.json> --plugin <PerkeleRimLayout.esp> [--force]
+//       writes the layout's pieces into the scratch plugin the CK edits
 //   EspGen read --plugin <PerkeleRimLayout.esp> [--near x,y] [--radius r]
-//       lists the placed objects the plugin has in Tamriel (what export would take)
+//       lists the placed objects the plugin has in Tamriel (what export takes)
+//   EspGen export --data <Skyrim Data> --layout <layout.json> --plugin <PerkeleRimLayout.esp>
+//       writes the scratch plugin's pieces back into the layout
 
 using System.Globalization;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Cache;
+using Mutagen.Bethesda.Skyrim;
 
 namespace PerkeleRim.EspGen;
 
@@ -55,5 +63,64 @@ public static class LayoutCommands
         return $"{PlacedReader.Name(p.Ref)} {what,-8} {p.EditorId ?? "-"} base {PlacedReader.Name(p.Base)} " +
             $"at ({N(p.Position.X)}, {N(p.Position.Y)}, {N(p.Position.Z)}) rot ({Deg(p.Rotation.X)}, {Deg(p.Rotation.Y)}, {Deg(p.Rotation.Z)}) deg" +
             (p.Scale != 1f ? $" scale {N(p.Scale)}" : "") + (p.Persistent ? " persistent" : "");
+    }
+
+    static string Required(Dictionary<string, string> options, string name, string usage)
+    {
+        if (options.TryGetValue(name, out var value) && value != "") return value;
+        throw new ArgumentException($"--{name} is missing. usage: {usage}");
+    }
+
+    const string SeedUsage = "EspGen seed --data <Skyrim Data> --layout <layout.json> --plugin <PerkeleRimLayout.esp> [--force]";
+    const string ExportUsage = "EspGen export --data <Skyrim Data> --layout <layout.json> --plugin <PerkeleRimLayout.esp>";
+
+    /// <summary>The layout as export would write it from the scratch plugin, and what changed.</summary>
+    static (string Text, List<string> Notes) Exported(string layoutPath, string plugin, ISkyrimModGetter skyrim)
+    {
+        var cache = skyrim.ToImmutableLinkCache();
+        string? Label(FormKey key) => cache.TryResolve<ISkyrimMajorRecordGetter>(key, out var record) ? record.EditorID : null;
+        var notes = new List<string>();
+        var read = PlacedReader.ReadFile(plugin, notes);
+        var layout = LayoutExport.Export(LayoutExport.Load(layoutPath), read, Label, notes);
+        return (LayoutExport.Format(layout), notes);
+    }
+
+    public static int Seed(string[] args)
+    {
+        var options = Options(args);
+        string data = Required(options, "data", SeedUsage), layoutPath = Required(options, "layout", SeedUsage), plugin = Required(options, "plugin", SeedUsage);
+        using var skyrim = SkyrimMod.CreateFromBinaryOverlay(Path.Combine(data, "Skyrim.esm"), SkyrimRelease.SkyrimSE);
+        if (File.Exists(plugin) && !options.ContainsKey("force"))
+        {
+            var (text, notes) = Exported(layoutPath, plugin, skyrim);
+            if (text != File.ReadAllText(layoutPath).ReplaceLineEndings("\n"))
+            {
+                Console.Error.WriteLine($"{plugin} differs from {layoutPath} (changes not exported yet, or the layout changed since):");
+                foreach (var n in notes) Console.Error.WriteLine($"  {n}");
+                Console.Error.WriteLine("Export them first, or seed with --force (-Force) to throw them away.");
+                return 1;
+            }
+        }
+        var (pieces, disabled) = LayoutExport.Seed(LayoutExport.Load(layoutPath));
+        ScratchPlugin.Write(ScratchPlugin.Build(skyrim, pieces, disabled), plugin);
+        Console.WriteLine($"wrote {plugin}: {pieces.Count} pieces, {disabled.Count} vanilla references disabled");
+        return 0;
+    }
+
+    public static int Export(string[] args)
+    {
+        var options = Options(args);
+        string data = Required(options, "data", ExportUsage), layoutPath = Required(options, "layout", ExportUsage), plugin = Required(options, "plugin", ExportUsage);
+        using var skyrim = SkyrimMod.CreateFromBinaryOverlay(Path.Combine(data, "Skyrim.esm"), SkyrimRelease.SkyrimSE);
+        var (text, notes) = Exported(layoutPath, plugin, skyrim);
+        foreach (var n in notes) Console.WriteLine($"  {n}");
+        if (text == File.ReadAllText(layoutPath).ReplaceLineEndings("\n"))
+        {
+            Console.WriteLine($"{layoutPath}: no changes");
+            return 0;
+        }
+        File.WriteAllText(layoutPath, text);
+        Console.WriteLine($"wrote {layoutPath}");
+        return 0;
     }
 }

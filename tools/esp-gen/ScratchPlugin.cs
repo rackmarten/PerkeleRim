@@ -11,7 +11,7 @@ using Noggog;
 
 namespace PerkeleRim.EspGen;
 
-public sealed record SeedPiece(string Name, FormKey Base, P3Float Position, P3Float Rotation, float Scale = 1f, bool Persistent = false);
+public sealed record SeedPiece(string Name, FormKey Base, P3Float Position, P3Float Rotation, float Scale = 1f, bool Persistent = false, float? Radius = null);
 
 public static class ScratchPlugin
 {
@@ -47,6 +47,7 @@ public static class ScratchPlugin
                 Placement = new Placement { Position = piece.Position, Rotation = piece.Rotation },
             };
             if (piece.Scale != 1f) placed.Scale = piece.Scale;
+            if (piece.Radius is { } radius) placed.Radius = radius;
             if (piece.Persistent)
             {
                 placed.MajorRecordFlagsRaw |= PersistentFlag;

@@ -19,7 +19,12 @@ using Noggog;
 using PerkeleRim;
 using PerkeleRim.EspGen;
 
-if (args.Length > 0 && args[0] == "read") return LayoutCommands.Read(args[1..]);
+switch (args.FirstOrDefault())
+{
+    case "seed": return LayoutCommands.Seed(args[1..]);
+    case "read": return LayoutCommands.Read(args[1..]);
+    case "export": return LayoutCommands.Export(args[1..]);
+}
 
 string? data = null, output = null;
 for (int i = 0; i + 1 < args.Length; i += 2)

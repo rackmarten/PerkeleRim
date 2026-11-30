@@ -26,6 +26,8 @@ public sealed record PlacedPiece
     /// <summary>Radians, Skyrim's angles (z the heading, clockwise from north). The CK shows degrees.</summary>
     public required P3Float Rotation { get; init; }
     public float Scale { get; init; } = 1f;
+    /// <summary>A light's radius override, when it has one.</summary>
+    public float? Radius { get; init; }
     /// <summary>"Initially Disabled": how a plugin removes a master's reference without deleting it.</summary>
     public bool Disabled { get; init; }
     /// <summary>Deleted outright (the CK's Delete on a master's reference: bad practice, treated as disabled).</summary>
@@ -57,6 +59,17 @@ public static class PlacedReader
                 warnings.Add($"{placed.FormKey} ({placed.GetType().Name.Replace("Binary", "").Replace("Overlay", "")}) skipped: only objects are read");
                 return;
             }
+            int flags = obj.MajorRecordFlagsRaw;
+            if ((flags & DeletedFlag) != 0 && obj.FormKey.ModKey != mod.ModKey)
+            {
+                // The CK writes a deleted reference with nothing but its header.
+                found.Add(new PlacedPiece
+                {
+                    Ref = obj.FormKey, IsNew = false, Base = obj.Base.FormKey, Deleted = true, Cell = cell,
+                    Position = obj.Placement?.Position ?? default, Rotation = obj.Placement?.Rotation ?? default,
+                });
+                return;
+            }
             if (obj.Placement == null || obj.Base.IsNull)
             {
                 warnings.Add($"{obj.FormKey} skipped: no base object or position");
@@ -64,7 +77,6 @@ public static class PlacedReader
             }
             var at = obj.Placement.Position;
             if (near is { } n && MathF.Sqrt((at.X - n.X) * (at.X - n.X) + (at.Y - n.Y) * (at.Y - n.Y)) > radius) return;
-            int flags = obj.MajorRecordFlagsRaw;
             found.Add(new PlacedPiece
             {
                 Ref = obj.FormKey,
@@ -74,6 +86,7 @@ public static class PlacedReader
                 Position = at,
                 Rotation = obj.Placement.Rotation,
                 Scale = obj.Scale ?? 1f,
+                Radius = obj.Radius,
                 Disabled = (flags & DisabledFlag) != 0,
                 Deleted = (flags & DeletedFlag) != 0,
                 Persistent = (flags & PersistentFlag) != 0,
