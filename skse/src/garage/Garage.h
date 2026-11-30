@@ -40,9 +40,9 @@ namespace PerkeleRim::Garage
 
     // The Satsuma bay next to the garage (protocol GarageBay, msc/src/Link/SatsumaBay.cs). Once per
     // save, the first time MSC has Kumpo near the bay, MSC moves the Satsuma and its loose parts from
-    // its home onto the stand and the shelves; the cosave remembers it once MSC says it's done, so a
+    // its home over the pit and onto the shelves; the cosave remembers it once MSC says it's done, so a
     // reload never repeats it (a save from before has no flag: its first time near the bay does it).
-    // Every later anchor near the bay tells MSC the body lives on its stand (kBayStand).
+    // Every later anchor near the bay tells MSC the car lives over the pit (kBayStand).
     std::optional<Spot> Bay();           // the bay marker: its floor in the middle, the way it opens
     bool                SatsumaMoved();  // this save had the move
     void UpdateBay(RE::TESObjectREFR* a_player, bool a_owned, std::uint32_t a_generation);  // every frame

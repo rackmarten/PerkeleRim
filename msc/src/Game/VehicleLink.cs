@@ -114,9 +114,6 @@ namespace PerkeleRim.Game
         // garage with its loose parts, not on the island, until the Satsuma bay's move (GarageMover) or
         // the debug command "satsuma here" brings it.
         public bool LeftAlone { get; set; }
-        // Held still where it was set down (SetDown: the Satsuma's body on its stand in the garage), its
-        // body kinematic, until something moves it on (Summon).
-        public bool Pinned { get; set; }
         public string Contact(float within) => tune != null ? tune.Contact(within) : "";
         // The driven vehicle's impacts this physics step (CrashSensor), for the engine's stall guard.
         public void Impacts(bool inImpact, float impact) { if (tune != null) tune.Impacts(inImpact, impact); }
@@ -404,7 +401,6 @@ namespace PerkeleRim.Game
                 log($"vehicle: the player sits in the {driverName}, not calling it");
                 return;
             }
-            Pinned = false;
             Hold(false);
             away = false;
             calling = true;
@@ -440,7 +436,6 @@ namespace PerkeleRim.Game
             heldVelocity = heldAngular = Vector3.zero;
             spotGeneration = 0;
             Remember();
-            if (Pinned) Hold(true);
         }
 
         // Tows the vehicle onto spot (Skyrim world space, on the ground) facing heading, wherever it
@@ -794,8 +789,8 @@ namespace PerkeleRim.Game
                     restoring = false;
                     if (MoveToClearSpot()) ground = findGround(car.position);
                 }
-                Hold(Pinned || !ground.HasValue);
-                if (ground.HasValue && !Pinned)
+                Hold(!ground.HasValue);
+                if (ground.HasValue)
                 {
                     if (ground.Value.y - car.position.y > FellThroughDepth) PutBackAfterSinking(ground.Value);
                     else RememberStood(ground.Value);
@@ -940,7 +935,7 @@ namespace PerkeleRim.Game
                 heldVelocity = body.velocity;
                 heldAngular = body.angularVelocity;
                 body.isKinematic = true;
-                log(Pinned ? $"vehicle: the {driverName} held still where it was set down" : $"vehicle: no ground under the {driverName}, holding it");
+                log($"vehicle: no ground under the {driverName}, holding it");
             }
             else
             {

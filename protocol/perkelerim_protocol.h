@@ -1008,12 +1008,12 @@ namespace PerkeleRim::Protocol
 
     // GarageBay (v57): the Satsuma bay next to the garage (PerkeleRim.esp; the layout and the slot of
     // every part: msc/src/Link/SatsumaBay.cs). Skyrim sends the bay marker's pose and what to do:
-    // kBayMoveSatsuma once per save, when Kumpo first comes near the bay with MSC (the Satsuma's body
-    // onto its stand and its loose parts at MSC's home onto their slots); the garage board's
+    // kBayMoveSatsuma once per save, when Kumpo first comes near the bay with MSC (the Satsuma onto
+    // its wheels over the pit and its loose parts at MSC's home onto their slots); the garage board's
     // kBayPartsHome (every loose car part, wherever it is, back to the bay) and kBayVehiclesHome
     // (every vehicle to its spot by the garage); kBayCheck only counts (the test kit's probe);
     // kBayStand, at every handover near the bay of a save that had the move, says the Satsuma lives
-    // on its stand (a restarted MSC that hasn't placed it yet sets the body back there). MSC
+    // over the pit (a restarted MSC that hasn't placed it yet sets the car back there). MSC
     // answers each with GarageDone once it is done (it waits for the island's ground at the bay, 20 s
     // at most); Skyrim's cosave remembers the move only then.
     inline constexpr std::uint32_t kBayMoveSatsuma = 0x1;
@@ -1035,7 +1035,7 @@ namespace PerkeleRim::Protocol
     {
         std::uint32_t generation;  // as asked
         std::uint32_t request;     // as asked; 0 = it couldn't (no ground at the bay in time, a new anchor, or the move with Kumpo in the body)
-        std::uint32_t body;        // 1: the Satsuma's body is on its stand (moved, or found there)
+        std::uint32_t body;        // 1: the Satsuma is over the bay's pit (moved, or found there)
         std::uint32_t slotted;     // Satsuma parts on their slots (put there, or kBayCheck: lying there)
         std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's)
         std::uint32_t vehicles;    // vehicles brought to their spots
