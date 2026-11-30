@@ -63,14 +63,14 @@ namespace PerkeleRim.Spike
         {
             Rigidbody part = null;
             foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
-                if (body.CompareTag("PART") && body.name.StartsWith(name, StringComparison.OrdinalIgnoreCase) && body.transform.Find("_hoist_trigger1") != null)
+                if (body.CompareTag("PART") && body.name.StartsWith(name, StringComparison.OrdinalIgnoreCase) && FindDeep(body.transform, "_hoist_trigger1") != null)
                 { part = body; break; }
             var h1 = hook.Find("Hooks/Trigger1");
             var h2 = hook.Find("Hooks/Trigger2");
             if (part == null || h1 == null || h2 == null) { SpikeLog.Write($"cmd: hoist: no loose part named {name} with hoist points, or no hook triggers"); return; }
             var t = part.transform;
-            var b1 = t.Find("_hoist_trigger1");
-            var b2 = t.Find("_hoist_trigger2");
+            var b1 = FindDeep(t, "_hoist_trigger1");
+            var b2 = FindDeep(t, "_hoist_trigger2");
             // Upright as it sits in the car (MSC parents it to CarMotorPivot with no turn of its own), then turned so its
             // hoist points line up with the hook's.
             var car = GameObject.Find(Satsuma);
