@@ -131,7 +131,7 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void FloorSlotsAndThePileStayOnTheFloorAndClearOfTheStandAndShelves()
+        public void FloorSlotsAndThePileStayOnTheFloorAndClearOfTheCarThePitAndTheShelves()
         {
             const float margin = 30f;  // about half a part
             var spots = SatsumaBay.Slots.Where(s => s.Kind == SatsumaBay.Kind.Floor).Select(s => (s.X, s.Y)).ToList();
@@ -145,42 +145,102 @@ namespace PerkeleRim.Tests
             spots.Add((SatsumaBay.ToolX, SatsumaBay.ToolY));
             foreach (var (x, y) in spots)
             {
-                Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorX.Max() + SatsumaBay.FloorHalf - margin));
-                Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.FloorHalf - margin));
+                Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorHalfX - margin));
+                Assert.That(x, Is.GreaterThanOrEqualTo(SatsumaBay.BackWallX + margin), $"({x}, {y}) against the back wall");
+                Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY - margin));
                 bool onBody = Math.Abs(x - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + margin && Math.Abs(y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + margin;
                 Assert.That(onBody, Is.False, $"({x}, {y}) under the body");
+                Assert.That(InRoom(new[] { SatsumaBay.PitX0, -SatsumaBay.PitHalfWidth, SatsumaBay.PitX1, SatsumaBay.PitHalfWidth }, x, y, margin), Is.False, $"({x}, {y}) over the pit");
                 foreach (var shelf in SatsumaBay.Shelves)
                     Assert.That(InShelf(shelf, x, y, margin), Is.False, $"({x}, {y}) in a shelf");
                 Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), x, y, margin), Is.False, $"({x}, {y}) on the board's table");
             }
+            // The floor jack's and the engine hoist's room stays free (the spanner set may lie at its edge).
+            spots.RemoveAt(spots.Count - 1);
+            foreach (var (x, y) in spots)
+            {
+                Assert.That(InRoom(SatsumaBay.JackRoom, x, y, margin), Is.False, $"({x}, {y}) in the floor jack's room");
+                Assert.That(InRoom(SatsumaBay.HoistRoom, x, y, margin), Is.False, $"({x}, {y}) in the engine hoist's room");
+            }
         }
 
         [Test]
-        public void TheToolsAreFoundByNameAndTheJackAndHoistStandClearOfEverything()
+        public void TheToolsAreFoundByNameAndTheJackAndHoistStandInTheirRooms()
         {
             Assert.That(SatsumaBay.ToolIndex("spanner set(itemx)"), Is.EqualTo(0));
             Assert.That(SatsumaBay.ToolIndex("floor jack(itemx)"), Is.GreaterThan(0));
             Assert.That(SatsumaBay.ToolIndex("motor hoist(itemx)"), Is.GreaterThan(0));
             Assert.That(SatsumaBay.ToolIndex("car jack(itemx)"), Is.EqualTo(-1), "the boot's scissor jack stays with MSC");
             Assert.That(SatsumaBay.Tools[0].Upright, Is.False, "the spanner set lies flat");
-            // Room each standing tool takes on the floor, from its middle (units): the jack's 0.9 m, the hoist's 1.4 m legs.
-            var room = new Dictionary<string, float> { ["floor jack(itemx)"] = 40f, ["motor hoist(itemx)"] = 70f };
-            foreach (var tool in SatsumaBay.Tools.Where(t => t.Upright))
+            Assert.That(SatsumaBay.Tools[0].X, Is.EqualTo(SatsumaBay.ToolX));
+            // Each standing tool, from its spot to as far as it reaches the way it points (units: the jack's handle 0.4 m
+            // out from its middle, the hoist's hook 1.3 m out along its arm), lies in the room the layout keeps for it.
+            var tools = new (string Name, float[] Room, float Back, float Reach)[]
             {
-                float r = room[tool.Name];
-                Assert.That(Math.Abs(tool.X), Is.LessThanOrEqualTo(SatsumaBay.FloorX.Max() + SatsumaBay.FloorHalf - r), tool.Name);
-                Assert.That(Math.Abs(tool.Y), Is.LessThanOrEqualTo(SatsumaBay.FloorHalf - r), tool.Name);
-                bool onBody = Math.Abs(tool.X - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + r && Math.Abs(tool.Y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + r;
-                Assert.That(onBody, Is.False, $"{tool.Name} under the body");
-                foreach (var shelf in SatsumaBay.Shelves)
-                    Assert.That(InShelf(shelf, tool.X, tool.Y, r), Is.False, $"{tool.Name} in a shelf");
-                Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), tool.X, tool.Y, r), Is.False, $"{tool.Name} on the board's table");
-                foreach (var s in SatsumaBay.Slots.Where(s => s.Kind == SatsumaBay.Kind.Floor))
-                    Assert.That(Math.Sqrt(Math.Pow(s.X - tool.X, 2) + Math.Pow(s.Y - tool.Y, 2)), Is.GreaterThanOrEqualTo(r + 30f), $"{tool.Name} on a floor slot");
-                foreach (var other in SatsumaBay.Tools.Where(t => t.Name != tool.Name))
-                    Assert.That(Math.Sqrt(Math.Pow(other.X - tool.X, 2) + Math.Pow(other.Y - tool.Y, 2)), Is.GreaterThanOrEqualTo(r + 30f), $"{tool.Name} on the {other.Name}");
+                ("floor jack(itemx)", SatsumaBay.JackRoom, 20f, 30f),
+                ("motor hoist(itemx)", SatsumaBay.HoistRoom, 0f, 95f),
+            };
+            foreach (var (name, room, back, reach) in tools)
+            {
+                var tool = SatsumaBay.Tools[SatsumaBay.ToolIndex(name)];
+                Assert.That(tool.Upright, Is.True, name);
+                float dx = (float)Math.Cos(tool.Along), dy = -(float)Math.Sin(tool.Along);  // clockwise from +X, +Y to the left
+                foreach (var d in new[] { -back, 0f, reach })
+                    Assert.That(InRoom(room, tool.X + dx * d, tool.Y + dy * d, -5f), Is.True, $"{name}: ({tool.X + dx * d}, {tool.Y + dy * d}) outside its room");
             }
         }
+
+        [Test]
+        public void TheCarStandsOnTheFloorBesideThePitAndItsWheelsMissIt()
+        {
+            Assert.That(SatsumaBay.BodyX - SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX0), "the ramp's end clear of the car");
+            Assert.That(SatsumaBay.BodyX + SatsumaBay.WheelX + 20f, Is.LessThanOrEqualTo(SatsumaBay.PitX1), "the pit under both axles");
+            Assert.That(SatsumaBay.BodyX + SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX1), "the nose past the pit's end, so its front is reached from the floor");
+            Assert.That(SatsumaBay.WheelY - 6f, Is.GreaterThan(SatsumaBay.PitHalfWidth), "a tyre's inner edge on the floor");
+            Assert.That(SatsumaBay.BodyHalfWidth, Is.GreaterThan(SatsumaBay.PitHalfWidth + 15f), "a bare body's sills on the floor");
+            Assert.That(SatsumaBay.PitX0 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
+            Assert.That(SatsumaBay.PitX1 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
+        }
+
+        [Test]
+        public void ShelvesStandAgainstTheWallsOnTheFloorAndEverySectionHasShelvesAndASign()
+        {
+            foreach (var shelf in SatsumaBay.Shelves)
+                foreach (var (x, y) in Corners(shelf))
+                {
+                    Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY + 0.01f), $"shelf at ({shelf.X}, {shelf.Y}) through the wall");
+                    Assert.That(x, Is.GreaterThanOrEqualTo(SatsumaBay.BackWallX), $"shelf at ({shelf.X}, {shelf.Y}) through the back wall");
+                    Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorHalfX));
+                }
+            foreach (SatsumaBay.Section section in Enum.GetValues(typeof(SatsumaBay.Section)))
+            {
+                Assert.That(SatsumaBay.Shelves.Count(s => s.Section == section), Is.GreaterThan(0), $"{section} has no shelf");
+                Assert.That(SatsumaBay.Signs.Count(s => s.Section == section), Is.EqualTo(1), $"{section} has no sign");
+            }
+            // A sign hangs flat on a stretch of wall no shelf stands against.
+            foreach (var sign in SatsumaBay.Signs)
+                foreach (var shelf in SatsumaBay.Shelves.Where(s => Math.Sign(s.Y) == Math.Sign(sign.Side)))
+                    Assert.That(sign.X > shelf.X + SatsumaBay.ShelfWidth / 2 || sign.X + SatsumaBay.SignLength < shelf.X - SatsumaBay.ShelfWidth / 2, Is.True, $"{sign.Section}'s sign over a shelf");
+        }
+
+        [Test]
+        public void EverySectionsPartsLieOnItsShelves()
+        {
+            // The engine's parts on the engine's shelves, the electrics' on theirs, and so on: spot checks.
+            Assert.That(SectionOf("piston1(Clone)"), Is.EqualTo(SatsumaBay.Section.Engine));
+            Assert.That(SectionOf("radiator(Clone)"), Is.EqualTo(SatsumaBay.Section.Engine));
+            Assert.That(SectionOf("strut fl(Clone)"), Is.EqualTo(SatsumaBay.Section.Suspension));
+            Assert.That(SectionOf("steering rack(Clone)"), Is.EqualTo(SatsumaBay.Section.Suspension));
+            Assert.That(SectionOf("battery(Clone)"), Is.EqualTo(SatsumaBay.Section.Electrics));
+            Assert.That(SectionOf("headlight left(Clone)"), Is.EqualTo(SatsumaBay.Section.Electrics));
+            Assert.That(SectionOf("gear stick(Clone)"), Is.EqualTo(SatsumaBay.Section.Interior));
+            Assert.That(SectionOf("hubcap(Clone)"), Is.EqualTo(SatsumaBay.Section.Body));
+        }
+
+        static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
+
+        static bool InRoom(float[] room, float x, float y, float margin) =>
+            x > room[0] - margin && x < room[2] + margin && y > room[1] - margin && y < room[3] + margin;
 
         [Test]
         public void ShelvesDontOverlapEachOtherOrTheBody()

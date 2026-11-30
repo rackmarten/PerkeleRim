@@ -604,7 +604,7 @@ namespace PerkeleRim.Spike
         }
 
         // "freeze <root> [on|off]": the root rigidbody whose name starts so held still (kinematic, no velocity) or let go,
-        // for a scenario working on the Satsuma's body as if it stood on its stand: a part's joint set up while the player
+        // for a scenario working on the Satsuma's body as if it stood in its bay: a part's joint set up while the player
         // stood against the body once flung the whole car off.
         static void Freeze(string prefix, bool on, float lift = 0f)
         {

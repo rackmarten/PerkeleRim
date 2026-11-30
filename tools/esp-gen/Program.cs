@@ -19,15 +19,17 @@ using Noggog;
 using PerkeleRim;
 using PerkeleRim.EspGen;
 
-string? data = null, output = null;
+string? data = null, output = null, layoutPath = null, writeLayout = null;
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     if (args[i] == "--data") data = args[i + 1];
     else if (args[i] == "--out") output = args[i + 1];
+    else if (args[i] == "--layout") layoutPath = args[i + 1];
+    else if (args[i] == "--write-layout") writeLayout = args[i + 1];
 }
 if (data == null || output == null)
 {
-    Console.Error.WriteLine("usage: EspGen --data <Skyrim Data folder> --out <PerkeleRim.esp>");
+    Console.Error.WriteLine("usage: EspGen --data <Skyrim Data folder> --out <PerkeleRim.esp> [--layout <garage.json>] [--write-layout <garage.json>]");
     return 2;
 }
 
@@ -263,22 +265,30 @@ uint garageNextId = nextId;
 
 // ---- The Satsuma bay ----
 //
-// A second open shed on the garage's left (+Y), the Satsuma's: its body on a stand of two crates, its
-// loose parts on shelves and on the floor (msc/src/Link/SatsumaBay.cs has the layout in the bay's own
-// frame, and the slot of every part; MSC puts them there once, from its home). A wooden floor at one
-// height under all of it, so the boards and the stand are where the layout says. From 0xD00: the bay
-// marker (0xD00, persistent: skse/src/garage/Garage.cpp sends it to MSC), then the pieces.
+// A long open hall on the garage's left (+Y), the Satsuma's (msc/src/Link/SatsumaBay.cs has the layout in
+// the bay's own frame, and the slot of every part; MSC puts them there once, from its home): two farm
+// sheds end to end over a stone floor raised on a stone foundation, the car standing on its wheels over
+// an inspection pit in the back half, shelves by section along both side walls, lanterns, and a ramp up
+// from the ground at the open front. The floor is high enough above the ground that the landscape's
+// grass (up to about 90 tall) shows through neither it nor the pit's floor: Skyrim's terrain has no holes,
+// so the pit is built inside the foundation. From 0xD00: the bay marker (0xD00, persistent:
+// skse/src/garage/Garage.cpp sends it to MSC), the board (0xD01), then the pieces; the board's base is
+// 0xDFF and the signs' bases count down from 0xDFE.
 nextId = 0xD00;
-const float bayY = 520f;  // the bay's middle from the garage's: the two sheds' roofs 24 apart
-var bayGround = GroundUnder(-SatsumaBay.FloorX.Max() - SatsumaBay.FloorHalf, SatsumaBay.FloorX.Max() + SatsumaBay.FloorHalf,
-    bayY - SatsumaBay.FloorHalf, bayY + SatsumaBay.FloorHalf);
-float bayFloor = bayGround.High + 2f;
-Console.WriteLine($"ground under the Satsuma bay: {bayGround.Low:0} .. {bayGround.High:0}, floor at {bayFloor:0}; corners " +
-    string.Join(", ", new[] { (-448f, -256f), (-448f, 256f), (448f, -256f), (448f, 256f), (0f, 0f) }.Select(c => $"({c.Item1:0},{c.Item2:0}) {GroundAt(c.Item1, bayY + c.Item2):0}")));
-markers.Add(Place(marker, 0f, bayY, bayFloor, Heading(1f, 0f) - yaw, persistent: true));  // 0xD00
+const float bayX = -420f, bayY = 600f;  // the bay's middle from the garage's: behind its back line, over a dip for the pit
+const float grassClear = 90f;           // above the highest ground under it, for the floor
+const float pitGrassClear = 60f;        // and for the pit's floor (the car covers most of it)
+(float X, float Y) Bay(float x, float y) => (bayX + x, bayY + y);
+var hallGround = GroundUnder(bayX - SatsumaBay.FloorHalfX, bayX + SatsumaBay.FloorHalfX, bayY - SatsumaBay.FloorHalfY, bayY + SatsumaBay.FloorHalfY);
+var pitGround = GroundUnder(bayX + SatsumaBay.PitX0, bayX + SatsumaBay.PitX1, bayY - SatsumaBay.PitHalfWidth, bayY + SatsumaBay.PitHalfWidth);
+float bayFloor = MathF.Ceiling(Math.Max(hallGround.High + grassClear, pitGround.High + SatsumaBay.PitDepth + pitGrassClear));
+Console.WriteLine($"ground under the Satsuma bay: {hallGround.Low:0} .. {hallGround.High:0}, under its pit {pitGround.Low:0} .. {pitGround.High:0}; " +
+    $"floor at {bayFloor:0}, {bayFloor - hallGround.High:0} .. {bayFloor - hallGround.Low:0} above the ground, pit floor {bayFloor - SatsumaBay.PitDepth - pitGround.High:0} above it; " +
+    $"the garage's van marker {railTop - bayFloor:0} from the floor, the ground in front of the garage {GroundAt(600f, 0f) - bayFloor:0}");
+markers.Add(Place(marker, bayX, bayY, bayFloor, Heading(1f, 0f) - yaw, persistent: true));  // 0xD00
 markers[^1].EditorID = "PerkeleRimSatsumaBayMarker";
 // The garage board (0xD01, skse/src/garage/GarageBoard.cpp): Skyrim's war map as an activator with no
-// script, on a low table; using it asks what to bring home. Its base is 0xDFF.
+// script, on a low table; using it asks what to bring home.
 var boardBase = new Mutagen.Bethesda.Skyrim.Activator(new FormKey(mod.ModKey, 0xDFF), SkyrimRelease.SkyrimSE)
 {
     EditorID = "PerkeleRimGarageBoard",
@@ -286,22 +296,189 @@ var boardBase = new Mutagen.Bethesda.Skyrim.Activator(new FormKey(mod.ModKey, 0x
     Model = new Model { File = skyrim.Statics.First(r => r.EditorID == SatsumaBay.BoardStatic).Model!.File.DataRelativePath.Path },
 };
 mod.Activators.Add(boardBase);
-markers.Add(Place(boardBase.FormKey, SatsumaBay.TableX, bayY + SatsumaBay.TableY, bayFloor + SatsumaBay.TableTop, 0f, persistent: true));  // 0xD01
+PlacedObject InBay(FormKey baseObject, float x, float y, float z, float rot, bool persistent = false, float pitch = 0f)
+{
+    var at = Bay(x, y);
+    return Place(baseObject, at.X, at.Y, z, rot, persistent, pitch);
+}
+markers.Add(InBay(boardBase.FormKey, SatsumaBay.TableX, SatsumaBay.TableY, bayFloor + SatsumaBay.TableTop, 0f, persistent: true));  // 0xD01
 markers[^1].EditorID = "PerkeleRimGarageBoardRef";
-foreach (var x in SatsumaBay.FloorX)
-    pieces.Add(Place(Base(skyrim.Statics, SatsumaBay.FloorPiece), x, bayY, bayFloor, 0f));
-pieces.Add(Place(Base(skyrim.Statics, "SFarmShed01"), 0f, bayY, bayFloor + 10f, 0f));
-// The back wall and the far side's, as the garage's; the near side faces the garage's own wall.
-foreach (var (wall, x, y, rot) in walls.Where(w => w.Rot < 0f || w.Y > 100f))
-    pieces.Add(Place(Base(skyrim.Statics, wall), x, bayY + y, bayGround.Low - wallSink, rot));
+
+// The floor: two rows of tiles either side of the middle strip, the strip's channel tiles a little lower
+// where it isn't the pit, and the pit's own floor.
+var floorTile = Base(skyrim.Statics, SatsumaBay.FloorPiece);
+const float tileRow = SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f;
+for (int i = 0; i < SatsumaBay.TilesX; i++)
+{
+    float x = -SatsumaBay.FloorHalfX + SatsumaBay.Tile * (i + 0.5f);
+    pieces.Add(InBay(floorTile, x, tileRow, bayFloor, 0f));
+    pieces.Add(InBay(floorTile, x, -tileRow, bayFloor, 0f));
+    bool pit = x > SatsumaBay.PitX0 && x < SatsumaBay.PitX1;
+    pieces.Add(InBay(floorTile, x, 0f, pit ? bayFloor - SatsumaBay.PitDepth : bayFloor - SatsumaBay.ChannelDrop, 0f));
+}
+// The pit's walls (Stonewall01: 256 long, 138 thick, 174 tall from its origin; its top rounded, so just
+// under the tiles), along both sides and across both ends, and the ramp down into it.
+var stoneWall = Base(skyrim.Statics, "Stonewall01");
+const float stoneHalf = 69f, stoneTall = 174f, underTiles = 5f;
+for (float x = SatsumaBay.PitX0 + 128f; x < SatsumaBay.PitX1; x += 256f)
+    foreach (float side in new[] { 1f, -1f })
+        pieces.Add(InBay(stoneWall, x, side * (SatsumaBay.PitHalfWidth + stoneHalf), bayFloor - underTiles - stoneTall, 0f));
+foreach (var (x, dir) in new[] { (SatsumaBay.PitX0, -1f), (SatsumaBay.PitX1, 1f) })  // under the channel's tiles too
+    pieces.Add(InBay(stoneWall, x + dir * stoneHalf, 0f, bayFloor - SatsumaBay.ChannelDrop - underTiles - stoneTall, MathF.PI / 2));
+{
+    float c = MathF.Cos(SatsumaBay.PitRampPitch), s = MathF.Sin(SatsumaBay.PitRampPitch);
+    float x = SatsumaBay.PitX0 + 224f * c, z = bayFloor - rampTop * c - 224f * s;
+    pieces.Add(InBay(Base(skyrim.Statics, "RTDockRamp01"), x, 0f, z, 0f, pitch: -SatsumaBay.PitRampPitch));
+}
+
+// The foundation: the same stone walls around the floor's edge, a second course below where the ground
+// falls away further.
+var foundation = new List<(float X, float Y, float Rot)>();
+for (int i = 0; i < SatsumaBay.TilesX; i++)
+    foreach (float side in new[] { 1f, -1f })
+        foundation.Add((-SatsumaBay.FloorHalfX + 256f * (i + 0.5f), side * (SatsumaBay.FloorHalfY - stoneHalf), 0f));
+foreach (float end in new[] { -1f, 1f })
+{
+    // Two across each end, overlapping in the middle, the second set out 2 so their faces don't flicker.
+    foundation.Add((end * (SatsumaBay.FloorHalfX - stoneHalf), -SatsumaBay.FloorHalfY + 2 * stoneHalf + 128f, MathF.PI / 2));
+    foundation.Add((end * (SatsumaBay.FloorHalfX - stoneHalf + 2f), SatsumaBay.FloorHalfY - 2 * stoneHalf - 128f, MathF.PI / 2));
+}
+foreach (var (x, y, rot) in foundation)
+{
+    float top = bayFloor - underTiles;
+    bool across = rot != 0f;
+    var at = Bay(x, y);
+    var low = GroundUnder(at.X - (across ? stoneHalf : 128f), at.X + (across ? stoneHalf : 128f), at.Y - (across ? 128f : stoneHalf), at.Y + (across ? 128f : stoneHalf)).Low;
+    for (float z = top - stoneTall; ; z -= stoneTall - 4f)
+    {
+        pieces.Add(InBay(stoneWall, x, y, z, rot));
+        if (z <= low - 4f) break;
+    }
+}
+
+// The hall: two sheds end to end, the back one's back edge at the floor's, and their walls as the
+// garage's (ShackKit pieces on the floor): the back wall, and both sides' (pieces overlapping at a joint
+// set out 2 from each other so their planks don't flicker).
+var shed = Base(skyrim.Statics, "SFarmShed01");
+var shedX = new[] { SatsumaBay.BackWallX + 341f, SatsumaBay.BackWallX + 341f + 719f };  // SFarmShed01 spans -344..375 around its origin
+foreach (var x in shedX)
+    pieces.Add(InBay(shed, x, 0f, bayFloor + 10f, 0f));
+pieces.Add(InBay(Base(skyrim.Statics, "ShackWall01"), shedX[0] - 222f, -128f, bayFloor, -MathF.PI / 2));
+pieces.Add(InBay(Base(skyrim.Statics, "ShackWall02"), shedX[0] - 222f, 128f, bayFloor, -MathF.PI / 2));
+var sidePieces = new[] { ("ShackWall05", -224f), ("ShackWall01", 32f), ("ShackWall02", 248f) };
+for (int s = 0; s < shedX.Length; s++)
+    for (int k = 0; k < sidePieces.Length; k++)
+    {
+        float y = (k + s) % 2 == 0 ? 104f : 106f;
+        pieces.Add(InBay(Base(skyrim.Statics, sidePieces[k].Item1), shedX[s] + sidePieces[k].Item2, y, bayFloor, 0f));
+        pieces.Add(InBay(Base(skyrim.Statics, sidePieces[(k + 1) % 3].Item1), shedX[s] + sidePieces[k].Item2, -y, bayFloor, MathF.PI));
+    }
+
 foreach (var shelf in SatsumaBay.Shelves)
-    pieces.Add(Place(Base(skyrim.Statics, SatsumaBay.ShelfPiece), shelf.X, bayY + shelf.Y, bayFloor, shelf.Along));
-pieces.Add(Place(Base(skyrim.Statics, SatsumaBay.TablePiece), SatsumaBay.TableX, bayY + SatsumaBay.TableY, bayFloor, 0f));
-foreach (var x in SatsumaBay.StandX)  // CrateSmallLong01's origin is in its middle; its 142 run across the body
-    pieces.Add(Place(Base(skyrim.Statics, SatsumaBay.StandPiece), SatsumaBay.BodyX + x, bayY + SatsumaBay.BodyY, bayFloor + SatsumaBay.StandTop / 2f, 0f));
-uint bayNextId = nextId;
-if (bayNextId >= 0xDFF) throw new InvalidOperationException($"the Satsuma bay's ids reach {bayNextId:X3}, into the board's base at 0xDFF");
-bayNextId = 0xE00;  // past the board's base
+    pieces.Add(InBay(Base(skyrim.Statics, SatsumaBay.ShelfPiece), shelf.X, shelf.Y, bayFloor, shelf.Along));
+pieces.Add(InBay(Base(skyrim.Statics, SatsumaBay.TablePiece), SatsumaBay.TableX, SatsumaBay.TableY, bayFloor, 0f));
+
+// The signs: an activator per section with its name (shown when Kumpo looks at it), on a Whiterun shop
+// sign's model, its bracket along the wall so the board hangs flat against it.
+var signModel = skyrim.MoveableStatics.First(r => r.EditorID == SatsumaBay.SignModelFrom).Model!.File.DataRelativePath.Path;
+foreach (var sign in SatsumaBay.Signs)
+{
+    var signBase = new Mutagen.Bethesda.Skyrim.Activator(new FormKey(mod.ModKey, 0xDFE - (uint)sign.Section), SkyrimRelease.SkyrimSE)
+    {
+        EditorID = $"PerkeleRimBaySign{sign.Section}",
+        Name = SatsumaBay.SectionNames[(int)sign.Section],
+        Model = new Model { File = signModel },
+    };
+    mod.Activators.Add(signBase);
+    pieces.Add(InBay(signBase.FormKey, sign.X, sign.Side * (SatsumaBay.WallY - 9f), bayFloor + SatsumaBay.SignTop, MathF.PI / 2));
+}
+
+// The lanterns and their lights, and the pit's light.
+var lamp = Base(skyrim.Statics, SatsumaBay.LampPiece);
+var light = Base(skyrim.Lights, SatsumaBay.LightBase);
+foreach (var l in SatsumaBay.Lamps)
+{
+    pieces.Add(InBay(lamp, l[0], l[1], bayFloor + l[2], 0f));
+    var lit = InBay(light, l[0], l[1], bayFloor + l[2] + SatsumaBay.LampFlame, 0f);
+    lit.Radius = SatsumaBay.LampRadius;
+    pieces.Add(lit);
+}
+{
+    var lit = InBay(light, SatsumaBay.PitLight[0], SatsumaBay.PitLight[1], bayFloor + SatsumaBay.PitLight[2], 0f);
+    lit.Radius = SatsumaBay.PitLightRadius;
+    pieces.Add(lit);
+}
+
+// The way up at the open front: two plank tracks (as the garage's ramps) the car's wheels fit on, each
+// two ramps long, from the floor's edge down to the ground.
+foreach (float side in new[] { 1f, -1f })
+{
+    float y = side * (SatsumaBay.PitHalfWidth + 63f);
+    float far = SatsumaBay.FloorHalfX + 2f * rampLength * 0.95f;
+    float low = GroundAt(Bay(far, y).X, Bay(far, y).Y);
+    float pitch = MathF.Asin(Math.Clamp((bayFloor - low) / (2f * rampLength), 0f, 0.5f));
+    float c = MathF.Cos(pitch), s = MathF.Sin(pitch);
+    for (int k = 0; k < 2; k++)
+    {
+        float u = rampLength * (k + 0.5f);  // along the slope from the floor's edge to this ramp's middle
+        pieces.Add(InBay(Base(skyrim.Statics, "RTDockRamp01"), SatsumaBay.FloorHalfX + u * c, y, bayFloor - u * s - rampTop * c, 0f, pitch: -pitch));
+    }
+    Console.WriteLine($"bay ramp at y {y:0}: falls {bayFloor - low:0} at {pitch * 180f / MathF.PI:0.0} degrees, ends {bayFloor - 2f * rampLength * s - low:0} above the ground");
+}
+uint signBases = 0xDFE - (uint)(Enum.GetValues<SatsumaBay.Section>().Length - 1);
+if (nextId >= signBases) throw new InvalidOperationException($"the Satsuma bay's ids reach {nextId:X3}, into the signs' and board's bases from {signBases:X3}");
+uint bayNextId = 0xE00;  // past the board's base
+
+// ---- The garage site as data ----
+//
+// Everything above is the garage site as computed from the terrain; tools/esp-gen/layout/garage.json
+// holds it as data (layout/README.md), so it can be arranged in the Creation Kit: --write-layout writes
+// what was computed there, --layout builds the site from the file instead. The references the SKSE
+// plugin looks up keep their form ids (the layout's "id"); the rest take free ids in the garage's ranges.
+var siteIds = new HashSet<uint> { 0x800, 0x801, 0x80B, 0xD00, 0xD01 };
+var siteRanges = new (uint, uint)[] { (0x800, 0x8FF), (0xC00, 0xCFF), (0xD00, 0xDF8) };
+string BaseLabel(FormKey key) => key.ModKey == mod.ModKey ? mod.Activators.First(a => a.FormKey == key).EditorID! : cache.Resolve<IPlaceableObjectGetter>(key).EditorID ?? "";
+var disabled = new List<Layout.Disabled>
+{
+    new() { Master = "Skyrim.esm", Ref = "0x0E4346", Label = "RockL03, the boulder in front of the Satsuma bay" },
+    new() { Master = "Skyrim.esm", Ref = "0x0E4347", Label = "RockL03, the smaller one beside it" },
+};
+if (writeLayout != null)
+{
+    var seed = new Layout { Disable = disabled };
+    var counts = new Dictionary<string, int>();
+    foreach (var p in markers.Concat(pieces))
+    {
+        var label = BaseLabel(p.Base.FormKey);
+        counts[label] = counts.GetValueOrDefault(label) + 1;
+        var name = p.EditorID ?? $"PerkeleRimGarage{label}{counts[label]:00}";
+        seed.Pieces.Add(Layout.From(p, name, label, stockSpots.Contains(p) ? "PerkeleRimShelfSpots" : null, siteIds.Contains(p.FormKey.ID)));
+    }
+    seed.Save(writeLayout);
+    Console.WriteLine($"wrote the garage site's layout, {seed.Pieces.Count} pieces, to {writeLayout}");
+}
+if (layoutPath != null)
+{
+    var layout = Layout.Load(layoutPath);
+    var built = layout.Build(mod.ModKey, siteRanges);
+    markers = built.Where(b => b.Piece.Persistent == true).Select(b => b.Ref).ToList();
+    pieces = built.Where(b => b.Piece.Persistent != true).Select(b => b.Ref).ToList();
+    stockSpots = built.Where(b => b.Piece.List == "PerkeleRimShelfSpots").Select(b => b.Ref).ToList();
+    disabled = layout.Disable;
+    foreach (var id in siteIds)
+        if (!built.Any(b => b.Ref.FormKey.ID == id)) throw new InvalidDataException($"{layoutPath}: no piece with the id 0x{id:X3}, which the SKSE plugin looks up");
+    // The Satsuma's slot map (msc/src/Link/SatsumaBay.cs) puts parts on the shelves where it expects them
+    // from the bay marker: each of its shelves must stand there.
+    var bay = built.First(b => b.Ref.FormKey.ID == 0xD00).Ref.Placement!;
+    var shelfBase = Base(skyrim.Statics, SatsumaBay.ShelfPiece);
+    foreach (var shelf in SatsumaBay.Shelves)
+    {
+        SatsumaBay.ToWorld(shelf.X, shelf.Y, 0f, bay.Position.X, bay.Position.Y, bay.Position.Z, bay.Rotation.Z, out var sx, out var sy, out _);
+        if (!pieces.Any(p => p.Base.FormKey == shelfBase && MathF.Abs(p.Placement!.Position.X - sx) < 8f && MathF.Abs(p.Placement.Position.Y - sy) < 8f))
+            throw new InvalidDataException($"{layoutPath}: no {SatsumaBay.ShelfPiece} where SatsumaBay.cs has a shelf (bay {shelf.X:0},{shelf.Y:0}; world {sx:0},{sy:0})");
+    }
+    Console.WriteLine($"built the garage site from {layoutPath}: {built.Count} pieces, {disabled.Count} of Skyrim's references disabled");
+}
 nextId = garageNextId;
 mod.ModHeader.Stats.NextFormID = nextId;
 
@@ -327,6 +504,16 @@ foreach (var p in pieces)
 {
     var cell = Override(ExteriorAt(p.Placement!.Position.X, p.Placement.Position.Y));
     cell.Temporary.Add(p);
+}
+
+// The master's references the layout disables (the boulder in front of the bay): initially disabled.
+foreach (var d in disabled)
+{
+    var key = Layout.ParseForm($"{d.Master}:{d.Ref}", mod.ModKey);
+    var context = cache.ResolveContext<IPlacedObject, IPlacedObjectGetter>(key);
+    var disabledRef = context.GetOrAddAsOverride(mod);
+    disabledRef.MajorRecordFlagsRaw |= (int)SkyrimMajorRecord.SkyrimMajorRecordFlag.InitiallyDisabled;
+    Console.WriteLine($"  disabled {d.Master}:{d.Ref} ({d.Label})");
 }
 
 foreach (var p in markers.Concat(pieces))
