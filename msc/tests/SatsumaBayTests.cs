@@ -146,6 +146,7 @@ namespace PerkeleRim.Tests
             foreach (var (x, y) in spots)
             {
                 Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorHalfX - margin));
+                Assert.That(x, Is.GreaterThanOrEqualTo(SatsumaBay.BackWallX + margin), $"({x}, {y}) against the back wall");
                 Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY - margin));
                 bool onBody = Math.Abs(x - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + margin && Math.Abs(y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + margin;
                 Assert.That(onBody, Is.False, $"({x}, {y}) under the body");

@@ -941,7 +941,7 @@ namespace PerkeleRim.Game
 }";
 
         // Spike "surfaces x y": every upward-facing island surface at Skyrim world (x, y), in Skyrim
-        // units, top first: a shelf's boards, the stand under the Satsuma.
+        // units, top first: a shelf's boards, the floor beside the bay's pit.
         public void LogSurfaces(float x, float y)
         {
             var at = island.SkyrimToIsland(new Vec3(x, y, island.Anchor.z));
