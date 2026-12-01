@@ -707,18 +707,16 @@ namespace PerkeleRim.Game
 
         // ---- The vehicles ----
 
-        // Where each goes, in the bay's frame (Skyrim units, heading from the bay's +X): the van onto
-        // the garage's pit (the garage's middle is 420 ahead of the bay's and 600 to its right, its pit's
-        // top about 95 below the bay's raised floor), the rest in a row on the open ground in front of
-        // the garage and beside the bay's ramp, about 190 below its floor (tools/esp-gen prints both;
-        // MSC parks each on the surface nearest that height).
+        // Where each goes, in the hall's frame (Skyrim units, heading from the hall's +X): the van onto its
+        // pit, the rest in a row on the ground beside the ramp, about 190 to 240 below the hall's raised
+        // floor (tools/esp-gen prints the heights; MSC parks each on the surface nearest that height).
         static readonly string[] SpotNames = { "Hayosiko", "Jonnez", "Kekmet", "Gifu" };
         static readonly float[][] Spots =
         {
-            new[] { 420f, -600f, -95f, 0f },
-            new[] { 980f, -420f, -190f, 0f },
-            new[] { 1120f, -240f, -190f, 0f },
-            new[] { 1180f, -600f, -190f, 0f },
+            new[] { SatsumaBay.VanX, SatsumaBay.VanY, 0f, 0f },
+            new[] { 1500f, -150f, -194f, 0f },
+            new[] { 1900f, -150f, -239f, 0f },
+            new[] { 2300f, -200f, -238f, 0f },
         };
 
         int BringVehicles(GarageMessages.Request r)

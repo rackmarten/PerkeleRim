@@ -4,43 +4,47 @@ using System.Collections.Generic;
 
 namespace PerkeleRim
 {
-    // The Satsuma bay next to the garage near Whiterun: where its pieces stand (tools/esp-gen builds them
-    // from this, linking this file) and where each of the Satsuma's loose parts goes (MSC's GarageMover
-    // puts them there). One layout for both, in the bay's own frame: Skyrim units (70 a meter), origin on
-    // the bay's floor in its middle (the bay marker Skyrim sends), +X out of the open front, +Y to the left
-    // seen from inside looking out (away from the garage), Z up from the floor. Unity-free, so the tests
-    // cover the slot map.
+    // The garage near Whiterun (one hall: the van's lane and the Satsuma's) and the Satsuma's bay in it:
+    // where its pieces stand (tools/esp-gen computed the garage site's layout from this, linking this file)
+    // and where each of the Satsuma's loose parts goes (MSC's GarageMover puts them there). One layout for
+    // both, in the hall's own frame: Skyrim units (70 a meter), origin on the floor in the hall's middle
+    // (the bay marker Skyrim sends), +X out of the open front, +Y to the left seen from inside looking
+    // out (the Satsuma's side), Z up from the floor. Unity-free, so the tests cover the slot map.
     public static class SatsumaBay
     {
-        // ---- The hall (vanilla Skyrim pieces, by EditorID) ----
+        // ---- The garage hall (vanilla Skyrim pieces, by EditorID) ----
 
-        // A long open hall of two farm sheds end to end on a raised stone floor: the back half (-X) is the
-        // car's, its body standing on its wheels over an inspection pit, the front half (+X, open) the
-        // workshop. The floor stands high enough above the ground that the landscape's grass never shows
-        // through it, nor through the pit's floor (tools/esp-gen picks the height from the terrain).
+        // One big garage for everything: two lanes side by side under four farm sheds, on a light stone
+        // floor raised on a stone foundation high enough that the landscape's grass shows through neither
+        // the floor nor the pits' (tools/esp-gen picks the height from the terrain). The Satsuma's lane on
+        // the left (+Y), the van's on the right (-Y), an inspection pit under each, shelves by section
+        // along the walls, the bed in the back corner on the van's side, and a ramp from the road up into
+        // the Satsuma's lane at the open front.
 
-        // The floor: light stone tiles (256 square, their top at their origin) in two rows along X, one
-        // each side of a strip PitHalfWidth wide down the middle. Under the car that strip is the pit;
+        // The floor: light stone tiles (256 square, their top at their origin) in four rows along X, a strip
+        // PitHalfWidth wide down the middle of each lane between them. Under the pits that strip is the pit;
         // elsewhere a row of tiles ChannelDrop lower fills it (a shallow channel), so no two tiles ever
         // overlap at one height.
         public const string FloorPiece = "WRTempIntFloorMid01";
         public const float Tile = 256f;
         public const int TilesX = 6;
         public const float FloorHalfX = Tile * TilesX / 2f;      // 768
-        public const float PitHalfWidth = 30f;                    // the strip, and the pit: 0.86 m wide
-        public const float FloorHalfY = PitHalfWidth + Tile;      // 286
+        public const float PitHalfWidth = 30f;                    // the strip, and the pits: 0.86 m wide
+        public const float LaneY = PitHalfWidth + Tile;           // 286: the Satsuma's lane at +LaneY, the van's at -LaneY
+        public const float FloorHalfY = 2f * LaneY;               // 572
         public const float ChannelDrop = 4f;
 
-        // The pit: two tiles long, from the floor's second tile line to its middle, PitDepth deep, a plank
-        // ramp down into it at its back end (-X), the car over its front part.
+        // The pits, one down the middle of each lane: two tiles long, PitDepth deep, a plank ramp down into
+        // each at its back end (-X), the vehicle over its front part.
         public const float PitX0 = -FloorHalfX + Tile, PitX1 = 0f;  // x -512..0
         public const float PitDepth = 105f;                          // 1.5 m
-        // The ramp into the pit (RTDockRamp01: 445 long, its plank top 19 above its origin), tilted so its
+        // The ramp into a pit (RTDockRamp01: 445 long, its plank top 19 above its origin), tilted so its
         // upper end meets the floor at PitX0; its lower part runs on under the pit's floor.
         public const float PitRampPitch = (float)(Math.PI / 6);
+        public static readonly float[] PitY = { LaneY, -LaneY };
 
-        // The hall's walls: their inner faces (the shelves stand against them).
-        public const float WallY = 223f, BackWallX = -759f;
+        // The walls' inner faces (the shelves stand against them); the front (+X) is open.
+        public const float WallY = 555f, BackWallX = -751f;
 
         // CommonShelf01: 134 wide (along its local X), 54 deep, boards at these heights above its origin
         // (measured on the island in game: the top at 153 and three below).
@@ -53,9 +57,9 @@ namespace PerkeleRim
         public enum Section { Engine, Body, Suspension, Electrics, Interior }
         public static readonly string[] SectionNames = { "Engine", "Body", "Suspension and steering", "Wiring and electrics", "Interior" };
 
-        // The shelves, against the side walls, facing into the hall. Along is also the rotation esp-gen
-        // places the shelf with (at 0 its width runs along +X and its open front faces -Y; seen in game):
-        // 0 on the far wall (+Y), half a turn on the near one (-Y, toward the garage).
+        // The shelves, against the walls, facing into the hall. Along is also the rotation esp-gen places
+        // the shelf with (at 0 its width runs along +X and its open front faces -Y; seen in game): 0 on the
+        // left wall (+Y), half a turn on the right one (-Y), a quarter back on the back wall.
         public struct Shelf
         {
             public float X, Y;      // its middle, bay frame
@@ -65,72 +69,89 @@ namespace PerkeleRim
         }
 
         const float Quarter = (float)(Math.PI / 2), Half = (float)Math.PI;
-        public const float ShelfY = WallY - 30f;  // 193: its back 3 off the wall
+        public const float ShelfY = WallY - 30f;      // 525: its back 3 off the wall
+        public const float BackShelfX = BackWallX + 30f;
         public static readonly Shelf[] Shelves =
         {
-            // the workshop's far wall: the engine, then the interior's small parts
-            new Shelf(40f, ShelfY, 0f, Section.Engine), new Shelf(190f, ShelfY, 0f, Section.Engine), new Shelf(340f, ShelfY, 0f, Section.Engine),
-            new Shelf(490f, ShelfY, 0f, Section.Interior),
-            // the car's far wall: suspension, brakes and steering
+            // the left wall in front of the Satsuma: the engine, then the interior's small parts
+            new Shelf(120f, ShelfY, 0f, Section.Engine), new Shelf(270f, ShelfY, 0f, Section.Engine), new Shelf(420f, ShelfY, 0f, Section.Engine),
+            new Shelf(570f, ShelfY, 0f, Section.Interior),
+            // the left wall beside the Satsuma: suspension, brakes and steering
             new Shelf(-640f, ShelfY, 0f, Section.Suspension), new Shelf(-490f, ShelfY, 0f, Section.Suspension),
-            // the car's near wall: wiring and electrics (the rest of that wall is the floor jack's)
-            new Shelf(-640f, -ShelfY, Half, Section.Electrics),
-            // the workshop's near wall: the body's small parts (its panels lie on the floor beside it)
-            new Shelf(40f, -ShelfY, Half, Section.Body),
+            // the back wall behind the Satsuma: wiring and electrics
+            new Shelf(BackShelfX, 270f, -Quarter, Section.Electrics),
+            // the right wall in front of the van: the body's small parts (its panels lie on the floor between the lanes)
+            new Shelf(300f, -ShelfY, Half, Section.Body),
         };
 
         // The signs: an activator each, named after its section, on a hanging shop sign's model, flat
-        // against the wall over its section's floor or beside its shelves, hanging from the wall's top.
+        // against the wall beside its section's shelves, hanging from the wall's top.
         public struct Sign
         {
             public Section Section;
-            public float X;         // where along the wall its board starts (it runs SignLength toward +X)
-            public float Side;      // +1 the far wall, -1 the near one
-            public Sign(Section section, float x, float side) { Section = section; X = x; Side = side; }
+            public float At;        // where along the wall its board starts (it runs SignLength toward +X, or +Y on the back wall)
+            public int Wall;        // +1 the left wall, -1 the right one, 0 the back wall
+            public Sign(Section section, float at, int wall) { Section = section; At = at; Wall = wall; }
         }
         public const string SignModelFrom = "SignWRBlacksmith01";
         public const float SignTop = 192f, SignLength = 98f, SignDrop = 98f;
         public static readonly Sign[] Signs =
         {
-            new Sign(Section.Engine, -130f, 1f), new Sign(Section.Interior, 560f, 1f), new Sign(Section.Suspension, -400f, 1f),
-            new Sign(Section.Electrics, -550f, -1f), new Sign(Section.Body, 250f, -1f),
+            new Sign(Section.Engine, -60f, 1), new Sign(Section.Interior, 650f, 1), new Sign(Section.Suspension, -400f, 1),
+            new Sign(Section.Electrics, 360f, 0), new Sign(Section.Body, 380f, -1),
         };
 
         // Lanterns hanging from the roof (CaveLamp02: hangs 87 below and above its origin), each with a
-        // light: two over the car, one over each section; and a light (no lantern) down in the pit.
+        // light: over both vehicles, the sections, the bed and the middle; and a light down in each pit.
         public const string LampPiece = "CaveLamp02";
         public const string LightBase = "SLightCandleStreet01";
         public static readonly float[][] Lamps =  // x, y, and z above the floor of the lantern's origin
         {
-            new[] { -170f, 0f, 250f }, new[] { -50f, 0f, 250f },
-            new[] { 190f, 110f, 240f }, new[] { 560f, 110f, 240f }, new[] { -565f, 110f, 240f },
-            new[] { -565f, -110f, 240f }, new[] { 250f, -110f, 240f },
+            new[] { -170f, LaneY, 270f }, new[] { -50f, LaneY, 270f }, new[] { -260f, -LaneY, 270f }, new[] { -120f, -LaneY, 270f },
+            new[] { 270f, 430f, 260f }, new[] { -565f, 430f, 260f }, new[] { -640f, 150f, 260f },
+            new[] { 300f, -430f, 260f }, new[] { -30f, -430f, 260f }, new[] { -620f, -430f, 260f }, new[] { 350f, 0f, 270f },
         };
         public const float LampFlame = -30f;  // the light, from the lantern's origin
-        public const float LampRadius = 520f;
-        public static readonly float[] PitLight = { -200f, 0f, -60f };
-        public const float PitLightRadius = 260f;
+        public const float LampRadius = 560f;
+        public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 260f;
 
-        // The car: over the pit's front part, nose toward +X (out of the open front) and just past the pit's end (so
-        // a radiator is reached from the floor), standing on its own wheels either side of the pit (or, bare, on its sills).
-        public const float BodyX = -110f, BodyY = 0f;  // the body's middle: the car spans x -240..20, its nose past the pit's end
+        // The Satsuma: over its pit's front part, nose toward +X (out of the open front) and just past the
+        // pit's end (so a radiator is reached from the floor), standing on its own wheels either side of the
+        // pit (or, bare, on its sills).
+        public const float BodyX = -110f, BodyY = LaneY;  // the car spans x -240..20
         public const float BodyHalfLength = 130f, BodyHalfWidth = 56f;
         public const float WheelX = 84f, WheelY = 46f;  // its wheels from its middle: half the wheelbase, half the track
 
-        // Room kept free for the floor jack (beside the car, on its near side) and the engine hoist (in
-        // front of its nose): no slot, shelf or pile in it. x0, y0, x1, y1.
-        public static readonly float[] JackRoom = { -330f, -160f, -50f, -60f };
-        public static readonly float[] HoistRoom = { 30f, -60f, 210f, 60f };
+        // The van's spot over its own pit (the garage's van marker): its middle, nose out.
+        public const float VanX = -200f, VanY = -LaneY;
 
-        // MSC's spanner set (ITEMS/spanner set(itemx)) on the floor by the car's nose: MSC takes a
+        // Room kept free for the floor jack (about 1 m of floor beside the Satsuma's front left wheel) and
+        // the engine hoist (about 1.5 m in front of its nose, its legs rolling under the front): no slot,
+        // shelf or pile in it. x0, y0, x1, y1.
+        public static readonly float[] JackRoom = { -110f, LaneY + BodyHalfWidth, 60f, LaneY + BodyHalfWidth + 70f };
+        public static readonly float[] HoistRoom = { BodyX + BodyHalfLength, LaneY - 60f, BodyX + BodyHalfLength + 115f, LaneY + 60f };
+
+        // MSC's spanner set (ITEMS/spanner set(itemx)) on the floor by the Satsuma's nose: MSC takes a
         // wrench's size from it while it lies open, so bolting the Satsuma needs it at hand.
-        public const float ToolX = -20f, ToolY = -110f;
+        public const float ToolX = 60f, ToolY = 190f;
 
         // The garage board: an activator (Skyrim's war map, CivilWarMap01: 136 x 100, flat) lying on a low
-        // table (CommonShelf04: 134 x 54, 63 tall) at the front end of the near wall, long side along X.
+        // table (CommonShelf04: 134 x 54, 63 tall) between the lanes near the front, long side along X.
         public const string TablePiece = "CommonShelf04";
         public const string BoardStatic = "CivilWarMap01";  // its model is the board's
-        public const float TableX = 610f, TableY = -ShelfY, TableTop = 63f;
+        public const float TableX = 650f, TableY = -150f, TableTop = 63f;
+
+        // The van's side: the shelves MSC stocks with beer and food (three spots each on the top board), and
+        // the bed in the back corner (CommonBed01: 171 x 176) where the first handover wakes Kumpo.
+        public struct Stock
+        {
+            public string Piece;
+            public float X, Top;    // its middle along the right wall, and its top board's height
+            public Stock(string piece, float x, float top) { Piece = piece; X = x; Top = top; }
+        }
+        public static readonly Stock[] StockShelves = { new Stock("CommonShelf03", -90f, 112f), new Stock("CommonShelf04", 60f, 63f) };
+        public static readonly float[] StockOffsets = { -40f, 0f, 40f };
+        public const float BedX = -650f, BedY = -460f, WakeX = -520f, WakeY = -420f;
 
         // ---- Slots ----
 
@@ -218,18 +239,18 @@ namespace PerkeleRim
         // in the bay frame.
         static readonly float[][] FloorSpots =
         {
-            // the body's panels along the workshop's near wall, two rows, long side along X
-            new[] { 150f, -150f, 0f }, new[] { 235f, -150f, 0f }, new[] { 320f, -150f, 0f }, new[] { 405f, -150f, 0f }, new[] { 490f, -150f, 0f },
-            new[] { 250f, -75f, 0f }, new[] { 350f, -75f, 0f }, new[] { 450f, -75f, 0f }, new[] { 550f, -75f, 0f }, new[] { 650f, -75f, 0f },
+            // the body's panels between the lanes, in front, two rows, long side along X
+            new[] { 150f, 40f, 0f }, new[] { 250f, 40f, 0f }, new[] { 350f, 40f, 0f }, new[] { 450f, 40f, 0f }, new[] { 550f, 40f, 0f },
+            new[] { 160f, -70f, 0f }, new[] { 280f, -70f, 0f }, new[] { 400f, -70f, 0f }, new[] { 520f, -70f, 0f }, new[] { 640f, -70f, 0f },
             // the engine's heavy pieces in front of its shelves
-            new[] { 60f, 110f, 0f }, new[] { 210f, 110f, 0f }, new[] { 360f, 110f, 0f },
-            // the interior: seats against the far wall past its shelf, the rear seat and the dashboard in front
-            new[] { 600f, 175f, Quarter }, new[] { 665f, 175f, Quarter }, new[] { 730f, 175f, Quarter },
-            new[] { 470f, 90f, 0f }, new[] { 620f, 90f, 0f },
-            // suspension and steering: on the car's far side, past its shelves
-            new[] { -380f, 150f, 0f }, new[] { -290f, 150f, 0f }, new[] { -195f, 150f, 0f }, new[] { -100f, 150f, 0f },
-            // free, behind the pit
-            new[] { -600f, -100f, 0f }, new[] { -600f, 100f, 0f },
+            new[] { 160f, 430f, 0f }, new[] { 290f, 430f, 0f }, new[] { 420f, 430f, 0f },
+            // the interior: seats, the rear seat, the dashboard and the subwoofer panel in front of its shelf
+            new[] { 540f, 430f, Quarter }, new[] { 620f, 430f, Quarter }, new[] { 700f, 430f, Quarter },
+            new[] { 300f, 150f, 0f }, new[] { 450f, 150f, 0f },
+            // suspension and steering: beside the Satsuma, past its shelves
+            new[] { -380f, 440f, 0f }, new[] { -300f, 440f, 0f }, new[] { -220f, 440f, 0f }, new[] { -150f, 440f, 0f },
+            // free, behind the Satsuma's pit
+            new[] { -620f, 160f, 0f }, new[] { -620f, 400f, 0f },
         };
 
         static readonly string[] FloorParts =
@@ -243,8 +264,8 @@ namespace PerkeleRim
         };
 
         // Free spots past every slot, for parts with nowhere else to go: a grid on the floor behind the
-        // pit, between the back shelves, then on top of each other there.
-        public const float PileX = -720f, PileY = 100f, PileStep = 40f;
+        // pits, between the lanes, then on top of each other there.
+        public const float PileX = -680f, PileY = 100f, PileStep = 40f;
         public const int PileColumns = 2, PileRows = 6;
 
         public static readonly Slot[] Slots;
