@@ -954,6 +954,11 @@ namespace PerkeleRim.Game
             ClearDetach(fsm, wanted);
             bool probed = probing && ProbeKey(fsm.name) != null;
             string states = probed ? fsm.ActiveStateName : null;
+            // The part its Assemble works on (its FSM's Part): a wheel's "Find correct part 2" asks the hand for wheel_regula
+            // and then for wheel_offset into the same variable, which leaves it empty, and Assemble then fails on its first
+            // action. Set to the part in the hand when empty.
+            var held = fsm != null ? fsm.FsmVariables.FindFsmGameObject("Part") : null;
+            if (held != null && held.Value == null && part != null) held.Value = part.gameObject;
             if (fsm != null) fsm.SendEvent("ASSEMBLE");
             if (probed) states += " -ASSEMBLE-> " + fsm.ActiveStateName;
             // Until it left the hand or its FSM is back to waiting for a part: some go through Wait states
