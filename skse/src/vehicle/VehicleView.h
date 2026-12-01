@@ -20,6 +20,12 @@ namespace PerkeleRim::VehicleView
     void UpdateParts(const Protocol::PartSet& a_set, std::uint32_t a_generation);
     // How many parts of vehicle a_vehicle are drawn now (built and visible), for the test kit.
     std::uint32_t PartsDrawn(std::uint32_t a_vehicle);
+    // How many of its parts' moving pieces (bolts, a seat's back: AttachedPart.parent) are drawn now.
+    std::uint32_t PiecesDrawn(std::uint32_t a_vehicle);
+    // The Satsuma's node for a part or piece (AttachedPart.part) while it is shown, else null: for the test kit's probe.
+    RE::NiNode* EntryNode(std::uint32_t a_part);
+    // The pose that node was last given (from the PartSet VehicleView last applied), else null.
+    const Protocol::AttachedPart* EntryPose(std::uint32_t a_part);
     // How many parts of it have a model that hasn't arrived yet (nothing drawn for them).
     std::uint32_t PartsWaiting(std::uint32_t a_vehicle);
     // Hides every vehicle.

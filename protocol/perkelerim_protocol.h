@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 58;
+    inline constexpr std::uint32_t kProtocolVersion = 60;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -36,15 +36,15 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kOffsetVehicleSlot = 384;
     inline constexpr std::uint32_t kOffsetVehiclePartsSlot = 1024;  // after kVehicleCount VehicleSlots
     inline constexpr std::uint32_t kOffsetPartSetSlot = 42304;      // after kVehicleCount VehiclePartsSlots
-    inline constexpr std::uint32_t kOffsetItemSlot = 52608;
-    inline constexpr std::uint32_t kOffsetHandLayerSlot = 62912;
-    inline constexpr std::uint32_t kOffsetActorSlot = 62976;
-    inline constexpr std::uint32_t kOffsetParticleSlot = 64576;
-    inline constexpr std::uint32_t kOffsetRingToMsc = 81024;        // RingHeader, data follows
+    inline constexpr std::uint32_t kOffsetItemSlot = 87424;
+    inline constexpr std::uint32_t kOffsetHandLayerSlot = 97728;
+    inline constexpr std::uint32_t kOffsetActorSlot = 97792;
+    inline constexpr std::uint32_t kOffsetParticleSlot = 99392;
+    inline constexpr std::uint32_t kOffsetRingToMsc = 115840;       // RingHeader, data follows
     inline constexpr std::uint32_t kRingToMscCapacity = 4194304;    // 4 MiB: collision chunks
-    inline constexpr std::uint32_t kOffsetRingToSkyrim = 4275392;   // 81024 + 64 + 4 MiB
+    inline constexpr std::uint32_t kOffsetRingToSkyrim = 4310208;   // 115840 + 64 + 4 MiB
     inline constexpr std::uint32_t kRingToSkyrimCapacity = 262144;  // 256 KiB: events
-    inline constexpr std::uint32_t kMappingSize = 4537600;         // 4275392 + 64 + 256 KiB
+    inline constexpr std::uint32_t kMappingSize = 4572416;         // 4310208 + 64 + 256 KiB
 
     enum class Side : std::uint32_t
     {
@@ -243,23 +243,26 @@ namespace PerkeleRim::Protocol
         std::uint8_t  pad[24];
     };
 
-    inline constexpr std::uint32_t kPartSetCapacity = 256;  // PartSet.parts
+    inline constexpr std::uint32_t kPartSetCapacity = 1024;  // PartSet.parts (v60: 256 before; the Satsuma's moving pieces)
     inline constexpr std::uint32_t kPartSetBuilding = 0x1;  // PartSet.flags: MSC is putting parts on or taking them off (spike satsuma half, full, bare), the set isn't settled
 
     // One part attached to a vehicle built from parts (the Satsuma): drawn from a model of its own,
     // posed relative to the vehicle's body like a VehiclePart. kPartVisible while MSC draws it.
+    // v60: or one of a part's moving pieces (a bolt, a seat's back, a lid), which MSC moves on its own:
+    // an entry of its own with parent set to its part, its meshes left out of the part's model.
     struct AttachedPart
     {
-        std::uint32_t part;            // the part's id: stable while MSC has that part object, never 0
+        std::uint32_t part;            // the part's (or piece's) id: stable while MSC has that object, never 0
         std::uint32_t model;           // ModelChunk.model of its look, 0 = not read yet (nothing drawn)
         std::uint32_t flags;           // kPart*
         float         rotation[4];     // x, y, z, w, relative to the body
         float         translation[3];  // the part's origin relative to the body
+        std::uint32_t parent;          // v60: a moving piece's part (its part id), 0 = a part
     };
 
     // MSC -> Skyrim, written right after the vehicle's VehicleParts: the parts attached to it right
-    // now, wherever they hang (a door on the body, a cylinder head on the engine block), each once;
-    // count of them, the rest is zero. A part missing from one frame to the next came off (it is a
+    // now, wherever they hang (a door on the body, a cylinder head on the engine block), each once,
+    // and each one's moving pieces after it (v60); count of them, the rest is zero. A part missing from one frame to the next came off (it is a
     // loose item again, ItemState) and one that appears went on.
     struct PartSet
     {
@@ -269,7 +272,7 @@ namespace PerkeleRim::Protocol
         std::uint32_t count;        // <= kPartSetCapacity
         std::uint32_t flags;        // kPartSet* (v56)
         std::uint32_t reserved[3];
-        AttachedPart  parts[256];   // kPartSetCapacity
+        AttachedPart  parts[1024];  // kPartSetCapacity
     };
 
     struct PartSetSlot
@@ -1214,16 +1217,17 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(VehicleParts, parts) == 32);
     static_assert(sizeof(VehiclePartsSlot) == 8256);
     static_assert(offsetof(VehiclePartsSlot, value) == 8);
-    static_assert(sizeof(AttachedPart) == 40);
+    static_assert(sizeof(AttachedPart) == 44);
     static_assert(offsetof(AttachedPart, model) == 4);
     static_assert(offsetof(AttachedPart, flags) == 8);
     static_assert(offsetof(AttachedPart, rotation) == 12);
     static_assert(offsetof(AttachedPart, translation) == 28);
-    static_assert(sizeof(PartSet) == 10272);
+    static_assert(offsetof(AttachedPart, parent) == 40);
+    static_assert(sizeof(PartSet) == 45088);
     static_assert(offsetof(PartSet, count) == 12);
     static_assert(offsetof(PartSet, flags) == 16);
     static_assert(offsetof(PartSet, parts) == 32);
-    static_assert(sizeof(PartSetSlot) == 10304);
+    static_assert(sizeof(PartSetSlot) == 45120);
     static_assert(offsetof(PartSetSlot, value) == 8);
     static_assert(sizeof(ItemPose) == 40);
     static_assert(offsetof(ItemPose, flags) == 8);
