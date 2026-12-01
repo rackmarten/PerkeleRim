@@ -25,7 +25,7 @@
     {"label": "and its engine hoist", "cmd": "pr.tool", "name": "hoist", "expect": ["placed == true", "hooked == false"]},
     {"label": "the front left wheel is on and bolted", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true"]},
     {"label": "MSC's spanner set by the car's nose, opened as the use key on its lid does", "cmd": "pr.send", "line": "open spanner set(itemx) top"},
-    {"label": "the floor jack rolled under the front left corner, its handle out to the side", "cmd": "pr.send", "line": "jack fl"},
+    {"label": "the floor jack rolled under the front left corner, its handle out to the side", "cmd": "pr.send", "line": "jack fl 0.1"},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "Kumpo at its handle", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},
     {"cmd": "wait", "seconds": 1.5},

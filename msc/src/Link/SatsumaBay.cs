@@ -180,10 +180,10 @@ namespace PerkeleRim
             { Name = name; X = x; Y = y; Along = along; Upright = upright; TiltX = tiltX; }
         }
 
-        // The floor jack in its room beside the car, its handle toward the open front; the engine hoist in its
-        // room in front of the nose, its arm toward the car.
-        public const float JackX = -190f, JackY = -110f, JackAlong = 0f;
-        public const float HoistX = 180f, HoistY = 0f, HoistAlong = Half;
+        // The floor jack in its room beside the front left wheel, its handle toward the open front; the engine
+        // hoist in its room in front of the nose on the lane's middle, its arm back toward the car.
+        public const float JackX = -30f, JackY = LaneY + BodyHalfWidth + 35f, JackAlong = 0f;
+        public const float HoistX = 125f, HoistY = LaneY, HoistAlong = Half;
 
         public static readonly Tool[] Tools =
         {
