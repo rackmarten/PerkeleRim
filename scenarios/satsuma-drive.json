@@ -1,0 +1,69 @@
+// Driving the built Satsuma (docs/PROTOCOL.md "The Satsuma", driving it): the session's handover at the garage moves it
+// over to its bay, "satsuma ready" builds it whole and fills, charges and wires it, Kumpo gets in, turns the key in its
+// ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's engine runs; then the kit's driver
+// (spike autodrive, MSC's own driving keys) takes it out of the garage, down the ramp to the road and about 300 m along
+// it, and back. Probes: the engine running, its speed, the parts on it before and after (none shaken off), the fuel it
+// burned. Pictures from both games at the garage door, on the ramp and on the road. Then the "won't start" step: the
+// battery taken off, the key cranks nothing and the engine stays off.
+// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 15 min, most of it "satsuma ready".
+// The waypoints are Skyrim world units on the garage's ramp and the road to Whiterun's gate (tools/esp-gen prints the
+// garage's layout).
+{
+  "name": "satsuma-drive",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the Satsuma is at the garage", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "built whole, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 100"] },
+    { "label": "the parts on it before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+
+    // In, the key, and crank.
+    { "cmd": "pr.send", "line": "drive SATSUMA" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "frames": 60 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the ignition", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 4 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
+    { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "orbit pr.vehicle:satsuma yaw=160 distance=500 pitch=15" },
+    { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
+
+    // Out of the garage, down the ramp, along the road and back (waypoints: the garage's door, the ramp's foot,
+    // 300 m along the road toward Whiterun's gate, and back to the ramp's foot).
+    { "cmd": "pr.send", "line": "autodrive ahead 12 kmh=8" },
+    { "cmd": "wait", "seconds": 12 },
+    { "label": "on the ramp", "cmd": "screenshot", "name": "ramp", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=500 pitch=15" },
+    { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
+    { "cmd": "pr.send", "line": "autodrive ahead 300 kmh=25" },
+    { "cmd": "wait", "seconds": 60 },
+    { "label": "on the road, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
+    { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
+    { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
+    { "cmd": "pr.send", "line": "autodrive off" },
+    { "label": "the parts on it after the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["attached > 100", "fuel > 0"] },
+    { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "frames": 60 },
+
+    // Won't start: the battery off, the key cranks nothing.
+    { "cmd": "pr.send", "line": "satsuma remove battery" },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.send", "line": "drive SATSUMA" },
+    { "cmd": "wait", "frames": 30 },
+    { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "frames": 60 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "pr.key", "key": 323, "seconds": 3 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "without a battery it doesn't run", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

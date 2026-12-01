@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using PerkeleRim.Protocol;
+using UnityEngine;
+
+namespace PerkeleRim.Game
+{
+    // Spike "autodrive x y [x y ...] [kmh=15]" (Skyrim world units): the vehicle Kumpo sits in driven through
+    // those waypoints by MSC's own driving keys (Autopilot has the rules), for the test kit's drive out of the
+    // garage; "autodrive ahead 40" one waypoint 40 m straight ahead of where it faces. "autodrive off" lets go. It stops itself at the last waypoint (brake and handbrake held) and when
+    // Kumpo leaves the vehicle; the keys it holds replace the player's driving keys meanwhile.
+    public class AutoDrive
+    {
+        static readonly int[] Owned =
+        {
+            Autopilot.Throttle, Autopilot.Brake, Autopilot.Left, Autopilot.Right, Autopilot.Clutch, Autopilot.ShiftUp, Autopilot.Handbrake,
+        };
+
+        readonly Action<string> log;
+        readonly List<float[]> points = new List<float[]>();
+        float speed = 15f;
+        int index;
+        bool wasNeutral = true;
+        float shiftedAt = -100f;
+        float nextLog;
+        bool arrived;
+        float ahead;  // meters ahead for the waypoint the next Apply sets, 0 = none
+
+        public AutoDrive(Action<string> log)
+        {
+            this.log = log;
+        }
+
+        public bool Active => points.Count > 0;
+
+        public void Set(string args)
+        {
+            points.Clear();
+            index = 0;
+            arrived = false;
+            wasNeutral = true;
+            ahead = 0f;
+            var numbers = new List<float>();
+            foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                float v;
+                if (word.StartsWith("kmh=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(4), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) speed = v;
+                else if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) numbers.Add(v);
+            }
+            if (args.TrimStart().StartsWith("ahead", StringComparison.OrdinalIgnoreCase) && numbers.Count > 0)
+            {
+                ahead = numbers[0];
+                points.Add(new[] { 0f, 0f });  // set from the vehicle at the next Apply
+            }
+            else
+                for (int i = 0; i + 1 < numbers.Count; i += 2) points.Add(new[] { numbers[i], numbers[i + 1] });
+            log(points.Count > 0 ? $"autodrive: {points.Count} waypoints at {speed:0} km/h" : "autodrive: off");
+        }
+
+        // In FeedInput, while Kumpo drives: the driving keys this frame, the player's own taken out.
+        public void Apply(List<int> keys, VehicleLink driven, Island island)
+        {
+            if (!Active) return;
+            var car = driven != null ? driven.Car : null;
+            if (car == null)
+            {
+                log("autodrive: Kumpo isn't driving, off");
+                points.Clear();
+                return;
+            }
+            var drivetrain = car.GetComponent<Drivetrain>();
+            var at = island.IslandToSkyrim(new Vec3(car.position.x, car.position.y, car.position.z));
+            var f = car.forward;
+            if (ahead > 0f)
+            {
+                var flat = new Vector2(f.x, f.z).normalized * (float)(ahead * Coords.UnitsPerMeter);
+                points[0] = new[] { at.x + flat.x, at.y + flat.y };
+                log($"autodrive: {ahead:0} m ahead, to ({points[0][0]:0},{points[0][1]:0})");
+                ahead = 0f;
+            }
+            bool neutral = drivetrain != null && drivetrain.gear == drivetrain.neutral;
+            if (wasNeutral && !neutral) shiftedAt = Time.time;
+            wasNeutral = neutral;
+            var body = driven.Body;
+            var step = new Autopilot.Step
+            {
+                X = at.x, Y = at.y,
+                Heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg,
+                Speed = body != null ? Vector3.Dot(body.velocity, f) * 3.6f : 0f,
+                InNeutral = neutral,
+                SinceShift = Time.time - shiftedAt,
+            };
+            index = Autopilot.Next(points, index, step.X, step.Y);
+            bool last = index == points.Count - 1;
+            var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed);
+            keys.RemoveAll(k => Array.IndexOf(Owned, k) >= 0);
+            keys.AddRange(drive);
+            bool there = last && drive.Contains(Autopilot.Handbrake);
+            if (there && !arrived) log($"autodrive: at the last waypoint ({at.x:0},{at.y:0}), stopping");
+            arrived = there;
+            if (Time.realtimeSinceStartup >= nextLog)
+            {
+                nextLog = Time.realtimeSinceStartup + 2f;
+                log($"autodrive: ({at.x:0},{at.y:0}) heading {step.Heading:0}, {step.Speed:0} km/h, gear {(drivetrain != null ? drivetrain.gear : -1)}, rpm {(drivetrain != null ? drivetrain.rpm : 0f):0}, to waypoint {index + 1}/{points.Count}");
+            }
+        }
+    }
+}

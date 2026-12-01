@@ -1205,6 +1205,10 @@ namespace PerkeleRim.Spike
                     case "look":  // "look trigger_door_left": the player at the nearest collider with those words in its path, looking at it
                         Look(lines[0].Trim().Substring(4).Trim());
                         break;
+                    case "autodrive":  // "autodrive 15000 -14000 16000 -14500 kmh=20": the vehicle Kumpo drives taken through those Skyrim x y waypoints by MSC's driving keys; "autodrive off"
+                        var driver = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                        if (driver != null) driver.AutoDriveCommand(lines[0].Trim().Substring(9).Trim());
+                        break;
                     case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
                         StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
                         break;

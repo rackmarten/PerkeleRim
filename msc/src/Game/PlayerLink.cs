@@ -90,6 +90,7 @@ namespace PerkeleRim.Game
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;
+        AutoDrive autoDrive;
         VehicleLink[] vehicles;
         BeerGift beer;  // spike "beer" only
         ShelfStocker shelves;
@@ -192,6 +193,7 @@ namespace PerkeleRim.Game
             vehicles = new[] { van, moped, kekmet, gifu, satsuma };
             satsumaParts = new SatsumaParts(log);
             ready = new SatsumaReady(log);
+            autoDrive = new AutoDrive(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
             beer = new BeerGift(log);
             shelves = new ShelfStocker(island, ground, log);
@@ -223,6 +225,9 @@ namespace PerkeleRim.Game
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
+
+        // Spike "autodrive x y ... [kmh=15]" / "autodrive off" (AutoDrive).
+        public void AutoDriveCommand(string args) => autoDrive.Set(args);
 
         // A beer case next to the player (spike command "beer").
         public void GiveBeer(int count) => beer.Give(count);
@@ -335,8 +340,10 @@ namespace PerkeleRim.Game
             block.Apply(input.Keys, free, watchKey, hitKey, state, Time.realtimeSinceStartup);
             punch.Apply(input.Keys, free, hitKey, Time.realtimeSinceStartup);
             charge.Apply(input.Keys, PocketLink.Carrying(), Time.realtimeSinceStartup);
-            bool driving = Driven() != null;
+            var drivenNow = Driven();
+            bool driving = drivenNow != null;
             remap.Apply(input.Keys, driving);
+            autoDrive.Apply(input.Keys, drivenNow, island);  // the test kit's driver (spike autodrive), when on
             // Driving, H is the horn (VehicleHorn) and never reaches MSC: as its Hit key it punched in the seat.
             hornHeld = driving && input.Keys.Contains((int)VehicleHorn.Key);
             if (driving) input.Keys.RemoveAll(k => k == (int)VehicleHorn.Key || k == hitKey);

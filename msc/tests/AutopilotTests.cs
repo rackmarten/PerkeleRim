@@ -1,0 +1,63 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace PerkeleRim.Tests
+{
+    public class AutopilotTests
+    {
+        static Autopilot.Step Rolling(float heading, float speed) =>
+            new Autopilot.Step { X = 0f, Y = 0f, Heading = heading, Speed = speed, SinceShift = 100f };
+
+        [Test]
+        public void BearingsAreSkyrimsNorthClockwise()
+        {
+            Assert.That(Autopilot.Bearing(0f, 0f, 0f, 100f), Is.EqualTo(0f).Within(0.01f));
+            Assert.That(Autopilot.Bearing(0f, 0f, 100f, 0f), Is.EqualTo(90f).Within(0.01f));
+            Assert.That(Autopilot.Turn(10f, 350f), Is.EqualTo(20f).Within(0.01f), "across north");
+            Assert.That(Autopilot.Turn(350f, 10f), Is.EqualTo(-20f).Within(0.01f));
+        }
+
+        [Test]
+        public void ItSteersTowardTheWaypointAndGivesGasBelowTheSpeed()
+        {
+            var keys = Autopilot.Keys(Rolling(0f, 5f), 1000f, 1000f, false, 20f);
+            Assert.That(keys, Does.Contain(Autopilot.Right), "the waypoint is north-east, 45 degrees right");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            keys = Autopilot.Keys(Rolling(0f, 30f), -10f, 5000f, false, 20f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Left), "within the deadband");
+            Assert.That(keys, Does.Contain(Autopilot.Brake), "too fast");
+        }
+
+        [Test]
+        public void InNeutralItClutchesAndShiftsBeforeGas()
+        {
+            var s = Rolling(0f, 0f);
+            s.InNeutral = true;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 20f);
+            Assert.That(keys, Is.EquivalentTo(new[] { Autopilot.Clutch, Autopilot.ShiftUp }));
+            s.InNeutral = false;
+            s.SinceShift = 0.3f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 20f);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "just shifted: the clutch still in");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+        }
+
+        [Test]
+        public void AtTheLastWaypointItCrawlsThenStops()
+        {
+            var keys = Autopilot.Keys(Rolling(0f, 20f), 0f, Autopilot.SlowFor - 100f, true, 30f);
+            Assert.That(keys, Does.Contain(Autopilot.Brake), "slowing to a crawl near the end");
+            keys = Autopilot.Keys(Rolling(0f, 3f), 0f, 100f, true, 30f);
+            Assert.That(keys, Is.EquivalentTo(new[] { Autopilot.Brake, Autopilot.Handbrake }));
+        }
+
+        [Test]
+        public void ReachedWaypointsArePassedButNeverTheLast()
+        {
+            var points = new List<float[]> { new[] { 0f, 100f }, new[] { 0f, 5000f }, new[] { 0f, 9000f } };
+            Assert.That(Autopilot.Next(points, 0, 0f, 0f), Is.EqualTo(1));
+            Assert.That(Autopilot.Next(points, 1, 0f, 5000f), Is.EqualTo(2));
+            Assert.That(Autopilot.Next(points, 2, 0f, 9000f), Is.EqualTo(2), "the last stays, to stop at");
+        }
+    }
+}
