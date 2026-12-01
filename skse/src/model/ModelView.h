@@ -29,13 +29,13 @@ namespace PerkeleRim::ModelView
     // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
     // world bound is where it is): when it is first drawn after being attached anew (a part's node
     // from the pool, a vehicle under another cell's node). The game takes the shapes under a_node at
-    // that moment, and lights placed later find them too, so a node is registered once per load and
-    // per scene (the node the player's 3D hangs in): a node back from its pool in the same scene
-    // isn't again (that would add its shapes to the lights in range once more), one after the scene
-    // changed is, and a node attached later below a registered one needs its own call. Returns false
-    // while a_node isn't under the player's scene node: the caller asks again. Holds a_node, and keeps
-    // holding it after a load, so it is never freed. Main thread only, as are the scene's lists.
-    // a_attached (optional): whether this call registered it (not already registered in this scene).
+    // that moment, and lights that come later (placed, a cell's loading) find them too, so a node is
+    // registered once per load: back from its pool or under another cell's node it isn't again (that
+    // would add its shapes once more to the lights that have them), and a node attached later below a
+    // registered one needs its own call. Returns false while a_node isn't under the node the player's
+    // 3D hangs in: the caller asks again. Holds a_node, and keeps holding it after a load, so a
+    // registered node is never freed. Main thread only, as are the scene's lists.
+    // a_attached (optional): whether this call registered it (not already registered since the load).
     bool Lit(RE::NiAVObject* a_node, bool* a_attached = nullptr);
     // a_node (shown, below a node whose Lit just registered it) came along with that registration:
     // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
@@ -55,7 +55,7 @@ namespace PerkeleRim::ModelView
         std::size_t stale = 0;
         std::size_t attaches = 0;    // AttachObject calls since the load
         std::size_t registered = 0;  // nodes registered or covered since the load
-        std::size_t rehomed = 0;     // attaches for a node registered before, in an earlier scene
+        std::size_t covered = 0;     // of the registered, counted with a parent's call (attaches == registered - covered)
     };
     LightStats Lights();
 

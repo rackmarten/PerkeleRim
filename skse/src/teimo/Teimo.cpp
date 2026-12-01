@@ -20,6 +20,8 @@ namespace PerkeleRim::Teimo
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
 
+        std::vector<RE::NiPointer<RE::NiNode>> retired;  // his nodes replaced (MSC restarted): kept so they are never freed
+
         struct State
         {
             RE::FormID                id = 0;  // his reference, 0 without the ESP
@@ -157,6 +159,9 @@ namespace PerkeleRim::Teimo
             }
             if (state.node && state.node->parent) {
                 state.node->parent->DetachChild(state.node.get());
+            }
+            if (state.node) {
+                retired.push_back(state.node);  // kept, never freed: hand-built geometry
             }
             state.node = node;
             state.lit = 0;

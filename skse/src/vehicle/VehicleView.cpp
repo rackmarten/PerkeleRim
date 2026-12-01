@@ -60,6 +60,7 @@ namespace PerkeleRim::VehicleView
             std::size_t                                                               pooled = 0;  // nodes in pool
         };
         Parts satsumaParts;
+        std::vector<RE::NiPointer<RE::NiNode>> retired;  // vehicle nodes replaced (MSC restarted): kept so they are never freed
 
         // Part nodes built a frame at most: a fully built car arriving at once (a link-up) spreads
         // over a few frames, the rest counting as waiting.
@@ -327,7 +328,7 @@ namespace PerkeleRim::VehicleView
         }
 
         // Built once the vehicle's model has arrived, and again when MSC sent a different one (MSC
-        // restarted: new ids). Nodes are never destroyed (ModelView), an old one is only detached.
+        // restarted: new ids). Nodes are never destroyed (ModelView): an old one is detached and kept (retired).
         bool Load(View& a_view, std::string_view a_name)
         {
             const auto model = ModelView::Find(a_name);
@@ -345,6 +346,9 @@ namespace PerkeleRim::VehicleView
             LampsOff(a_view);
             for (auto& lamp : a_view.lamps) {
                 lamp = Lamp{};
+            }
+            if (a_view.node) {
+                retired.push_back(a_view.node);  // kept, never freed: hand-built geometry
             }
             a_view.node = node;
             a_view.model = model;
