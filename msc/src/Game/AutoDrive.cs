@@ -26,6 +26,7 @@ namespace PerkeleRim.Game
         float nextLog;
         bool arrived;
         float ahead;  // meters ahead for the waypoint the next Apply sets, 0 = none
+        bool released;  // the parking brake let off for this drive
 
         public AutoDrive(Action<string> log)
         {
@@ -41,6 +42,7 @@ namespace PerkeleRim.Game
             arrived = false;
             wasNeutral = true;
             ahead = 0f;
+            released = false;
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -72,6 +74,11 @@ namespace PerkeleRim.Game
             var drivetrain = car.GetComponent<Drivetrain>();
             var at = island.IslandToSkyrim(new Vec3(car.position.x, car.position.y, car.position.z));
             var f = car.forward;
+            if (!released)
+            {
+                released = true;
+                log($"autodrive: parking brake {driven.ReleaseParkingBrake()}");
+            }
             if (ahead > 0f)
             {
                 var flat = new Vector2(f.x, f.z).normalized * (float)(ahead * Coords.UnitsPerMeter);

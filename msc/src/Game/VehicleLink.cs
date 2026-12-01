@@ -164,6 +164,7 @@ namespace PerkeleRim.Game
             if (tune != null) tune.Attach(car, body);
             drivetrain = go.GetComponent<Drivetrain>();
             levelSent = null;
+            starting = null;
             wheels = new Transform[WheelModels.Length];
             int found = 0;
             for (int i = 0; i < wheels.Length; i++)
@@ -501,6 +502,42 @@ namespace PerkeleRim.Game
             if (flip == null || SaveSync.SwitchState == null) return "no Flip state";
             SaveSync.SwitchState.Invoke(use.Fsm, new object[] { flip });
             return "flipped on";
+        }
+
+        // Lets the parking brake off the way its lever does, for the test kit's driver (AutoDrive): the van's knob
+        // pushed in (KnobPos 0), a lever with a Brake bool (the Kekmet's; the Satsuma's handbrake lever, below its
+        // HandBrake, likely the same) flipped by MSC's own Flip state when it is on. Says what it did, for the log.
+        public string ReleaseParkingBrake()
+        {
+            if (car == null) return "no vehicle";
+            var lever = car.Find("LOD/Dashboard/ParkingBrake") ?? car.Find("Dashboard/ParkingBrake");
+            if (lever == null)
+                foreach (var t in car.GetComponentsInChildren<Transform>(false))
+                    if (t.name == "handbrake lever") { lever = t; break; }
+            PlayMakerFSM use = null;
+            if (lever != null)
+                foreach (var f in lever.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Use") use = f;
+            if (use == null) return "no lever";
+            var knob = use.FsmVariables.FindFsmFloat("KnobPos");
+            if (knob != null)
+            {
+                knob.Value = 0f;
+                return "knob pushed in";
+            }
+            var on = use.FsmVariables.FindFsmBool("Brake");
+            if (on == null)
+            {
+                var vars = new System.Text.StringBuilder();
+                foreach (var f in use.FsmVariables.FloatVariables) vars.Append($" {f.Name}={f.Value:0.##}");
+                foreach (var b in use.FsmVariables.BoolVariables) vars.Append($" {b.Name}={b.Value}");
+                return $"unknown lever ({use.ActiveStateName}:{vars})";
+            }
+            if (!on.Value) return "already off";
+            var flip = use.Fsm.GetState("Flip");
+            if (flip == null || SaveSync.SwitchState == null) return "no Flip state";
+            SaveSync.SwitchState.Invoke(use.Fsm, new object[] { flip });
+            return "flipped off";
         }
 
         // Where the vehicle is and how it moves, for a snapshot (SaveSync); null when not found.
@@ -989,8 +1026,31 @@ namespace PerkeleRim.Game
             s.velocity[1] = sv.y;
             s.velocity[2] = sv.z;
             FillWheels(ref s);
-            if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.startEngine);
+            if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.enabled, Starting());
             s.fuel = FuelLevel();
+        }
+
+        // The Starter FSM's Starting bool (the key held in its start position), looked up once a second until found:
+        // the moped's and the van's Starter on the root, the Kekmet's and the Gifu's under Simulation, the Satsuma's
+        // under CarSimulation/Car.
+        static readonly string[] StarterPaths = { "Starter", "Simulation/Starter", "CarSimulation/Car/Starter" };
+        HutongGames.PlayMaker.FsmBool starting;
+        float nextStarterFind;
+        bool Starting()
+        {
+            if (starting == null && car != null && Time.realtimeSinceStartup >= nextStarterFind)
+            {
+                nextStarterFind = Time.realtimeSinceStartup + 1f;
+                foreach (var path in StarterPaths)
+                {
+                    var t = car.Find(path);
+                    if (t == null) continue;
+                    foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+                        if (fsm.FsmName == "Starter") starting = starting ?? fsm.FsmVariables.FindFsmBool("Starting");
+                    if (starting != null) break;
+                }
+            }
+            return starting != null && starting.Value;
         }
 
         // The tank's level for VehicleState, its FSM float looked up once a second until found.
