@@ -139,9 +139,8 @@ namespace PerkeleRim::ItemView
             const bool visible = (pose.flags & Protocol::kItemVisible) != 0;
             item.node->SetAppCulled(!visible || state.covered);
             if (scene && item.node->parent != scene) {
-                if (item.node->parent) {  // from another scene parent (a cell's node), not out of its pool: the lights there
+                if (item.node->parent) {
                     item.node->parent->DetachChild(item.node.get());
-                    ModelView::Rehome(item.node.get());
                 }
                 scene->AttachChild(item.node.get(), true);
                 item.lit = 0;

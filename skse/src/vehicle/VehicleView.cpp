@@ -363,8 +363,7 @@ namespace PerkeleRim::VehicleView
                     a_view.node->parent->DetachChild(a_view.node.get());
                 }
                 scene->AttachChild(a_view.node.get(), true);
-                ModelView::Rehome(a_view.node.get());  // its part nodes with it: registered again with the lights there
-                a_view.lit = 0;
+                a_view.lit = 0;  // registered again with the lights there (Lit sees the new cell node)
                 for (auto& [id, part] : satsumaParts.nodes) {
                     part.lit = 0;
                 }
@@ -421,6 +420,7 @@ namespace PerkeleRim::VehicleView
                 if (a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it and shown came along
                     for (auto& [id, part] : satsumaParts.nodes) {
                         if (part.node->parent == view.node.get() && !part.node->GetAppCulled()) {
+                            ModelView::Covered(part.node.get(), view.node.get());
                             part.lit = view.lit;
                         }
                     }

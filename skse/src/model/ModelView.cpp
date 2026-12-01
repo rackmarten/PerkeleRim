@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include <unordered_set>
 #include "model/ModelView.h"
 
@@ -506,46 +507,86 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // The nodes Lit registered this epoch. Measured in game: AttachObject leaves
-        // ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at that moment, and a light
-        // placed later still lights them, so a node needs it once: a node back from its pool (a part, an item, a bolt
-        // swapped to its lit look and back) isn't registered again, which would add its shapes to every light in range
-        // once more (the lights' lists hold them until the light goes). Main thread only.
-        std::unordered_set<RE::NiAVObject*> registered;
-        std::uint32_t                       registeredEpoch = 0;
-        std::size_t                         attaches = 0;  // AttachObject calls this epoch, for the test kit
+        // Each node Lit registered this epoch, with the scene's child it hung under then (a cell's node). Measured in
+        // game: AttachObject leaves ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at
+        // that moment, and a light placed later still lights them, so a node needs it once per place: a node back from
+        // its pool (a part, an item, a bolt swapped to its lit look and back) under the same cell's node isn't registered
+        // again, which would add its shapes to every light in range once more (the lights' lists hold them until the light
+        // goes); under another one it is. The entry holds the node, so a node a view let go (MSC restarted, Teimo or a
+        // vehicle built anew) is never freed under it, nor its address taken by a new node. Main thread only.
+        struct Entry
+        {
+            RE::NiPointer<RE::NiAVObject> node;
+            RE::NiAVObject*               home = nullptr;
+        };
+        std::unordered_map<RE::NiAVObject*, Entry> registered;
+        std::uint32_t                              registeredEpoch = 0;
+        std::size_t                                attaches = 0;  // AttachObject calls this epoch, for the test kit
+        std::size_t                                rehomed = 0;   // of them for a node registered before, under another home
+
+        // Where a_node hangs in the scene: the node the player's own 3D hangs in (the loaded cells' node every view hangs
+        // its nodes under) when it is below that, else the scene's child it is under; null when it isn't in the scene.
+        RE::NiAVObject* Home(RE::NiAVObject* a_node, const RE::NiAVObject* a_scene)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* root = player ? player->Get3D() : nullptr;
+            if (root && root->parent && Below(a_node, root->parent)) {
+                return root->parent;
+            }
+            for (auto* p = a_node; p; p = p->parent) {
+                if (p->parent == a_scene) {
+                    return p;
+                }
+            }
+            return nullptr;
+        }
+
+        void NewEpoch()
+        {
+            if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
+                registered.clear();
+                registeredEpoch = litEpoch;
+                attaches = 0;
+                rehomed = 0;
+            }
+        }
     }
 
     bool Lit(RE::NiAVObject* a_node)
     {
         auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (!a_node || !scene) {
-            return false;
+        auto* home = a_node && scene ? Home(a_node, scene) : nullptr;
+        if (!home) {
+            return false;  // not in the scene yet: asked again
         }
-        if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
-            registered.clear();
-            registeredEpoch = litEpoch;
-            attaches = 0;
+        NewEpoch();
+        auto [it, added] = registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), home });
+        if (!added) {
+            if (it->second.home == home) {
+                return true;
+            }
+            it->second.home = home;
+            rehomed++;
         }
-        if (!registered.insert(a_node).second) {
-            return true;
-        }
-        const auto before = Lights().shapes;
+        static int logged = 0;
+        const bool log = logged < 20;
+        const auto before = log ? Lights().shapes : 0;
         scene->AttachObject(a_node);
         attaches++;
-        static int logged = 0;
-        if (logged < 20) {
+        if (log) {
             logged++;
             SKSE::log::info("model view: lit {} ({}), the lights' shapes {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before, Lights().shapes);
         }
         return true;
     }
 
-    void Rehome(RE::NiAVObject* a_node)
+    void Covered(RE::NiAVObject* a_node, RE::NiAVObject* a_by)
     {
-        for (auto it = registered.begin(); it != registered.end();) {
-            it = Below(*it, a_node) ? registered.erase(it) : std::next(it);
+        const auto by = registered.find(a_by);
+        if (!a_node || by == registered.end()) {
+            return;
         }
+        registered.insert_or_assign(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), by->second.home });
     }
 
     std::uint32_t LitEpoch() { return litEpoch; }
@@ -557,6 +598,7 @@ namespace PerkeleRim::ModelView
         LightStats stats;
         stats.attaches = attaches;
         stats.registered = registered.size();
+        stats.rehomed = rehomed;
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;

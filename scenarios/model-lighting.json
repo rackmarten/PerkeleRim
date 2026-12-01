@@ -79,7 +79,7 @@
     {"cmd": "pr.garage.ask", "what": "stand"},
     {"cmd": "pr.send", "line": "freeze SATSUMA"},
     {"cmd": "wait", "seconds": 2},
-    {"label": "no node registered twice (a node back from its pool isn't again) and no shape twice in a light's list; the lists grow only by nodes built new (half puts on a different set each time)", "cmd": "pr.lit", "expect": ["reattached == 0", "duplicates == 0"]},
+    {"label": "no shape twice in a light's list (a node back from its pool under the same cell isn't registered again); the lists grow only by nodes built new (half puts on a different set each time)", "cmd": "pr.lit", "expect": ["duplicates == 0", "rehomed == 0"]},
     {"label": "the same light still lights the Satsuma, its parts back from the pool (the bootlid among them)", "cmd": "ab", "name": "satsuma-light-after-trips",
       "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
       "regions": [
@@ -88,6 +88,22 @@
         "all"],
       "expect": ["regions.1.delta < -3"] },
 
+    {"label": "every part off (their nodes in the pool), then a new light beside the car while they are out", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
+    {"cmd": "wait", "seconds": 2},
+    {"cmd": "console", "command": "player.placeatme 000B15EE"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "half on again from the pool", "cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "a light placed while the parts were in the pool lights them when they are back", "cmd": "ab", "name": "satsuma-new-light",
+      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "regions": [
+        { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
+        { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
+        "all"],
+      "expect": ["regions.1.delta < -3"] },
     {"label": "a cell change: a save loaded, as a quickload does (the placed lights go with it)", "cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
     {"label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"]},
     {"cmd": "wait", "seconds": 15},
@@ -104,6 +120,13 @@
         { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
         "all"],
       "expect": ["regions.0.delta < -3"] },
+    {"label": "after the load, a round trip through the pool too", "cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "no shape twice in a light's list after the load either (parts the body's registration took count as registered)", "cmd": "pr.lit", "expect": ["duplicates == 0"]},
     {"cmd": "scene", "presets": "restore"}
   ]
 }

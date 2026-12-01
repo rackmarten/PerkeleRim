@@ -141,7 +141,6 @@ namespace PerkeleRim::HeldDrinkView
             }
             state.node->name = kNodeName;
             scene->AttachChild(state.node.get(), true);
-            ModelView::Rehome(state.node.get());  // another scene (the world's or the first-person 3D): registered again there
             state.lit = 0;
             SKSE::log::info("held drink: {:08X} hangs in {} ({}), scale {:.2f}", state.form, scene->name.c_str(),
                 state.world == 1 ? "the world's scene" : "the first-person 3D", local.scale);
