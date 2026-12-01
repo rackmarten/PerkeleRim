@@ -1,29 +1,56 @@
 <#
 .SYNOPSIS
-    Pictures of the garage as the layout has it, on the test kit (hidden, never focused): builds PerkeleRim.esp from the
-    layout (scripts/build-esp.ps1, not deployed to your game), makes sure a test session runs with it (scripts/skytest.ps1
-    session; a new ESP starts a new one, one already up for the same build is reused), then runs
-    scenarios/layout-preview.json: the garage from the front and side, inside, from above with the roof on and cut away,
-    and from the pit under the van, into out/<time>-layout-preview/. A session this script started is stopped at the end
-    (-Keep leaves it up). docs/DEV_SETUP.md, "Authoring buildings".
-    Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
+    Pictures of the garage site as the layout has it, for reviewing a layout change without walking there, on the
+    test kit (hidden, never focused). Builds PerkeleRim.esp from tools/esp-gen/layout/garage.json
+    (scripts/build-esp.ps1, not deployed to your game), fills scenarios/layout-preview.json's cameras in from the
+    layout's pieces (so they follow them), makes sure a test session runs with that ESP (a new ESP starts a new one),
+    runs it and prints the folder: out/<time>-layout-preview/, one PNG per view, numbered (outside front and side,
+    the ramp from the road and from its top, inside from the door and looking out, top-down with the roof on and cut
+    away, the Satsuma bay from the front, inside and above, under the van in the pit, the shelves of the garage and
+    of the bay, the bed corner). A session this script started is stopped at the end (-Keep leaves it up).
+    Exit code: the scenario's (0 passed, 1 a step failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/layout-preview.ps1
-    scripts/layout-preview.ps1 -Keep        # leave the session up to look again with skytest.ps1 shot
+    scripts/layout-preview.ps1 -Keep        # leave the session up for more pictures with skytest.ps1 shot
     scripts/layout-preview.ps1 -NoEsp       # the ESP as last built
+    scripts/layout-preview.ps1 -PrepareOnly # only write the filled-in cameras, to check them
 #>
 param(
     [switch] $Build,
     [switch] $NoEsp,
-    [int] $TimeoutSeconds = 120,
+    [int] $TimeoutSeconds = 180,
     [switch] $Keep,
+    [switch] $PrepareOnly,  # only fill the cameras in (out/layout-preview.scenario.json), no ESP, no game
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
 )
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
-$file = Join-Path $RepoRoot 'scenarios/layout-preview.json'
+
+# The cameras from the layout: {Name} is a piece's position, {H} / {H+N} the garage's heading (the van marker's).
+$layout = Get-Content -Raw (Join-Path $RepoRoot 'tools/esp-gen/layout/garage.json') | ConvertFrom-Json
+$pieces = @{}
+foreach ($p in $layout.pieces) { $pieces[$p.name] = $p }
+$heading = [double] $pieces['PerkeleRimGarageVanMarker'].rot[2]
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$template = (Get-Content (Join-Path $RepoRoot 'scenarios/layout-preview.json') | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"  # its comments name the tokens
+$scenario = [regex]::Replace($template, '\{(H(?:[+-]\d+(?:\.\d+)?)?|[A-Za-z0-9_]+)\}', {
+    param($m)
+    $token = $m.Groups[1].Value
+    if ($token -match '^H([+-]\d+(?:\.\d+)?)?$') {
+        $yaw = $heading + $(if ($Matches[1]) { [double]::Parse($Matches[1], $inv) } else { 0 })
+        return (($yaw % 360 + 360) % 360).ToString('0.##', $inv)
+    }
+    $piece = $pieces[$token]
+    if (-not $piece) { throw "scenarios/layout-preview.json names $token, which garage.json doesn't have (renamed? update the camera)" }
+    return ($piece.pos | ForEach-Object { ([double] $_).ToString('0.##', $inv) }) -join ','
+})
+$file = Join-Path $RepoRoot 'out/layout-preview.scenario.json'
+New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+[IO.File]::WriteAllText($file, $scenario)
+if ($PrepareOnly) { Write-Host "Cameras: $file"; exit 0 }
+
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 if (-not $NoEsp) { & "$PSScriptRoot/build-esp.ps1" }
 

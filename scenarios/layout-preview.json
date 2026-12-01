@@ -1,23 +1,30 @@
-// The garage from fixed cameras, so a layout change (docs/DEV_SETUP.md, "Authoring buildings") can be
-// checked without walking there: outside from the front, inside wide, from above (roof on and cut away)
-// and from the pit under the van. Every camera works from the van's marker on the pit
-// (PerkeleRimGarageVanMarker, facing out of the open front), so they follow the garage wherever the
-// layout puts it. scripts/layout-preview.ps1 builds the ESP from the layout and runs this.
+// The garage site from fixed cameras, so a layout change can be checked from pictures without walking
+// there. A template: scripts/layout-preview.ps1 fills it from tools/esp-gen/layout/garage.json before it
+// runs, so the cameras follow the pieces wherever the layout puts them. {Name} is that piece's position
+// (x,y,z), {H} the garage's heading (the van marker's, the way its open front faces) in degrees, {H+N}
+// that plus N. Camera points face north, so an orbit's yaw is the heading it looks along.
 {
   "name": "layout-preview",
   "steps": [
     { "cmd": "wait", "seconds": 5 },
-    { "label": "the garage is there", "cmd": "state", "ref": "PerkeleRimGarageVanMarker" },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     "wait frames=45",
     "pause",
-    { "cmd": "screenshot", "name": "outside-front", "camera": "orbit PerkeleRimGarageVanMarker yaw=180 distance=1400 pitch=12 height=100" },
-    { "cmd": "screenshot", "name": "outside-side", "camera": "orbit PerkeleRimGarageVanMarker yaw=135 distance=1600 pitch=18 height=100" },
-    { "cmd": "screenshot", "name": "inside-wide", "camera": "orbit PerkeleRimGarageVanMarker yaw=180 distance=320 pitch=8 height=80 fov=95" },
-    { "cmd": "screenshot", "name": "inside-back", "camera": "orbit PerkeleRimGarageVanMarker yaw=0 distance=320 pitch=8 height=80 fov=95" },
-    { "cmd": "screenshot", "name": "top", "camera": "top PerkeleRimGarageVanMarker distance=2200" },
-    { "cmd": "screenshot", "name": "top-no-roof", "camera": "top PerkeleRimGarageVanMarker distance=2200 near=1950" },
-    { "cmd": "screenshot", "name": "pit", "camera": "free PerkeleRimGarageVanMarker height=-45 yaw=180 pitch=-30 world=false fov=95" },
+    { "cmd": "screenshot", "name": "01-outside-front", "camera": "orbit {PerkeleRimGarageVanMarker} yaw={H+180} distance=1400 pitch=12 height=100" },
+    { "cmd": "screenshot", "name": "02-outside-side", "camera": "orbit {PerkeleRimGarageVanMarker} yaw={H+135} distance=1600 pitch=18 height=100" },
+    { "cmd": "screenshot", "name": "03-ramp-from-road", "camera": "orbit {PerkeleRimGarageRTDockRamp0107} yaw={H+180} distance=1000 pitch=10 height=80" },
+    { "cmd": "screenshot", "name": "04-ramp-from-top", "camera": "orbit {PerkeleRimGarageRTDockRamp0106} yaw={H} distance=150 pitch=20 height=170 fov=90" },
+    { "cmd": "screenshot", "name": "05-inside-from-door", "camera": "orbit {PerkeleRimGarageVanMarker} yaw={H+180} distance=320 pitch=8 height=80 fov=95" },
+    { "cmd": "screenshot", "name": "06-inside-looking-out", "camera": "orbit {PerkeleRimGarageVanMarker} yaw={H} distance=320 pitch=8 height=80 fov=95" },
+    { "cmd": "screenshot", "name": "07-top", "camera": "top {PerkeleRimGarageVanMarker} yaw={H} distance=2400" },
+    { "cmd": "screenshot", "name": "08-top-no-roof", "camera": "top {PerkeleRimGarageVanMarker} yaw={H} distance=2400 near=2150" },
+    { "cmd": "screenshot", "name": "09-bay-front", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+180} distance=900 pitch=20 height=60" },
+    { "cmd": "screenshot", "name": "10-bay-inside", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+180} distance=250 pitch=10 height=100 fov=95" },
+    { "cmd": "screenshot", "name": "11-bay-top", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=900 near=620" },
+    { "cmd": "screenshot", "name": "12-pit-under-van", "camera": "free {PerkeleRimGarageVanMarker} height=-45 yaw={H+180} pitch=-30 fov=95" },
+    { "cmd": "screenshot", "name": "13-shelves-garage", "camera": "orbit {PerkeleRimGarageCommonShelf0101} yaw={H+180} distance=250 pitch=10 height=60 fov=90" },
+    { "cmd": "screenshot", "name": "14-shelves-bay", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H-90} distance=250 pitch=10 height=60 fov=95" },
+    { "cmd": "screenshot", "name": "15-bed-corner", "camera": "orbit {PerkeleRimGarageCommonBed0101} yaw={H+186} distance=260 pitch=15 height=80 fov=90" },
     "resume",
     { "cmd": "scene", "presets": "restore" }
   ]

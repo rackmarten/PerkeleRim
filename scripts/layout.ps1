@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Buildings authored in the Creation Kit (docs/DEV_SETUP.md, "Authoring buildings"), through tools/esp-gen:
+    Buildings authored in the Creation Kit (optional; docs/DEV_SETUP.md, "Changing the garage layout"), through tools/esp-gen:
     seed   writes the layout's pieces into the CK's scratch plugin, <SkyrimPath>\Data\PerkeleRimLayout.esp (refuses to
            overwrite one with changes not exported yet unless -Force)
     read   lists what the scratch plugin has: every piece with its base, position and rotation, and warnings

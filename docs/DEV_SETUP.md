@@ -207,84 +207,25 @@ Then check, in this order:
 
 Anything that fails here is an SE vs AE difference in CommonLib (a vfunc index or a runtime-data layout). Note which check failed and the last lines of `PerkeleRim.log`.
 
-### Authoring buildings
+### Changing the garage layout
 
-The garage's pieces (where each vanilla wall, shelf and marker stands) live in a layout file in the repo, and `tools/esp-gen` builds `PerkeleRim.esp` from it. You arrange them in Bethesda's Creation Kit (the CK) instead of typing coordinates: the CK edits a scratch plugin, `PerkeleRimLayout.esp`, that esp-gen writes from the layout and reads back. The scratch plugin is only for this: it stays in Skyrim's `Data` folder, is never enabled in the game, never committed and never shipped.
-
-The loop: **seed** the scratch plugin from the layout, **arrange** it in the CK, **export** it back into the layout, **preview** the result in a test session, commit the layout.
-
-#### Once: install the CK
-
-The Creation Kit is a free Steam tool: in Steam's Library, search for "Skyrim Special Edition: Creation Kit", install it. It lands in the game folder as `CreationKit.exe`. The CK and a running game get in each other's way (memory, and the same `Data` files), so close Skyrim before starting it and quit the CK before a test session.
-
-#### 1. Seed the scratch plugin
+Every piece at the garage site (the vanilla walls, ramps, shelves, lights and the markers the plugin uses) is a line in `tools/esp-gen/layout/garage.json`, by name, in world units and degrees ([its README](../tools/esp-gen/layout/README.md) has the format), and `scripts/build-esp.ps1` builds `PerkeleRim.esp` from it. To change the garage, edit that file, then look at the result:
 
 ```powershell
-scripts/layout.ps1 seed
+scripts/layout-preview.ps1               # build the ESP from the layout, take the pictures in a test session
+scripts/layout-preview.ps1 -Keep         # the same, leaving the session up for more: skytest.ps1 shot <name> -Camera '...'
+scripts/layout-preview.ps1 -PrepareOnly  # only fill the cameras in (out/layout-preview.scenario.json), no game
 ```
 
-This writes `<SkyrimPath>\Data\PerkeleRimLayout.esp` with every piece of the layout as a reference, each with its layout name as its Reference Editor ID (that's how export matches them back, so leave those names alone). It refuses to overwrite a scratch plugin that has changes not exported yet; `-Force` throws them away.
+It writes one folder, `out/<time>-layout-preview/`, with a numbered picture per view on a clear day: `01-outside-front`, `02-outside-side`, `03-ramp-from-road`, `04-ramp-from-top`, `05-inside-from-door`, `06-inside-looking-out`, `07-top`, `08-top-no-roof`, `09-bay-front`, `10-bay-inside`, `11-bay-top`, `12-pit-under-van`, `13-shelves-garage`, `14-shelves-bay`, `15-bed-corner`. The usual loop: look at the pictures, say what should change ("the ramp two metres further left", "the bed against the back wall"), an agent edits `garage.json`, and the preview runs again. It's a test session like any other ("Test sessions"): it waits for the games lock and closes nothing of yours.
 
-#### 2. Open it in the CK
+The cameras are in `scenarios/layout-preview.json`, a template the script fills in from the layout: `{PieceName}` is that piece's position and `{H}` (or `{H+90}`) the garage's heading, the van marker's, so the views follow the pieces wherever they move. Renaming a piece a camera uses stops the script with its name; add a view by adding a line there.
 
-1. Start `CreationKit.exe` from the game folder (`steamapps\common\Skyrim Special Edition\CreationKit.exe` in your Steam library) or from Steam, **once**: it can take a while to show anything, and a second start leaves two copies running, one stuck with no window. If it asks to extract `Scripts.zip`, answer **No** (placing things doesn't need the scripts). If nothing appears after a minute or two, look in Task Manager for `CreationKit.exe` running twice, end both and start it once more. Startup hangs and crashes are what [Creation Kit Platform Extended](https://www.nexusmods.com/skyrimspecialedition/mods/71371) (a Nexus mod) fixes; install it if your CK keeps hanging. Four windows open: the **Object Window** (top left, every base object), the **Render Window** (the 3D view), the **Cell View** (bottom left) and a log.
-2. **File > Data...** In the list, **double-click** `Skyrim.esm`, `Update.esm` and `PerkeleRimLayout.esp` so each gets a check mark. Leave `PerkeleRim.esp` unticked (it would put a second garage on top). Select `PerkeleRimLayout.esp` and click **Set as Active File**: edits go into it. Click **OK**.
-3. Loading takes a minute or two and shows warning popups (missing records, bad scripts in vanilla data). They're harmless: click **Yes to All** to stop them.
+Two things esp-gen checks when it builds: every piece with an `id` is there (the plugin and old saves look those up by it), and a `CommonShelf01` stands at each shelf of the Satsuma's slot map (`msc/src/Link/SatsumaBay.cs`, `Shelves`, measured from the bay marker). Moving a Satsuma shelf or the bay marker means changing the slot map with it.
 
-#### 3. Go to the garage
+#### Optional: arranging pieces in the Creation Kit
 
-1. In the **Cell View**, pick **Tamriel** in the **World Space** dropdown.
-2. Type `3` in the **X** box and `-4` in the **Y** box next to it and click **Go**: the list jumps to the garage's cell, `3, -4` (cells are 4096 units square; the garage is at about 15170, -14516). If the garage has moved, divide its x and y by 4096 and round down.
-3. **Double-click** that row. The Render Window loads the cell and the ones around it.
-4. The right half of the Cell View lists the references in the cell. **Double-click** one of the layout's pieces (by its Editor ID) to jump the Render Window to it.
-
-Moving around in the Render Window (click into it first):
-
-| Do | To |
-|---|---|
-| mouse wheel | zoom in and out |
-| hold the **middle button** (or **Space**) and move the mouse | pan |
-| hold **Shift** and move the mouse (no button) | orbit around what's selected |
-| **T** | look straight down from above |
-| **M** | show or hide markers (the spawn, the van's spot and the others are markers) |
-
-**Edit > Render Window Hotkeys** lists every key as your CK has them; the CK wiki has them too ([Creation Kit Keyboard Mapping](https://ck.uesp.net/wiki/Creation_Kit_Keyboard_Mapping)).
-
-#### 4. Move, add and remove things
-
-- **Select**: left-click a piece (it gets a red and white outline). Ctrl+click adds more.
-- **Move**: drag a selected piece with the left button; it slides along the ground plane. Hold **Z** while dragging to move it up and down only, **X** or **Y** to keep to that axis.
-- **Turn**: drag with the **right** button: it turns about its vertical axis.
-- **Drop onto what's below**: **F** lets it fall onto the ground or the object under it.
-- **Exact numbers**: **double-click** a piece. The Reference window's **3D Data** tab has its position (x, y, z) and rotation (degrees) to type in, and **Scale**. Click **OK**.
-- **Add a piece**: in the **Object Window**, type part of the name into **Filter** (`SFarmShed`, `ShackWall`, `CommonShelf`; leave the category on `*All`), then drag the row into the Render Window. It lands under the cursor; then move it as above. Copy one already placed with **Ctrl+C**, **Ctrl+V** (the copy lands on top of it, drag it away). A new piece gets a layout name from export (`PerkeleRimGarage`, its base's editor id and a number); to choose one, set its **Reference Editor ID** in its Reference window. The garage board shows in the CK as a plain war map, and the Satsuma bay's signs as heading markers (press **M** to see them): their bases are PerkeleRim.esp's own. Move them like any piece; export keeps their own base.
-- **Remove a layout piece**: select it and press **Delete**. Pieces with a fixed `id` in the layout (the spawn, the van's spot, the wake spot, the Satsuma bay marker and the garage board: the plugin and old saves look them up by it) can be moved but not removed: export keeps them and says so. The shelf spots MSC stocks are a list in the layout's order, so removing one takes a store item off the shelves.
-- **Remove a vanilla thing in the way** (a boulder, a bush, a fence): **never Delete it**. Double-click it, tick **Initially Disabled**, **OK**. Export records it as one of Skyrim's references the layout turns off.
-- **Undo**: **Ctrl+Z** (a few steps; save often instead).
-- Leave the landscape alone (**Landscape Editing** in the toolbar): export takes only objects. Moving vanilla things by accident shows up in export as a warning; undo them or close without saving.
-
-Pieces from vanilla's interior sets (`ShackWall`, `CommonShelf`, `RTDockRamp`) snap together: the toolbar's **Snap to Grid** and **Snap to Angle** buttons (with values in **File > Preferences > Movement**) help lining walls up, `64` and `15` degrees are good values.
-
-#### 5. Save
-
-**File > Save** (Ctrl+S). It writes `PerkeleRimLayout.esp` in the `Data` folder. The CK can stay open while you `read` and `export` (and save and export again as often as you like), but quit it (**File > Exit**) before `layout-preview.ps1` or anything else that starts the game: that's a test session.
-
-#### 6. Export, build, preview
-
-```powershell
-scripts/layout.ps1 read          # what the CK saved: every piece, its base, position and rotation, and warnings
-scripts/layout.ps1 export        # write it into the layout file (tools/esp-gen/layout/garage.json); lists what changed
-git diff                         # one line per piece: only what you moved shows
-scripts/layout-preview.ps1       # build PerkeleRim.esp from the layout and take pictures of the garage in a test session
-```
-
-`export` writes what it can and lists the rest as `warning:` lines (`layout.ps1` then ends with exit code 3): a piece whose base isn't from Skyrim.esm (esp-gen builds only from it, so a base you edited in the CK into a new form, or one from Update.esm, stays out), a vanilla reference moved instead of disabled, a layout piece ticked Initially Disabled (delete it instead), and changes to a piece's Persistent flag or a light's radius (edit those in the layout file). Pieces you add get their layout name at the first export and keep it at the next ones (`PerkeleRimLayout.esp.names` beside the plugin remembers it until the next seed), so you can save and export as often as you like.
-
-`layout-preview.ps1` runs `scenarios/layout-preview.json` in a test session (see "Test sessions"; it closes nothing of yours, it waits for the games to be free): the garage from the front and the side, inside looking out and looking back, from above with the roof on and cut away, and from the pit under the van, into `out/<time>-layout-preview/`. Every camera works from the van's marker on the pit, so they follow the garage wherever it goes. `-Keep` leaves the session up to take more with `scripts/skytest.ps1 shot <name> -Camera 'orbit PerkeleRimGarageVanMarker yaw=90 distance=800'`.
-
-The Satsuma's loose parts go onto shelf slots that `msc/src/Link/SatsumaBay.cs` (`Shelves`) measures from the bay marker, so esp-gen refuses a layout without a `CommonShelf01` where each of those shelves should be. `export` checks the same thing straight away: when you have moved a Satsuma shelf or the bay marker, it still writes the layout, then lists each shelf that no longer matches with where the nearest shelf now stands in the bay's frame, and `layout.ps1` ends with a warning (exit code 3). Either move the shelf back in the CK and export again, or, if the move was meant, put those numbers into `SatsumaBay.Shelves` (a code change: ask for it in the pull request if you don't edit C#) and run `scripts/test.ps1`. Other shelves and pieces can go anywhere.
-
-When it looks right, commit the layout file. If the layout changed meanwhile from elsewhere (a pull, someone else's export), close the CK, export your own changes first, then `scripts/layout.ps1 seed -Force` before opening it again: seed refuses to overwrite a scratch plugin that differs from the layout, and a CK left open would save its old copy over the new one.
+esp-gen can also hand the layout to Bethesda's Creation Kit and take it back, for anyone who prefers placing things with the mouse. `scripts/layout.ps1 seed` writes `PerkeleRimLayout.esp` into Skyrim's `Data` folder (each piece's name as its Reference Editor ID; never enable it in the game). In the CK: **File > Data**, tick `Skyrim.esm`, `Update.esm` and `PerkeleRimLayout.esp`, **Set as Active File**; the garage is in Tamriel's cell 3, -4. Move and add pieces, turn vanilla things in the way off with **Initially Disabled** (never Delete), save. Then `scripts/layout.ps1 export` writes the layout back, changing only the lines of pieces that moved, and `scripts/layout.ps1 read` lists what the plugin has. Export lists what it couldn't take as warnings and ends with exit code 3: bases that aren't Skyrim.esm's, vanilla references moved rather than disabled, Persistent or light radius edits, references outside Tamriel, and Satsuma shelves that no longer match their slot map (with where they stand now). Quit the CK before a test session. If the CK hangs at start, [Creation Kit Platform Extended](https://www.nexusmods.com/skyrimspecialedition/mods/71371) is the usual fix.
 
 ## 5. Debugging and inspection tools (optional)
 
