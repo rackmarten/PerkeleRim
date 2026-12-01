@@ -572,6 +572,9 @@ namespace PerkeleRim.Game
             int pass = 0, turned = 0;
             engineIn = false;
             engineTries = 0;
+            awayStock = null;
+            loggedAway.Clear();
+            var stuck = new HashSet<int>();
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
@@ -585,13 +588,15 @@ namespace PerkeleRim.Game
                     var wanted = Wanted(fsm);
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
-                    if (!build.ShouldTry(id)) continue;
+                    if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
                     var waits = WaitsFor(fsm);
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     tried++;
                     var t = new Try();
                     foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
                     build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
+                    // An action of its Assemble fails: trying again only costs Put's 3 s every pass.
+                    if (t.Outcome == SatsumaBuild.Outcome.StayedInHand && t.State != null && t.State.StartsWith("Assemble")) stuck.Add(id);
                     if (t.Outcome == SatsumaBuild.Outcome.On && probing)
                         fitted.Add(new Fitted { Trigger = fsm, Part = t.Part, At = Time.realtimeSinceStartup, Pass = pass });
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
@@ -603,10 +608,12 @@ namespace PerkeleRim.Game
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
                 if (!engineIn && engineTries < MaxEngineTries)
                 {
-                    var engine = new bool[1];
+                    var engine = new int[2];
                     foreach (var step in EngineIn(near, engine)) yield return step;
                     if (car == null) break;
-                    if (engine[0]) { engineIn = true; on++; }  // what goes on the engine in the car comes next pass
+                    turned += engine[1];
+                    bolts[0] += engine[1];
+                    if (engine[0] == 1) { engineIn = true; on++; }  // hung on the car: what goes on the engine comes next pass
                 }
                 if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
             }
@@ -638,10 +645,15 @@ namespace PerkeleRim.Game
             var missing = new HashSet<string>();
             foreach (var e in empty)
                 if (build.WhyEmpty(e.Id) == SatsumaBuild.NoPart && (e.Trigger.StartsWith("TriggerWheel") || e.Trigger.StartsWith("Trigger_motor"))) missing.Add(e.Part);
+            var shown = new Dictionary<string, int>();
             if (missing.Count > 0)
                 foreach (Transform t in Resources.FindObjectsOfTypeAll(typeof(Transform)))
                 {
-                    if (!missing.Contains(t.name) || t.gameObject.hideFlags != HideFlags.None) continue;
+                    if (!missing.Contains(t.name) || t.gameObject.hideFlags != HideFlags.None || GameObject.Find("/" + t.root.name) == null) continue;  // not prefabs (their roots aren't in the scene)
+                    int n;
+                    shown.TryGetValue(t.name, out n);
+                    if (n >= 8) continue;
+                    shown[t.name] = n + 1;
                     var mount = t.parent;
                     while (mount != null && !mount.CompareTag("PART")) mount = mount.parent;
                     log($"satsuma: full: {t.name} at {t.position} under {(t.parent != null ? ModelSender.PathBelow(t.root, t.parent) : "nothing")} ({t.root.name}): " +
@@ -660,8 +672,9 @@ namespace PerkeleRim.Game
         // Bolted. So the built block (CARPARTS, loose) is turned and moved so its three points meet the car's, held still
         // (kinematic) there, and the mount bolts tightened. A scripted line-up for "satsuma full": the hoist a player uses
         // is another matter. done[0]: the block's database entry says bolted.
-        IEnumerable EngineIn(Predicate<Vector3> own, bool[] done)
+        IEnumerable EngineIn(Predicate<Vector3> own, int[] result)
         {
+            result[0] = result[1] = 0;
             var mounts = new List<PlayMakerFSM>();
             for (int n = 1; n <= 3; n++)
             {
@@ -670,7 +683,6 @@ namespace PerkeleRim.Game
                 if (f == null) yield break;  // the subframe (and its _Motor) isn't on yet: not a try
                 mounts.Add(f);
             }
-            engineTries++;
             var points = new List<Transform>();
             foreach (var f in mounts)
             {
@@ -678,18 +690,29 @@ namespace PerkeleRim.Game
                 if (p == null || p.Value == null) { log($"satsuma: full: engine: {f.name} names no point of the block"); yield break; }
                 points.Add(p.Value.transform);
             }
-            var block = points[0].root != points[0] ? Top(points[0]) : null;
-            if (block == null || block.IsChildOf(car) || !own(block.position))
+            if (points[0].IsChildOf(car)) { result[0] = 1; yield break; }  // the block is in already
+            engineTries++;
+            var block = LooseBody(points[0]);
+            if (block == null || !own(block.position))
             {
                 log($"satsuma: full: engine: no loose block of the player's ({(block == null ? "none" : block.name + " at " + block.position)})");
                 yield break;
             }
+            // Held still with its colliders off while it moves (a solid block put into the bay shoves the body), and put
+            // back as it lay if it doesn't end up hung on the car.
+            var parent = block.parent;
+            var position = block.position;
+            var rotation = block.rotation;
+            var body = block.GetComponent<Rigidbody>();
+            bool kinematic = body != null && body.isKinematic;
+            var colliders = new List<Collider>();
+            foreach (var c in block.GetComponentsInChildren<Collider>())
+                if (c.enabled && !c.isTrigger) { c.enabled = false; colliders.Add(c); }
+            if (body != null) { body.isKinematic = true; body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
             // A frame on each set of three points: origin the first, forward to the second, up off the plane of the three.
             Quaternion Frame(Vector3 a, Vector3 b, Vector3 c) => Quaternion.LookRotation(b - a, Vector3.Cross(b - a, c - a));
             var to = Frame(mounts[0].transform.position, mounts[1].transform.position, mounts[2].transform.position);
             var from = Frame(points[0].position, points[1].position, points[2].position);
-            var body = block.GetComponent<Rigidbody>();
-            if (body != null) { body.isKinematic = true; body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
             block.rotation = to * Quaternion.Inverse(from) * block.rotation;
             block.position += mounts[0].transform.position - points[0].position;
             float miss = 0f;
@@ -701,23 +724,35 @@ namespace PerkeleRim.Game
             var states = new List<string>();
             foreach (var f in mounts) states.Add(f != null ? f.name + " " + f.ActiveStateName : "gone");
             var bolts = new List<Bolt>();
-            foreach (var f in mounts) if (f != null) AddBolts(f.transform.parent, null, bolts);
+            var roots = new HashSet<Transform>();  // the mounts share their parent (_Motor): its bolts once
+            foreach (var f in mounts) if (f != null && f.transform.parent != null && roots.Add(f.transform.parent)) AddBolts(f.transform.parent, null, bolts);
             var counts = new int[2];
             foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
+            result[1] = counts[0];
+            bool hung = block != null && car != null && block.IsChildOf(car);
+            foreach (var c in colliders) if (c != null) c.enabled = true;
+            if (block != null && !hung)
+            {
+                block.SetParent(parent, true);
+                block.position = position;
+                block.rotation = rotation;
+                if (body != null) body.isKinematic = kinematic;
+            }
+            result[0] = hung ? 1 : 0;
             var dbBlock = mounts[0] != null ? mounts[0].FsmVariables.FindFsmGameObject("db_Block") : null;
             var data = dbBlock != null && dbBlock.Value != null ? Fsm(dbBlock.Value.transform, "Data") : null;
             var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
             var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
-            done[0] = bolted != null && bolted.Value;
             log($"satsuma: full: engine: mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
-                $"installed {(installed != null && installed.Value)}, bolted {done[0]}, under {(block != null && block.parent != null ? block.parent.name : "nothing")}");
+                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : "not hung on the car: put back where it lay")}");
         }
 
-        // The loose part a point belongs to: its topmost ancestor below CARPARTS' group (CARPARTS/PartsMotor/block(Clone)).
-        static Transform Top(Transform t)
+        // The loose part a point belongs to: the nearest object at or above it tagged PART with a body (the loose block).
+        static Transform LooseBody(Transform t)
         {
-            while (t.parent != null && t.parent.parent != null && t.parent.parent.parent != null) t = t.parent;
-            return t;
+            for (; t != null; t = t.parent)
+                if (t.CompareTag("PART") && t.GetComponent<Rigidbody>() != null) return t;
+            return null;
         }
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
@@ -963,6 +998,13 @@ namespace PerkeleRim.Game
                 log($"satsuma: {fsm.name}: stuck in {result.State} with {part.name} [{string.Join(", ", kinds.ToArray())}], it lay under {(parent != null ? ModelSender.PathBelow(parent.root, parent) + " (" + parent.root.name + ")" : "nothing")}");
             }
             if (!went) Restore();
+            // A place left in its Assemble (an action of it failed) waits there for good: back to its start, so the part
+            // can still go on later by hand.
+            if (!went && fsm != null && fsm.ActiveStateName != null && fsm.ActiveStateName.StartsWith("Assemble") && SaveSync.SwitchState != null)
+            {
+                var start = fsm.Fsm.GetState(fsm.Fsm.StartState);
+                if (start != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { start });
+            }
             else foreach (var c in colliders) if (c != null) c.enabled = true;  // on, as before: MSC's Removal picks the part by them, and fitted it has no body to shove with
             log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
@@ -1041,20 +1083,29 @@ namespace PerkeleRim.Game
         // never the junkyard's (PartsGT). Only these, so nothing else for sale anywhere is fitted.
         static readonly string[] StockAway = { "wheel_regula" };
 
+        Dictionary<string, List<Transform>> awayStock;  // looked up once a build
+        readonly HashSet<string> loggedAway = new HashSet<string>();
+
         void StockFromAway(Dictionary<string, List<Transform>> loose)
         {
-            Dictionary<string, List<Transform>> all = null;
-            foreach (var name in StockAway)
+            if (awayStock == null)
+            {
+                awayStock = new Dictionary<string, List<Transform>>();
+                var all = LooseParts();
+                foreach (var name in StockAway)
+                {
+                    List<Transform> found;
+                    if (!all.TryGetValue(name, out found)) continue;
+                    var stock = found.FindAll(t => t.root.name == "CARPARTS" && t.parent != null && t.parent.name == "PartsCar");
+                    if (stock.Count > 0) awayStock[name] = stock;
+                }
+            }
+            foreach (var kv in awayStock)
             {
                 List<Transform> have;
-                if (loose.TryGetValue(name, out have) && have.Exists(t => t != null && t.gameObject.activeInHierarchy)) continue;
-                if (all == null) all = LooseParts();
-                List<Transform> found;
-                if (!all.TryGetValue(name, out found)) continue;
-                var stock = found.FindAll(t => t.root.name == "CARPARTS" && t.parent != null && t.parent.name == "PartsCar");
-                if (stock.Count == 0) continue;
-                loose[name] = stock;
-                log($"satsuma: full: none of the player's {name} near: the {stock.Count} stock ones at {stock[0].position} instead");
+                if (loose.TryGetValue(kv.Key, out have) && have.Exists(t => t != null && t.gameObject.activeInHierarchy)) continue;
+                if (loggedAway.Add(kv.Key)) log($"satsuma: full: none of the player's {kv.Key} near: the {kv.Value.Count} stock ones at {kv.Value[0].position} instead");
+                loose[kv.Key] = kv.Value;
             }
         }
 
