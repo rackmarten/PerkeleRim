@@ -249,7 +249,7 @@
     {"label": "MSC's view: block-assemble", "cmd": "pr.mscshot", "name": "jack-hoist-block-assemble"},
     {"label": "a left click puts it in", "cmd": "pr.key", "key": 323},
     {"label": "MSC has the block in the car", "cmd": "wait", "until": "installed == true", "for": "pr.part block", "timeout": 5},
-    {"label": "its bolts in (tighten: the wrench's aim at engine mounts is out of this scenario's reach)", "cmd": "pr.send", "line": "tighten CarMotorPivot"},
+    {"label": "its three mount bolts in by MSC's own TIGHTEN (the mounts sit under the engine, out of the aim's reach)", "cmd": "pr.send", "line": "tighten sub frame(xxxxx) _Motor BoltPM"},
     {"label": "MSC counts it bolted", "cmd": "wait", "until": "bolted == true", "for": "pr.part block", "timeout": 8},
     {"label": "the tools out (2)", "cmd": "pr.key", "key": 50},
     {"label": "hook bolt 1 out", "cmd": "pr.send", "line": "look motor hoist(itemx) Hooks BoltPM #1"},
