@@ -19,15 +19,15 @@ namespace PerkeleRim.Protocol
         public const uint OffsetVehicleSlot = 384;
         public const uint OffsetVehiclePartsSlot = 1024;
         public const uint OffsetPartSetSlot = 42304;
-        public const uint OffsetItemSlot = 52608;
-        public const uint OffsetHandLayerSlot = 62912;
-        public const uint OffsetActorSlot = 62976;
-        public const uint OffsetParticleSlot = 64576;
-        public const uint OffsetRingToMsc = 81024;
+        public const uint OffsetItemSlot = 87424;
+        public const uint OffsetHandLayerSlot = 97728;
+        public const uint OffsetActorSlot = 97792;
+        public const uint OffsetParticleSlot = 99392;
+        public const uint OffsetRingToMsc = 115840;
         public const uint RingToMscCapacity = 4194304;
-        public const uint OffsetRingToSkyrim = 4275392;
+        public const uint OffsetRingToSkyrim = 4310208;
         public const uint RingToSkyrimCapacity = 262144;
-        public const uint MappingSize = 4537600;
+        public const uint MappingSize = 4572416;
 
         public const uint InputOwnsPlayer = 0x1;
         public const uint InputPaused = 0x2;
@@ -69,7 +69,7 @@ namespace PerkeleRim.Protocol
         public const uint AnchorVehicleSpot = 0x1;
         public const uint VehiclePartCapacity = 256;
         public const uint PartVisible = 0x1;
-        public const uint PartSetCapacity = 256;
+        public const uint PartSetCapacity = 1024;
         public const uint PartSetBuilding = 0x1;
         public const uint ItemCapacity = 256;
         public const uint ItemVisible = 0x1;
@@ -402,6 +402,7 @@ namespace PerkeleRim.Protocol
         public uint flags;
         public fixed float rotation[4];
         public fixed float translation[3];
+        public uint parent;
     }
 
     // parts holds kPartSetCapacity AttachedParts.
@@ -414,7 +415,7 @@ namespace PerkeleRim.Protocol
         public uint count;
         public uint flags;
         public fixed uint reserved[3];
-        public fixed byte parts[10240];
+        public fixed byte parts[45056];
 
         public AttachedPart Get(int i)
         {

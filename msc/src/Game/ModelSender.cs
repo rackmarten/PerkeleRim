@@ -150,6 +150,9 @@ namespace PerkeleRim.Game
         // changed while it was read): nothing to wait for; the caller asks again when it looks again.
         public bool Dropped(uint id) => dropped.Contains(id);
 
+        // Whether a model id has gone out to Skyrim this link session (all its chunks written).
+        public bool Sent(uint id) => sent.Contains(id);
+
         // Counts up each time every id is given out anew ("models again cold"): the same look gets a new id.
         public int IdEpoch { get; private set; }
 
