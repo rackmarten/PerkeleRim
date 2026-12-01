@@ -42,6 +42,7 @@ namespace PerkeleRim.Game
         const float KeepScan = 1f;       // seconds between looking for parts to keep
         const int KeepSlices = 8;        // a part lying still has its ground checked every this many frames
         const float SlotHeight = 0.32f;  // meters above or below a slot a part still lies on it (boards are 0.64 apart)
+        const float RestNear = 0.6f;     // meters: a held part is let go once a surface is this near under it
 
         readonly Island island;
         readonly Func<Vector3, Vector3?> findGround;
@@ -65,6 +66,7 @@ namespace PerkeleRim.Game
             public Quaternion Rotation; // Unity's (the island only moves, never turns)
             public uint Worldspace, Cell;
             public bool Held;           // kinematic by Keep
+            public float HeldSince;     // realtime it was held from
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
         }
@@ -536,7 +538,7 @@ namespace PerkeleRim.Game
                     }
                     var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
-                    if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
+                    if (heldWhenTaken.Remove(body) && body.isKinematic) { added.Held = true; added.HeldSince = Time.realtimeSinceStartup; }
                     kept[body] = added;
                 }
             }
@@ -591,6 +593,10 @@ namespace PerkeleRim.Game
                 // Its ground: a moving part every frame, one lying still (or held) every KeepSlices frames.
                 if (k.Known && (k.Held || body.IsSleeping()) && n % KeepSlices != slice) continue;
                 var ground = findGround(t.position);
+                // A held part waits for the surface it lay on, not just any ground: the garage's floor stands
+                // well above the terrain, and after a load the terrain under a part can come before the chunk
+                // with its floor tile (it fell through to the ground). After GroundWait any ground will do.
+                if (ground.HasValue && k.Held && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
                 if (ground.HasValue)
                 {
                     if (k.Held) Hold(k, false);
@@ -630,6 +636,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
+            k.HeldSince = Time.realtimeSinceStartup;  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -652,8 +659,10 @@ namespace PerkeleRim.Game
             var k = new Kept { Body = body };
             kept[body] = k;
             fresh.Add(body);
-            // Its ground may not be there yet (the bay's chunks after a load): held where the save had it.
-            if (!findGround(body.transform.position).HasValue) Hold(k, true);
+            // Its ground may not be there yet (the bay's chunks after a load): held where the save had it
+            // until the surface it lay on is (the terrain far under the garage's floor isn't).
+            var ground = findGround(body.transform.position);
+            if (!ground.HasValue || !RestsOn(body.transform.position, ground.Value)) Hold(k, true);
             else if (wasHeld) body.isKinematic = false;
             return true;
         }
@@ -679,8 +688,13 @@ namespace PerkeleRim.Game
             log($"garage: as after a restart, {moved} parts on the island moved 30 m and forgotten");
         }
 
+        // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only
+        // the island's surfaces count, so a held part lying on a vehicle waits GroundWait before it's let go.
+        static bool RestsOn(Vector3 p, Vector3 ground) => p.y - ground.y < RestNear && p.y - ground.y > -RestNear;
+
         static void Hold(Kept k, bool hold)
         {
+            if (hold && !k.Held) k.HeldSince = Time.realtimeSinceStartup;
             k.Held = hold;
             if (!hold)
             {

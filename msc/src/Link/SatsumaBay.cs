@@ -21,11 +21,13 @@ namespace PerkeleRim
         // along the walls, the bed in the back corner on the van's side, and a ramp from the road up into
         // the Satsuma's lane at the open front.
 
-        // The floor: light stone tiles (256 square, their top at their origin) in four rows along X, a strip
+        // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
+        // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
         // PitHalfWidth wide down the middle of each lane between them. Under the pits that strip is the pit;
         // elsewhere a row of tiles ChannelDrop lower fills it (a shallow channel), so no two tiles ever
         // overlap at one height.
-        public const string FloorPiece = "WRTempIntFloorMid01";
+        public const string FloorPiece = "RifRmBgKeepFloorStone01";
+        public const float FloorTileTop = 1f;
         public const float Tile = 256f;
         public const int TilesX = 6;
         public const float FloorHalfX = Tile * TilesX / 2f;      // 768
@@ -101,19 +103,20 @@ namespace PerkeleRim
             new Sign(Section.Electrics, 360f, 0), new Sign(Section.Body, 380f, -1),
         };
 
-        // Lanterns hanging from the roof (CaveLamp02: hangs 87 below and above its origin), each with a
-        // light: over both vehicles, the sections, the bed and the middle; and a light down in each pit.
+        // Lanterns hanging from the roof (CaveLamp02: hangs 87 below and above its origin), each with a dim,
+        // warm light like a Skyrim interior's: one over each vehicle and one along each wall with shelves,
+        // none near the open front (so no light falls on the ramps outside); and a light down in each pit.
         public const string LampPiece = "CaveLamp02";
         public const string LightBase = "SLightCandleStreet01";
         public static readonly float[][] Lamps =  // x, y, and z above the floor of the lantern's origin
         {
-            new[] { -170f, LaneY, 270f }, new[] { -50f, LaneY, 270f }, new[] { -260f, -LaneY, 270f }, new[] { -120f, -LaneY, 270f },
-            new[] { 270f, 430f, 260f }, new[] { -565f, 430f, 260f }, new[] { -640f, 150f, 260f },
-            new[] { 300f, -430f, 260f }, new[] { -30f, -430f, 260f }, new[] { -620f, -430f, 260f }, new[] { 350f, 0f, 270f },
+            new[] { -110f, LaneY, 270f }, new[] { -200f, -LaneY, 270f },
+            new[] { -50f, 430f, 260f }, new[] { -640f, 150f, 260f }, new[] { 100f, -430f, 260f },
         };
         public const float LampFlame = -30f;  // the light, from the lantern's origin
-        public const float LampRadius = 560f;
-        public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 260f;
+        public const float LampRadius = 250f;
+        public const float LampFade = -2.2f;  // its light about a quarter as bright as the base's (fade 3)
+        public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 160f;
 
         // The Satsuma: over its pit's front part, nose toward +X (out of the open front) and just past the
         // pit's end (so a radiator is reached from the floor), standing on its own wheels either side of the
@@ -139,7 +142,12 @@ namespace PerkeleRim
         // table (CommonShelf04: 134 x 54, 63 tall) between the lanes near the front, long side along X.
         public const string TablePiece = "CommonShelf04";
         public const string BoardStatic = "CivilWarMap01";  // its model is the board's
-        public const float TableX = 650f, TableY = -150f, TableTop = 63f;
+        public const float TableX = 550f, TableY = -160f, TableTop = 63f;
+
+        // The low stone kerb along the open front between and beside the ramps (Stonewall01 lying inside the
+        // floor's edge, 138 deep): nothing lies on the floor in front of FrontKerbX there.
+        public const float FrontKerbX = FloorHalfX - 138f;
+        public const float RampHalfWidth = Tile / 2f + 19f;  // a ramp's deck and rails, from its lane's middle
 
         // The van's side: the shelves MSC stocks with beer and food (three spots each on the top board), and
         // the bed in the back corner (CommonBed01: 171 x 176) where the first handover wakes Kumpo.
@@ -184,7 +192,7 @@ namespace PerkeleRim
             {
                 new[] { "oilpan(Clone)", "exhaust muffler(Clone)" },
                 new[] { "cylinder head(Clone)", "head gasket(Clone)", "rocker shaft(Clone)", "rocker cover(Clone)" },
-                new[] { "timing chain(Clone)", "timing cover(Clone)", "drive gear(Clone)", "engine plate(Clone)" },
+                new[] { "timing chain(Clone)", "", "drive gear(Clone)", "engine plate(Clone)" },  // the timing cover rolled off: on the floor
                 new[] { "water pump(Clone)", "water pump pulley(Clone)", "inspection cover(Clone)", "radiator hose2(Clone)" },
             },
             new[]
@@ -239,16 +247,19 @@ namespace PerkeleRim
         // in the bay frame.
         static readonly float[][] FloorSpots =
         {
-            // the body's panels between the lanes, in front, two rows, long side along X
-            new[] { 150f, 40f, 0f }, new[] { 250f, 40f, 0f }, new[] { 350f, 40f, 0f }, new[] { 450f, 40f, 0f }, new[] { 550f, 40f, 0f },
-            new[] { 160f, -70f, 0f }, new[] { 280f, -70f, 0f }, new[] { 400f, -70f, 0f }, new[] { 520f, -70f, 0f }, new[] { 640f, -70f, 0f },
+            // the body's panels between the lanes, in front, two rows clear of the posts down the middle (the
+            // sheds' edges meet at y 0), long side along X
+            new[] { 120f, 80f, 0f }, new[] { 205f, 80f, 0f }, new[] { 290f, 80f, 0f }, new[] { 375f, 80f, 0f }, new[] { 460f, 80f, 0f },
+            new[] { 160f, -90f, 0f }, new[] { 280f, -90f, 0f }, new[] { 400f, -90f, 0f }, new[] { 520f, -90f, 0f }, new[] { 570f, 80f, 0f },
             // the engine's heavy pieces in front of its shelves
             new[] { 160f, 430f, 0f }, new[] { 290f, 430f, 0f }, new[] { 420f, 430f, 0f },
             // the interior: seats, the rear seat, the dashboard and the subwoofer panel in front of its shelf
             new[] { 540f, 430f, Quarter }, new[] { 620f, 430f, Quarter }, new[] { 700f, 430f, Quarter },
-            new[] { 300f, 150f, 0f }, new[] { 450f, 150f, 0f },
+            new[] { 300f, 170f, 0f }, new[] { 450f, 170f, 0f },
             // suspension and steering: beside the Satsuma, past its shelves
             new[] { -380f, 440f, 0f }, new[] { -300f, 440f, 0f }, new[] { -220f, 440f, 0f }, new[] { -150f, 440f, 0f },
+            // the timing cover (round, it rolled off its board) by the engine's shelves
+            new[] { 100f, 430f, 0f },
             // free, behind the Satsuma's pit
             new[] { -620f, 160f, 0f }, new[] { -620f, 400f, 0f },
         };
@@ -261,6 +272,7 @@ namespace PerkeleRim
             "seat driver(Clone)", "seat passenger(Clone)", "subwoofer panel(Clone)", "seat rear(Clone)", "dashboard(Clone)",
             // round and long: woken on a board they rolled off its open front
             "halfshaft(Clone)", "halfshaft(Clone)", "sub frame(Clone)", "steering column(Clone)",
+            "timing cover(Clone)",
         };
 
         // Free spots past every slot, for parts with nowhere else to go: a grid on the floor behind the

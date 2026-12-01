@@ -79,13 +79,13 @@ var center = (X: 15170f, Y: -14516f);
 // local +X is heading 90 degrees at yaw 0.
 const float yaw = (31.7f - 90f) * MathF.PI / 180f;
 // The hall: its middle in the garage frame, turned 15 degrees clockwise from the old garage (found by
-// a search over the terrain and the road for the gentlest ramp into the Satsuma's lane: 6.4 degrees).
+// a search over the terrain and the road for the gentlest ramps; under 8 degrees, esp-gen prints them).
 var hall = (X: -1544f, Y: -172f);
 const float hallTurn = 15f * MathF.PI / 180f;  // clockwise
 // The road in front, a straight run between two of Skyrim.esm's road pieces (RoadCurveLong45R01 and
 // RoadStraight02), garage frame: the ramp ends on it.
 var road = (A: (X: 1161f, Y: -381f), B: (X: 878f, Y: 975f));
-const float roadMargin = 60f;  // the ramp's foot this far short of the road's middle
+const float roadMargin = 160f;  // the ramps' foot this far short of the road's middle: at its edge, the road left clear
 
 const float grassClear = 90f;  // the floor, and the pits' floors, this far above the highest ground under them
 
@@ -148,7 +148,7 @@ static P3Float Angles(float a, float pitch, float roll = 0f)
     var y = (X: y0.X * cr + z0.X * sr, Y: y0.Y * cr + z0.Y * sr, Z: y0.Z * cr + z0.Z * sr);
     var z = (X: -y0.X * sr + z0.X * cr, Y: -y0.Y * sr + z0.Y * cr, Z: -y0.Z * sr + z0.Z * cr);
     float ry = MathF.Asin(Math.Clamp(-z.X, -1f, 1f));
-    float rx = -MathF.Atan2(z.Y, z.Z);
+    float rx = -MathF.Atan2(-z.Y, z.Z);
     float rz = -MathF.Atan2(-y.X, x.X);
     return new P3Float(rx, ry, Normalize(rz));
 }
@@ -237,9 +237,9 @@ for (int i = 0; i < SatsumaBay.TilesX; i++)
 {
     float x = -SatsumaBay.FloorHalfX + SatsumaBay.Tile * (i + 0.5f);
     foreach (float side in new[] { 1f, -1f })
-        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor, 0f));
+        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor - SatsumaBay.FloorTileTop, 0f));
     bool pit = x > SatsumaBay.PitX0 && x < SatsumaBay.PitX1;
-    pieces.Add(Place(floorTile, x, lane, pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop, 0f));
+    pieces.Add(Place(floorTile, x, lane, (pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop) - SatsumaBay.FloorTileTop, 0f));
 }
 foreach (var lane in SatsumaBay.PitY)
 {
@@ -268,7 +268,7 @@ foreach (var (x, y, rot, side) in foundation)
     int course = 0;
     for (float z = floor - underTiles - stoneTall; ; z -= stoneTall - 4f, course++)
     {
-        float set = course * 2f * side;
+        float set = course * 4f * side;  // every course set out from the one above, and from the end walls' alternate 2
         pieces.Add(Place(stoneWall, across ? x + set : x, across ? y : y + set, z, rot));
         if (z <= low - 4f) break;
     }
@@ -331,59 +331,92 @@ foreach (var l in SatsumaBay.Lamps)
     pieces.Add(Place(lamp, l[0], l[1], floor + l[2], 0f));
     var lit = Place(light, l[0], l[1], floor + l[2] + SatsumaBay.LampFlame, 0f);
     lit.Radius = SatsumaBay.LampRadius;
+    lit.LightData = new LightData { FadeOffset = SatsumaBay.LampFade };
     pieces.Add(lit);
 }
 foreach (var lane in SatsumaBay.PitY)
 {
     var lit = Place(light, SatsumaBay.PitLightX, lane, floor + SatsumaBay.PitLightZ, 0f);
     lit.Radius = SatsumaBay.PitLightRadius;
+    lit.LightData = new LightData { FadeOffset = SatsumaBay.LampFade };
     pieces.Add(lit);
 }
 
-// ---- The ramp ----
+// ---- The ramps ----
 //
-// From the road straight up into the Satsuma's lane: a deck of two planks side by side (252 wide, for the
-// whole car with room to spare), as many long as it takes, at one slope from the floor's front edge to
-// the road (the last plank runs on under the road), with a plank on edge along each side, 35 above the
-// deck, so a wheel can't drop off. Along the rest of the front edge the same planks on edge as a kerb.
+// From the road straight up into each lane: a solid deck of the floor's stone tiles (one 256 wide, for the
+// whole car with room to spare), end to end at one slope from the floor's front edge down onto the road
+// (the last tile pulled back over the one before it, 2 lower, so the deck ends there), its foot at the
+// road's edge so the road stays clear (grass shows through the deck's lowest stretch, accepted). A
+// plank on edge along each side, 35 above the deck, keeps a wheel from dropping off; the rails stop short
+// of the road so they don't block it. Between and beside the ramps, a low stone kerb along the front edge.
 const float kerb = 35f;
-float rampLength, rampPitch;
+float worstPitch = 0f;
+foreach (var lane in SatsumaBay.PitY)
 {
     // Where the lane's line meets the road (garage frame), and the road's height there.
-    var top = Hall(SatsumaBay.FloorHalfX, SatsumaBay.BodyY);
+    var top = Hall(SatsumaBay.FloorHalfX, lane);
     var dir = (X: MathF.Cos(hallTurn), Y: -MathF.Sin(hallTurn));
     float ex = road.B.X - road.A.X, ey = road.B.Y - road.A.Y, den = dir.X * ey - dir.Y * ex;
-    float t = ((road.A.X - top.X) * ey - (road.A.Y - top.Y) * ex) / den - roadMargin;
-    float roadZ = GroundAt(top.X + dir.X * t, top.Y + dir.Y * t);
-    rampPitch = MathF.Atan2(floor - roadZ, t);
-    rampLength = t / MathF.Cos(rampPitch);
-    var topWorld = World(top.X, top.Y);
-    var footWorld = World(top.X + dir.X * t, top.Y + dir.Y * t);
-    Console.WriteLine($"ramp: {t:0} long to the road (garage frame {top.X + dir.X * t:0}, {top.Y + dir.Y * t:0}), rises {floor - roadZ:0} at {rampPitch * 180f / MathF.PI:0.0} degrees; " +
-        $"world: top {topWorld.X:0},{topWorld.Y:0},{floor:0}, foot {footWorld.X:0},{footWorld.Y:0},{roadZ:0}, uphill heading {Layout.Deg(Normalize(MathF.PI + hallTurn + yaw + MathF.PI / 2)):0}");
-}
-{
-    float c = MathF.Cos(rampPitch), s = MathF.Sin(rampPitch);
-    int planks = (int)MathF.Ceiling(rampLength / plankLength);
-    for (int k = 0; k < planks; k++)
+    float run = ((road.A.X - top.X) * ey - (road.A.Y - top.Y) * ex) / den - roadMargin;
+    float roadZ = GroundAt(top.X + dir.X * run, top.Y + dir.Y * run);
+    float pitch = MathF.Atan2(floor - roadZ, run), length = run / MathF.Cos(pitch);
+    float c = MathF.Cos(pitch), s = MathF.Sin(pitch);
+    worstPitch = Math.Max(worstPitch, pitch);
+    // The ground must stay under the deck all the way down; where it is under grass height is reported.
+    float clearance = float.MaxValue, grassFrom = run;
+    for (float u = 0f; u <= run; u += 16f)
     {
-        float u = plankLength * (k + 0.5f);  // along the slope from the floor's edge to this plank's middle
+        float above = floor - u * MathF.Tan(pitch) - GroundAt(top.X + dir.X * u, top.Y + dir.Y * u);
+        clearance = Math.Min(clearance, above);
+        if (above < grassClear && u < grassFrom) grassFrom = u;
+    }
+    var topWorld = World(top.X, top.Y);
+    var footWorld = World(top.X + dir.X * run, top.Y + dir.Y * run);
+    Console.WriteLine($"ramp into the lane at {lane:0}: {run:0} long, rises {floor - roadZ:0} at {pitch * 180f / MathF.PI:0.0} degrees, the deck at least {clearance:0} above the ground, under grass height its last {run - grassFrom:0}; " +
+        $"world: top {topWorld.X:0},{topWorld.Y:0},{floor:0}, foot {footWorld.X:0},{footWorld.Y:0},{roadZ:0}, uphill heading {Layout.Deg(Normalize(MathF.PI + hallTurn + yaw + MathF.PI / 2)):0}");
+    int tiles = (int)MathF.Ceiling(length / SatsumaBay.Tile);
+    for (int k = 0; k < tiles; k++)
+    {
+        bool last = k == tiles - 1 && tiles > 1;
+        float u = last ? length - SatsumaBay.Tile / 2f : SatsumaBay.Tile * (k + 0.5f);  // along the slope to this tile's middle
+        pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - (last ? 2f : 0f) - SatsumaBay.FloorTileTop * c, 0f, pitch: -pitch));
+    }
+    float railsTo = length - 450f;  // short of the road
+    int rails = (int)MathF.Ceiling(railsTo / plankLength);
+    for (int k = 0; k < rails; k++)
+    {
+        bool last = k == rails - 1 && rails > 1;
+        float u = last ? railsTo - plankLength / 2f : plankLength * (k + 0.5f);
         float x = SatsumaBay.FloorHalfX + u * c, z = floor - u * s;
         foreach (float side in new[] { 1f, -1f })
         {
-            pieces.Add(Place(plank, x, SatsumaBay.BodyY + side * plankHalf, z - plankTop * c, 0f, pitch: -rampPitch));
-            // On edge: rolled a quarter turn, its 126 now upright, its top kerb above the deck.
-            pieces.Add(Place(plank, x, SatsumaBay.BodyY + side * (2f * plankHalf + plankTop / 2f), z + kerb - plankHalf, 0f, pitch: -rampPitch, roll: MathF.PI / 2));
+            // On edge: rolled a quarter turn, its 126 upright and its 19 thick toward -Y, its top kerb above the deck.
+            float railY = lane + side * SatsumaBay.Tile / 2f + (side > 0 ? plankTop : 0f) + (last ? side * 2f : 0f);
+            pieces.Add(Place(plank, x, railY, z + kerb - plankHalf, 0f, pitch: -pitch, roll: MathF.PI / 2));
         }
     }
-    float rampEdge = 2f * plankHalf + plankTop;
-    foreach (var (y0, y1) in new[] { (-SatsumaBay.FloorHalfY, SatsumaBay.BodyY - rampEdge), (SatsumaBay.BodyY + rampEdge, SatsumaBay.FloorHalfY) })
+}
+Console.WriteLine($"ramps: the steeper at {worstPitch * 180f / MathF.PI:0.0} degrees");
+{
+    // The kerb: Stonewall01 lying along the front edge (inside it), its top kerb above the floor, as many
+    // as fit whole in each stretch between the ramps' rails and the walls.
+    float rampEdge = SatsumaBay.RampHalfWidth;
+    var stretches = new[]
     {
-        int n = (int)MathF.Ceiling((y1 - y0) / plankLength);
+        (-SatsumaBay.WallY, -SatsumaBay.LaneY - rampEdge),
+        (-SatsumaBay.LaneY + rampEdge, SatsumaBay.LaneY - rampEdge),
+        (SatsumaBay.LaneY + rampEdge, SatsumaBay.WallY),
+    };
+    foreach (var (y0, y1) in stretches)
+    {
+        // Whole stones where they fit; a shorter stretch (beside a ramp) gets one scaled down to its length.
+        int n = Math.Max(1, (int)MathF.Floor((y1 - y0) / 256f));
+        float scale = Math.Min(1f, (y1 - y0) / (n * 256f));
         for (int k = 0; k < n; k++)
         {
-            float y = n == 1 ? (y0 + y1) / 2f : y0 + plankLength / 2f + k * (y1 - y0 - plankLength) / (n - 1);
-            pieces.Add(Place(plank, SatsumaBay.FloorHalfX - plankTop / 2f - (k % 2) * 2f, y, floor + kerb - plankHalf, MathF.PI / 2, roll: MathF.PI / 2));
+            float y = y0 + (y1 - y0) * (k + 0.5f) / n;
+            pieces.Add(Place(stoneWall, SatsumaBay.FloorHalfX - stoneHalf * scale - (k % 2) * 2f, y, floor + kerb - stoneTall * scale, MathF.PI / 2, scale: scale));
         }
     }
 }

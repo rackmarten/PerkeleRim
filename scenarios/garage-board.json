@@ -38,7 +38,7 @@
     { "label": "the board brings the vehicles home", "cmd": "pr.garage.board", "what": "vehicles", "expect": ["last.vehicles >= 1"] },
     { "cmd": "wait", "seconds": 5 },
     { "label": "the van is on the garage's pit", "cmd": "pr.vehicle", "vehicle": "van",
-      "expect": ["drawn == true", "position.x ~ 15170 +- 250", "position.y ~ -14516 +- 250"] },
+      "expect": ["drawn == true", "position.x ~ 14556 +- 250", "position.y ~ -16265 +- 250"] },
     { "label": "the board brings the parts home", "cmd": "pr.garage.board", "what": "parts", "expect": ["last.slotted > 40"] },
     { "cmd": "wait", "seconds": 3 },
     { "label": "every part in the bay on its slot, the gearbox too", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"] },

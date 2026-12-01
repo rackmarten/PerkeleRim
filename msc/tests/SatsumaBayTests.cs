@@ -159,7 +159,9 @@ namespace PerkeleRim.Tests
                 foreach (var shelf in SatsumaBay.Shelves)
                     Assert.That(InShelf(shelf, x, y, margin), Is.False, $"({x}, {y}) in a shelf");
                 Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), x, y, margin), Is.False, $"({x}, {y}) on the board's table");
+                Assert.That(OnKerb(x, y, margin), Is.False, $"({x}, {y}) on the front kerb");
             }
+            Assert.That(SatsumaBay.TableX + SatsumaBay.ShelfWidth / 2, Is.LessThanOrEqualTo(SatsumaBay.FrontKerbX), "the board's table on the front kerb");
             // The floor jack's and the engine hoist's room stays free (the spanner set may lie at its edge).
             spots.RemoveAt(spots.Count - 1);
             foreach (var (x, y) in spots)
@@ -229,6 +231,10 @@ namespace PerkeleRim.Tests
         }
 
         static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
+
+        // The front kerb lies along the open front everywhere but in the ramps' openings.
+        static bool OnKerb(float x, float y, float margin) =>
+            x > SatsumaBay.FrontKerbX - margin && SatsumaBay.PitY.All(lane => Math.Abs(y - lane) > SatsumaBay.RampHalfWidth);
 
         static bool InRoom(float[] room, float x, float y, float margin) =>
             x > room[0] - margin && x < room[2] + margin && y > room[1] - margin && y < room[3] + margin;

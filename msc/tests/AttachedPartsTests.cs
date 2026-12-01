@@ -40,6 +40,32 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void APieceGoesOutWithItsPartAndALitBoltWithItsHighlight()
+        {
+            var set = new PartSet();
+            var bolt = Part(8, 200);
+            bolt.Parent = 7;
+            var lit = Part(9, 200);
+            lit.Parent = 7;
+            lit.LitModel = 201;
+            AttachedParts.Encode(new List<AttachedParts.Entry> { Part(7, 100), bolt, lit }, Wire.VehicleSatsuma, 1, 1, ref set);
+            Assert.That(set.Get(0).parent, Is.Zero, "a part");
+            Assert.That(set.Get(1).parent, Is.EqualTo(7u), "a moving piece of part 7");
+            Assert.That(set.Get(1).model, Is.EqualTo(200u));
+            Assert.That(set.Get(2).model, Is.EqualTo(201u), "the bolt MSC's wrench is on: its lit model");
+            Assert.That(set.Get(2).parent, Is.EqualTo(7u));
+        }
+
+        [Test]
+        public void ABoltsHighlightComingAndGoingIsTheSameSet()
+        {
+            var plain = new List<AttachedParts.Entry> { Part(7, 100), Part(8, 200) };
+            var lit = Part(8, 200);
+            lit.LitModel = 201;
+            Assert.That(AttachedParts.SameSet(plain, new List<AttachedParts.Entry> { Part(7, 100), lit }), "logged once, not at every bolt aimed at");
+        }
+
+        [Test]
         public void ABareBodyIsAnEmptySet()
         {
             var set = new PartSet { count = 5 };
