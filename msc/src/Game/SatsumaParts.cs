@@ -565,20 +565,30 @@ namespace PerkeleRim.Game
             }
         }
 
-        // What a place wants on and bolted before its part goes on (its db_Required* database entries), or null: tried
-        // earlier, its FSM's Drop part sets the Detach of the part it hangs on and MSC takes that one off (the steering
-        // rack and the wishbones threw the subframe off so, the meters the dashboard).
+        // What a place wants on and bolted before its part goes on, or null: every database entry its Assembly FSM reads
+        // Bolted of (its Check bolts state: db_Required01 for the meters, the subframe for the steering rack and rods), not
+        // its own. Tried earlier, its FSM's Drop part sets the Detach of the part it hangs on and MSC takes that one off
+        // (the steering rack and rods threw the subframe off so, the meters the dashboard).
         static string WaitsFor(PlayMakerFSM place)
         {
-            foreach (var v in place.FsmVariables.GameObjectVariables)
+            var own = place.FsmVariables.FindFsmGameObject("db_ThisPart");
+            try
             {
-                if (!v.Name.StartsWith("db_Required", StringComparison.OrdinalIgnoreCase) || v.Value == null) continue;
-                var data = Fsm(v.Value.transform, "Data");
-                if (data == null) continue;
-                var installed = data.FsmVariables.FindFsmBool("Installed");
-                var bolted = data.FsmVariables.FindFsmBool("Bolted");
-                if ((installed != null && !installed.Value) || (bolted != null && !bolted.Value)) return v.Value.name;
+                foreach (var state in place.FsmStates)
+                    foreach (var action in state.Actions ?? new HutongGames.PlayMaker.FsmStateAction[0])
+                    {
+                        var get = action as HutongGames.PlayMaker.Actions.GetFsmBool;
+                        if (get == null || get.variableName == null || get.variableName.Value != "Bolted") continue;
+                        var target = place.Fsm.GetOwnerDefaultTarget(get.gameObject);
+                        if (target == null || (own != null && own.Value == target)) continue;
+                        var data = Fsm(target.transform, "Data");
+                        if (data == null) continue;
+                        var installed = data.FsmVariables.FindFsmBool("Installed");
+                        var bolted = data.FsmVariables.FindFsmBool("Bolted");
+                        if ((installed != null && !installed.Value) || (bolted != null && !bolted.Value)) return target.name;
+                    }
             }
+            catch (Exception) { }  // actions not loaded: nothing to wait for
             return null;
         }
 
