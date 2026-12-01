@@ -40,7 +40,8 @@ static class LayoutExport
     public static Layout Export(Layout layout, IReadOnlyList<PlacedPiece> read, Func<FormKey, string?> label, List<string> notes,
         IReadOnlyDictionary<FormKey, string>? known = null, Dictionary<FormKey, string>? named = null)
     {
-        string? NameOf(PlacedPiece p) => p.EditorId ?? (known != null && known.TryGetValue(p.Ref, out var n) ? n : null);
+        // An earlier export's name first: a CK copy keeps the original's Editor ID, so its own is no use.
+        string? NameOf(PlacedPiece p) => known != null && known.TryGetValue(p.Ref, out var n) ? n : p.EditorId;
         var names = layout.Pieces.Select(p => p.Name).ToHashSet();
         var byName = new Dictionary<string, PlacedPiece>();
         var fresh = new List<PlacedPiece>();
@@ -130,7 +131,8 @@ static class LayoutExport
                 name = $"{stem}{n:00}";
                 taken.Add(name);
             }
-            if (p.EditorId == null) named?.TryAdd(p.Ref, name);
+            if (name != p.EditorId) named?.TryAdd(p.Ref, name);
+            if (p.Disabled) notes.Add($"warning: {name} is Initially Disabled in the CK: exported as a normal piece (delete it to leave it out)");
             result.Pieces.Add(new Layout.Piece
             {
                 Name = name,
@@ -149,7 +151,7 @@ static class LayoutExport
         var off = read.Where(p => !p.IsNew && (p.Disabled || p.Deleted)).ToList();
         foreach (var p in read.Where(p => !p.IsNew && !p.Disabled && !p.Deleted))
             notes.Add($"warning: {Layout.FormRef(p.Ref)} ({label(p.Base) ?? Layout.FormRef(p.Base)}) is a vanilla reference the CK changed but didn't disable: not exported (only Initially Disabled is)");
-        foreach (var p in off.Where(p => p.Deleted))
+        foreach (var p in off.Where(p => p.Deleted && p.Ref.ModKey == Skyrim))
             notes.Add($"warning: {Layout.FormRef(p.Ref)} was deleted in the CK: exported as disabled (use Initially Disabled instead)");
         var offKeys = off.Select(p => p.Ref).ToHashSet();
         foreach (var d in layout.Disable)
@@ -180,7 +182,7 @@ static class LayoutExport
         var bay = layout.Pieces.FirstOrDefault(p => p.Id != null && Convert.ToUInt32(p.Id, 16) == 0xD00);
         if (bay == null) return new List<string> { "no Satsuma bay marker (id 0xD00): esp-gen needs it" };
         float h = Layout.Rad(bay.Rot[2]), s = MathF.Sin(h), c = MathF.Cos(h);
-        var shelves = layout.Pieces.Where(p => Layout.ParseForm(p.Base, Self) == shelfBase).ToList();
+        var shelves = layout.Pieces.Where(p => p.Persistent != true && Layout.ParseForm(p.Base, Self) == shelfBase).ToList();  // as esp-gen counts them
         for (int i = 0; i < SatsumaBay.Shelves.Length; i++)
         {
             var shelf = SatsumaBay.Shelves[i];

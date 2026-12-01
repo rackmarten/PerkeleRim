@@ -263,4 +263,21 @@ public class LayoutExportTests
         Assert.That(notes, Has.Some.StartsWith("warning: PerkeleRimLayout.esp:0x000900").And.Contains("not exported"));
         Assert.That(notes, Has.Some.StartsWith("warning: PRGarageShed's base was changed to Update.esm:0x001234"));
     }
+
+    [Test]
+    public void ACopyKeepsItsNameOnTheNextExport()
+    {
+        var scratch = Seeded();
+        var copy = Fixture.Placed(new FormKey(scratch.ModKey, 0x900), Fixture.Shed, 15020f, -14020f, -4720f);
+        copy.EditorID = "PRGarageShed";  // the CK copied the shed's Editor ID along
+        GarageCell(scratch).Temporary.Add(copy);
+        var names = new Dictionary<FormKey, string>();
+        var (text, _) = Export(scratch, names);
+        Assert.That(names.Values, Is.EqualTo(new[] { "PerkeleRimGarageSFarmShed0101" }));
+        File.WriteAllText(LayoutPath, text);
+        Named(scratch, "PRGarageWallBack").Placement!.Position = new P3Float(14990.4f, -14650.6f, -4700f);
+        var (again, notes) = Export(scratch, names);
+        Assert.That(notes, Is.EqualTo(new[] { "PRGarageWallBack changed" }));
+        Assert.That(again.IndexOf("PerkeleRimGarageSFarmShed0101"), Is.GreaterThan(again.IndexOf("PRGarageLamp")), "stays where it was added");
+    }
 }
