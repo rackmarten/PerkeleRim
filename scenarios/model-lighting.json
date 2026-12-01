@@ -4,7 +4,8 @@
 // light on, then put out (`light off` every Skyrim light within reach of the vehicle, held until `light on`); a disc
 // on the vehicle's body has to go darker, and the floor beside it too (the light is there to put out). The placed lights
 // stay for the session (nothing is saved): start a new session to run it again. Then, with one light placed by the
-// Satsuma held on its stand, three round trips of its parts through the pool: `pr.lit` checks the lights' own shape lists
+// Satsuma held on its stand, three round trips of its parts through the pool (each A/B there is seen from Kumpo's eyes, where
+// the light stands, facing where MSC's `look` turned him: the car, wherever a round trip leaves it): `pr.lit` checks the lights' own shape lists
 // didn't grow (a node back from its pool isn't registered again) and the same light still lights the car; after a load the
 // light, placed again, still lights it. Before the
 // fix (ModelView::Lit) the floor went dark and the cars didn't change. `probe lights` lists the lights near each
@@ -59,7 +60,7 @@
     {"cmd": "wait", "seconds": 1},
     {"label": "the lights' own lists, marked", "cmd": "pr.lit", "mark": true, "expect": ["lightShapes > 0"]},
     {"label": "that light lights the Satsuma", "cmd": "ab", "name": "satsuma-light-before-trips",
-      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "free player world=false yaw=0 pitch=15 height=60 near=40",
       "regions": [
         { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
         { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
@@ -81,7 +82,7 @@
     {"cmd": "wait", "seconds": 2},
     {"label": "no shape twice in a light's list (a node back from its pool under the same cell isn't registered again); the lists grow only by nodes built new (half puts on a different set each time)", "cmd": "pr.lit", "expect": ["duplicates == 0", "rehomed == 0"]},
     {"label": "the same light still lights the Satsuma, its parts back from the pool (the bootlid among them)", "cmd": "ab", "name": "satsuma-light-after-trips",
-      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "free player world=false yaw=0 pitch=15 height=60 near=40",
       "regions": [
         { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
         { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
@@ -90,6 +91,8 @@
 
     {"label": "every part off (their nodes in the pool), then a new light beside the car while they are out", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
     {"label": "the light placed before held out, so only the new one lights the car below", "cmd": "light", "state": "off", "at": "pr.vehicle:satsuma", "radius": 300},
+    {"label": "the bare body back on its stand and held, where the new light goes", "cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
     {"cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
     {"cmd": "wait", "seconds": 2},
     {"cmd": "console", "command": "player.placeatme 000B15EE"},
@@ -99,7 +102,7 @@
     {"cmd": "pr.send", "line": "freeze SATSUMA"},
     {"cmd": "wait", "seconds": 1},
     {"label": "a light placed while the parts were in the pool lights them when they are back", "cmd": "ab", "name": "satsuma-new-light",
-      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "free player world=false yaw=0 pitch=15 height=60 near=40",
       "regions": [
         { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
         { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
@@ -115,7 +118,7 @@
     {"label": "the light placed again", "cmd": "console", "command": "player.placeatme 000B15EE"},
     {"cmd": "wait", "seconds": 1},
     {"label": "after the load the light still lights the Satsuma (registered again)", "cmd": "ab", "name": "satsuma-light-after-load",
-      "b": "light off pr.vehicle:satsuma radius=400", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "b": "light off pr.vehicle:satsuma radius=400", "then": "light on", "camera": "free player world=false yaw=0 pitch=15 height=60 near=40",
       "regions": [
         { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
         { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
