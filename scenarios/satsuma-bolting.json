@@ -335,6 +335,7 @@
     {"label": "Kumpo at the jack's handle", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "a right click lets it down", "cmd": "pr.key", "key": 324},
-    {"label": "down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6}
+    {"label": "down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6},
+    {"label": "the jack back on its spot and the loose parts on their slots (the board's parts request), out of the next scenario's way", "cmd": "pr.garage.ask", "what": "parts"}
   ]
 }

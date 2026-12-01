@@ -267,6 +267,7 @@
     {"label": "MSC lets the block go into the car", "cmd": "wait", "until": "hooked == false", "for": "pr.tool hoist", "timeout": 5},
     {"cmd": "pr.part", "name": "block", "expect": ["installed == true", "bolted == true", "attached == true"]},
     {"label": "Skyrim's view: block-in", "cmd": "screenshot", "name": "block-in", "hud": true, "camera": "orbit pr.vehicle:satsuma yaw=150 distance=330 pitch=25"},
-    {"label": "MSC's view: block-in", "cmd": "pr.mscshot", "name": "jack-hoist-block-in"}
+    {"label": "MSC's view: block-in", "cmd": "pr.mscshot", "name": "jack-hoist-block-in"},
+    {"label": "the jack and the hoist back on their spots and the loose parts on their slots (the board's parts request), out of the next scenario's way", "cmd": "pr.garage.ask", "what": "parts"}
   ]
 }
