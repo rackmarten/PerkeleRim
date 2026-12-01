@@ -948,9 +948,9 @@ namespace PerkeleRim.Spike
                         Array.Copy(words, 1, kw, 0, kw.Length);
                         FsmDump.Run(kw);
                         break;
-                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off
+                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off
                         var satsumaLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
-                        if (satsumaLink != null) satsumaLink.SatsumaCommand(words.Length > 1 ? words[1].ToLower() : "");
+                        if (satsumaLink != null) satsumaLink.SatsumaCommand(words.Length > 1 ? words[1].ToLower() : "", words.Length > 2 ? string.Join(" ", words, 2, words.Length - 2) : "");
                         else SpikeLog.Write("cmd: no PlayerLink");
                         break;
                     case "garage":  // "garage restart": the Satsuma bay as after MSC restarted with parts in it

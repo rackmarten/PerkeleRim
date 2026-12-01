@@ -89,6 +89,7 @@ namespace PerkeleRim.Game
         // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them.
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
+        SatsumaReady ready;
         VehicleLink[] vehicles;
         BeerGift beer;  // spike "beer" only
         ShelfStocker shelves;
@@ -187,8 +188,10 @@ namespace PerkeleRim.Game
             satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, log);
             satsuma.LeftAlone = true;
             satsuma.TankPath = SatsumaModel.TankPath;
+            satsuma.Petrol = true;
             vehicles = new[] { van, moped, kekmet, gifu, satsuma };
             satsumaParts = new SatsumaParts(log);
+            ready = new SatsumaReady(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
             beer = new BeerGift(log);
             shelves = new ShelfStocker(island, ground, log);
@@ -250,8 +253,10 @@ namespace PerkeleRim.Game
         }
 
         // Spike command "satsuma": "satsuma" lists its parts, "satsuma here" brings it in front of the
-        // player as it is, "satsuma half" puts half its parts on, "satsuma bare" takes them off.
-        public void SatsumaCommand(string what)
+        // player as it is, "satsuma half" puts half its parts on, "satsuma bare" takes them off, "satsuma
+        // ready" builds it whole and makes it run as far as MSC allows (SatsumaReady), "satsuma remove <words>"
+        // takes the parts named like that off.
+        public void SatsumaCommand(string what, string rest = "")
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
@@ -264,6 +269,8 @@ namespace PerkeleRim.Game
                 case "half": StartCoroutine(satsumaParts.Assemble(SatsumaModel.HalfBuilt)); break;
                 case "full": StartCoroutine(satsumaParts.AssembleAll()); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
+                case "ready": StartCoroutine(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll())); break;
+                case "remove": ready.Remove(satsuma.Car, rest); break;
                 default: satsumaParts.Dump(); break;
             }
         }

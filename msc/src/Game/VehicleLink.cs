@@ -106,6 +106,8 @@ namespace PerkeleRim.Game
         // The object whose Data FSM holds the tank's level, when it isn't the vehicle's own FuelTank child:
         // the Satsuma's tank is a part, its level in MSC's database (Database/DatabaseMechanics/FuelTank).
         public string TankPath { get; set; }
+        // Burns MSC's 98 (the Satsuma), filled from its 98 pump; the rest burn diesel.
+        public bool Petrol { get; set; }
         Transform tankObject;  // TankPath found
         float capLimit;  // Fuel.PourLimit read from the cap trigger, 0 = none
         bool capRead;    // read, or nothing to read
