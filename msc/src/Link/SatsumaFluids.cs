@@ -21,6 +21,13 @@ namespace PerkeleRim
             public float Amount;        // litres (or charge) put in: without MaxVariable, or with it unreadable
         }
 
+        // The battery: hung on the car as the loose part itself (pivot_battery), put on through trigger_battery; its
+        // own bolts and the terminals' (battery_terminal_plus/minus(xxxxx), BoltCheck) want turning in.
+        public const string Battery = "battery(Clone)";
+        public const string BatteryTrigger = "trigger_battery";
+        public static bool BatteryBolt(string pathBelowCar) =>
+            pathBelowCar != null && (pathBelowCar.IndexOf(Battery + "/", StringComparison.Ordinal) >= 0 || pathBelowCar.IndexOf("battery_terminal", StringComparison.Ordinal) >= 0);
+
         public static readonly Fill[] Fills =
         {
             new Fill { Name = "oil", Path = "Database/DatabaseMotor/Oilpan", Fsm = "Data", Variable = "Oil", Amount = 3f },
@@ -30,7 +37,7 @@ namespace PerkeleRim
             new Fill { Name = "clutch fluid", Path = "Database/DatabaseMechanics/ClutchMasterCylinder", Fsm = "Data", Variable = "ClutchFluid", Amount = 0.5f },
             new Fill { Name = "fuel", Path = SatsumaModel.TankPath, Fsm = "Data", Variable = "FuelLevel", MaxVariable = "MaxCapacity", Amount = 36f },
             new Fill { Name = "gasoline in it", Path = SatsumaModel.TankPath, Fsm = "Data", Variable = "FluidGasoline", MaxVariable = "MaxCapacity", Amount = 36f },
-            new Fill { Name = "battery", Path = "battery(Clone)", OnCar = true, Fsm = "Use", Variable = "Charge", MaxVariable = "ChargeMax", Amount = 125f },
+            new Fill { Name = "battery", Path = Battery, OnCar = true, Fsm = "Use", Variable = "Charge", MaxVariable = "ChargeMax", Amount = 125f },
             new Fill { Name = "battery in the database", Path = "Database/PartsStatus/Battery", Fsm = "Data", Variable = "Charge", Amount = 125f },
         };
 

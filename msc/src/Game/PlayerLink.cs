@@ -274,7 +274,7 @@ namespace PerkeleRim.Game
                 case "half": StartCoroutine(satsumaParts.Assemble(SatsumaModel.HalfBuilt)); break;
                 case "full": StartCoroutine(satsumaParts.AssembleAll()); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
-                case "ready": StartCoroutine(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll())); break;
+                case "ready": StartCoroutine(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll(), satsumaParts.Assemble)); break;
                 case "remove": ready.Remove(satsuma.Car, rest); break;
                 default: satsumaParts.Dump(); break;
             }

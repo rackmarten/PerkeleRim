@@ -11,7 +11,9 @@ namespace PerkeleRim.Game
     // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
     // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
     // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
-    // whether it starts, from its parts, wiring, fluids and fuel. Also "satsuma remove <words>": the parts on
+    // whether it starts, from its parts, wiring, fluids and fuel. The battery goes on first if the build left it off
+    // (MSC's own Assembly, as "fit trigger_battery" does), its bolts and the terminals' turned in by MSC's TIGHTEN.
+    // Also "satsuma remove <words>": the parts on
     // the car with those words in their name taken off through their Removal FSM (the battery, for a car that
     // won't start).
     public class SatsumaReady
@@ -25,12 +27,29 @@ namespace PerkeleRim.Game
             this.log = log;
         }
 
-        // build: the steps that put the parts on (SatsumaParts.AssembleAll), then the rest here.
-        public IEnumerator Ready(Func<Transform> car, IEnumerator build)
+        // build: the steps that put the parts on (SatsumaParts.AssembleAll); fit: SatsumaParts.Assemble, for the
+        // battery; then the rest here.
+        public IEnumerator Ready(Func<Transform> car, IEnumerator build, Func<string[], IEnumerator> fit)
         {
             while (build.MoveNext()) yield return build.Current;
             var root = car();
             if (root == null) { log("satsuma ready: not found"); yield break; }
+            if (Below(root, SatsumaFluids.Battery) == null)
+            {
+                var steps = fit(new[] { SatsumaFluids.BatteryTrigger });
+                while (steps.MoveNext()) yield return steps.Current;
+                for (int i = 0; i < 30; i++) yield return null;  // a part counts as on once it stayed hung
+            }
+            var battery = Below(root, SatsumaFluids.Battery);
+            var bolts = new List<PlayMakerFSM>();
+            foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
+                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.BatteryBolt(Path(fsm.transform, root))) bolts.Add(fsm);
+            for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
+            {
+                foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
+                yield return new WaitForSeconds(0.35f);
+            }
+            log($"satsuma ready: battery {(battery != null ? "on the car" : "not on the car (none loose at home or on the island?)")}, {bolts.Count} of its and its terminals' bolts turned in");
             int wired = 0;
             for (int pass = 0; pass < WiringPasses; pass++)
             {
@@ -87,6 +106,13 @@ namespace PerkeleRim.Game
                 said.Add($"{f.Name} {was:0.##} -> {value.Value:0.##}");
             }
             log("satsuma ready: " + string.Join(", ", said.ToArray()));
+        }
+
+        static string Path(Transform t, Transform root)
+        {
+            var path = t.name;
+            for (var p = t.parent; p != null && p != root; p = p.parent) path = p.name + "/" + path;
+            return path;
         }
 
         static GameObject Below(Transform car, string name)

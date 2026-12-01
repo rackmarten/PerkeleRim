@@ -36,6 +36,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheBatterysBoltsAreItsOwnAndTheTerminals()
+        {
+            Assert.That(SatsumaFluids.BatteryBolt("MiscParts/pivot_battery/battery(Clone)/Bolts/BoltPM"));
+            Assert.That(SatsumaFluids.BatteryBolt("Wiring/battery_terminal_plus(xxxxx)/Bolts/BoltPM"));
+            Assert.That(SatsumaFluids.BatteryBolt("MiscParts/radiator(xxxxx)/Bolts/BoltPM"), Is.False);
+        }
+
+        [Test]
         public void RemovePicksPartsWithEveryWord()
         {
             Assert.That(SatsumaFluids.NameHas("battery(Clone)", new[] { "battery" }));
