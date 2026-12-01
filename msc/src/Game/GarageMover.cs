@@ -55,6 +55,7 @@ namespace PerkeleRim.Game
         GarageDone? unsent;  // an answer the ring had no room for
         bool bodyPlaced;  // this MSC session has set the body down over the pit (or seen it placed)
         bool laidOut;     // this MSC session has laid the bay out: parts on the island since are where Kumpo left them
+        GarageMessages.Request? lastBay;  // the latest GarageBay: where the garage's raised floor is
         readonly HashSet<Rigidbody> fresh = new HashSet<Rigidbody>();  // seen in MSC's own map or in hand this session, or restored by a load
         readonly HashSet<Rigidbody> heldWhenTaken = new HashSet<Rigidbody>();  // kinematic by Keep when MSC's hand took it
 
@@ -94,6 +95,7 @@ namespace PerkeleRim.Game
             }
             if (pending.Count == 0) since = Time.realtimeSinceStartup;
             pending.Add(r);
+            lastBay = r;
             log($"garage: asked for {What(r.What)} for gen {r.Generation}");
         }
 
@@ -596,7 +598,7 @@ namespace PerkeleRim.Game
                 // A held part waits for the surface it lay on, not just any ground: the garage's floor stands
                 // well above the terrain, and after a load the terrain under a part can come before the chunk
                 // with its floor tile (it fell through to the ground). After GroundWait any ground will do.
-                if (ground.HasValue && k.Held && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
+                if (ground.HasValue && k.Held && UnderHall(t.position) && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
                 if (ground.HasValue)
                 {
                     if (k.Held) Hold(k, false);
@@ -662,7 +664,7 @@ namespace PerkeleRim.Game
             // Its ground may not be there yet (the bay's chunks after a load): held where the save had it
             // until the surface it lay on is (the terrain far under the garage's floor isn't).
             var ground = findGround(body.transform.position);
-            if (!ground.HasValue || !RestsOn(body.transform.position, ground.Value)) Hold(k, true);
+            if (!ground.HasValue || (UnderHall(body.transform.position) && !RestsOn(body.transform.position, ground.Value))) Hold(k, true);
             else if (wasHeld) body.isKinematic = false;
             return true;
         }
@@ -688,8 +690,17 @@ namespace PerkeleRim.Game
             log($"garage: as after a restart, {moved} parts on the island moved 30 m and forgotten");
         }
 
+        // Whether p is over the garage's raised floor (or its ramps), where the terrain under the floor can arrive
+        // first; anywhere else any ground will do. Not knowing where the garage is yet, assume it is.
+        bool UnderHall(Vector3 p)
+        {
+            if (!lastBay.HasValue) return true;
+            var b = ToBay(lastBay.Value, p);
+            return Math.Abs(b.x) < SatsumaBay.FloorHalfX + 3000f && Math.Abs(b.y) < SatsumaBay.FloorHalfY + 100f;
+        }
+
         // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only
-        // the island's surfaces count, so a held part lying on a vehicle waits GroundWait before it's let go.
+        // the island's surfaces count, so a held part lying on a vehicle in the garage waits GroundWait.
         static bool RestsOn(Vector3 p, Vector3 ground) => p.y - ground.y < RestNear && p.y - ground.y > -RestNear;
 
         static void Hold(Kept k, bool hold)
@@ -722,15 +733,14 @@ namespace PerkeleRim.Game
         // ---- The vehicles ----
 
         // Where each goes, in the hall's frame (Skyrim units, heading from the hall's +X): the van onto its
-        // pit, the rest in a row on the ground beside the ramp, about 190 to 240 below the hall's raised
-        // floor (tools/esp-gen prints the heights; MSC parks each on the surface nearest that height).
+        // pit, the rest onto their spots on the ground beside the Satsuma's ramp (SatsumaBay.VehicleSpots).
         static readonly string[] SpotNames = { "Hayosiko", "Jonnez", "Kekmet", "Gifu" };
         static readonly float[][] Spots =
         {
             new[] { SatsumaBay.VanX, SatsumaBay.VanY, 0f, 0f },
-            new[] { 1500f, -150f, -194f, 0f },
-            new[] { 1900f, -150f, -239f, 0f },
-            new[] { 2300f, -200f, -238f, 0f },
+            new[] { SatsumaBay.VehicleSpots[0][0], SatsumaBay.VehicleSpots[0][1], SatsumaBay.VehicleSpots[0][2], 0f },
+            new[] { SatsumaBay.VehicleSpots[1][0], SatsumaBay.VehicleSpots[1][1], SatsumaBay.VehicleSpots[1][2], 0f },
+            new[] { SatsumaBay.VehicleSpots[2][0], SatsumaBay.VehicleSpots[2][1], SatsumaBay.VehicleSpots[2][2], 0f },
         };
 
         int BringVehicles(GarageMessages.Request r)

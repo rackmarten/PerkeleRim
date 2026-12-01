@@ -230,6 +230,27 @@ namespace PerkeleRim.Tests
             Assert.That(SectionOf("hubcap(Clone)"), Is.EqualTo(SatsumaBay.Section.Body));
         }
 
+        [Test]
+        public void TheVehiclesSpotsAndTheScenariosGroundStayOffTheHallAndTheRamps()
+        {
+            var spots = SatsumaBay.VehicleSpots.Select((s, i) => (s[0], s[1], SatsumaBay.VehicleHalfLength[i], SatsumaBay.VehicleHalfWidth[i])).ToList();
+            spots.Add((SatsumaBay.OpenGround[0], SatsumaBay.OpenGround[1], 60f, 60f));
+            const float margin = 40f;
+            foreach (var (x, y, halfLength, halfWidth) in spots)
+            {
+                Assert.That(x - halfLength > SatsumaBay.FloorHalfX + margin || Math.Abs(y) - halfWidth > SatsumaBay.FloorHalfY + margin, Is.True, $"({x}, {y}) in the hall");
+                foreach (var lane in SatsumaBay.PitY)
+                    Assert.That(x + halfLength < SatsumaBay.FloorHalfX || Math.Abs(y - lane) - halfWidth > SatsumaBay.RampHalfWidth + margin, Is.True, $"({x}, {y}) on the ramp into the lane at {lane}");
+            }
+            for (int a = 0; a < spots.Count; a++)
+                for (int b = a + 1; b < spots.Count; b++)
+                {
+                    bool apartX = Math.Abs(spots[a].Item1 - spots[b].Item1) > spots[a].Item3 + spots[b].Item3 + margin;
+                    bool apartY = Math.Abs(spots[a].Item2 - spots[b].Item2) > spots[a].Item4 + spots[b].Item4 + margin;
+                    Assert.That(apartX || apartY, Is.True, $"spots {a} and {b} overlap");
+                }
+        }
+
         static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
 
         // The front kerb lies along the open front everywhere but in the ramps' openings.

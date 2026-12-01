@@ -7,8 +7,8 @@
     // On the open grass south of the garage's shack, facing north first: the van called in front of him, where it's
     // out of the way of the dashes south (hitbox.json leaves it south of here).
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15700" },
-    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos x 15225" },
+    { "cmd": "console", "command": "player.setpos y -13867" },
     { "cmd": "console", "command": "player.setpos z -4650" },
     { "cmd": "console", "command": "player.setangle z 0" },
     { "cmd": "wait", "seconds": 2 },
@@ -17,8 +17,8 @@
     { "label": "the van stops the dash", "cmd": "pr.shout", "words": 3, "expect": "moved < 10" },
     // Then south, onto open grass.
     { "label": "Skyrim takes Kumpo again", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15700" },
-    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos x 15225" },
+    { "cmd": "console", "command": "player.setpos y -13867" },
     { "cmd": "console", "command": "player.setpos z -4650" },
     { "cmd": "console", "command": "player.setangle z 180" },
     { "cmd": "wait", "seconds": 2 },

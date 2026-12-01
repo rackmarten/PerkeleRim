@@ -37,8 +37,8 @@
 
     // The van called on the open grass south of the shack (Skyrim takes Kumpo there, MSC takes him again).
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15700" },
-    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos x 15225" },
+    { "cmd": "console", "command": "player.setpos y -13867" },
     { "cmd": "console", "command": "player.setpos z -4650" },
     { "cmd": "console", "command": "player.setangle z 180" },
     { "cmd": "wait", "seconds": 2 },

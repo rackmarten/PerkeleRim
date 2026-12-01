@@ -128,13 +128,19 @@ sealed class Layout
     {
         var fixedIds = new HashSet<uint>(Pieces.Where(p => p.Id != null).Select(p => Convert.ToUInt32(p.Id, 16)));
         var names = new HashSet<string>();
+        var usedIds = new HashSet<uint>();
         var free = ranges.SelectMany(r => Enumerable.Range((int)r.From, (int)(r.To - r.From + 1)).Select(i => (uint)i)).Where(i => !fixedIds.Contains(i)).GetEnumerator();
         var result = new List<(Piece, PlacedObject)>();
         foreach (var p in Pieces)
         {
             if (!names.Add(p.Name)) throw new InvalidDataException($"layout: the name {p.Name} twice");
             uint id;
-            if (p.Id != null) id = Convert.ToUInt32(p.Id, 16);
+            if (p.Id != null)
+            {
+                id = Convert.ToUInt32(p.Id, 16);
+                if (!ranges.Any(r => id >= r.From && id <= r.To)) throw new InvalidDataException($"layout: {p.Name}'s id 0x{id:X3} outside the garage site's ranges");
+                if (!usedIds.Add(id)) throw new InvalidDataException($"layout: the id 0x{id:X3} twice");
+            }
             else if (free.MoveNext()) id = free.Current;
             else throw new InvalidDataException("layout: more pieces than form ids for them");
             var placed = new PlacedObject(new FormKey(self, id), SkyrimRelease.SkyrimSE)

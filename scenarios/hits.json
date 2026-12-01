@@ -7,8 +7,8 @@
     // Open grass south of the garage's shack (the starter save wakes Kumpo inside it, and thrown bottles would hit its
     // planks), facing south, away from the buildings. Skyrim takes him for the move, MSC takes him again there.
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15700" },
-    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos x 15225" },
+    { "cmd": "console", "command": "player.setpos y -13867" },
     { "cmd": "console", "command": "player.setpos z -4650" },
     { "cmd": "console", "command": "player.setangle z 180" },
     { "cmd": "wait", "seconds": 2 },

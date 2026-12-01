@@ -8,7 +8,7 @@ exited or hung.
 
 Every one starts from the session's default start, the starter save `PerkeleRim-Kumpo` with Kumpo handed to My Summer
 Car (he wakes by the bed in the garage), and runs in any order: the ones that need room first move him onto the
-open grass south of the garage's ramp (Skyrim takes him back, `player.setpos`, MSC takes him again there). Nothing is saved in
+open grass north of the garage's ramps, Skyrim world (15225, -13867) (Skyrim takes him back, `player.setpos`, MSC takes him again there). Nothing is saved in
 either game.
 
 | File | What it checks | Time from a running session |

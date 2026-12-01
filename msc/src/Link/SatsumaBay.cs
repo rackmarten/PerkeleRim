@@ -18,8 +18,8 @@ namespace PerkeleRim
         // floor raised on a stone foundation high enough that the landscape's grass shows through neither
         // the floor nor the pits' (tools/esp-gen picks the height from the terrain). The Satsuma's lane on
         // the left (+Y), the van's on the right (-Y), an inspection pit under each, shelves by section
-        // along the walls, the bed in the back corner on the van's side, and a ramp from the road up into
-        // the Satsuma's lane at the open front.
+        // along the walls, the bed in the back corner on the van's side, and a railed ramp from the road's
+        // edge up into each lane at the open front.
 
         // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
         // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
@@ -127,6 +127,21 @@ namespace PerkeleRim
 
         // The van's spot over its own pit (the garage's van marker): its middle, nose out.
         public const float VanX = -200f, VanY = -LaneY;
+
+        // Where the garage board's "Bring all vehicles home" parks the moped, the Kekmet and the Gifu: on the
+        // open ground left of the Satsuma's ramp, nose out (x, y, and the ground's height from the floor:
+        // tools/esp-gen checks it against the terrain). MSC parks each on the surface nearest that height.
+        public static readonly float[][] VehicleSpots =
+        {
+            new[] { 1000f, 700f, -233f },   // Jonnez
+            new[] { 1350f, 720f, -233f },   // Kekmet
+            new[] { 1850f, 650f, -253f },   // Gifu
+        };
+        public static readonly float[] VehicleHalfLength = { 70f, 140f, 265f }, VehicleHalfWidth = { 25f, 65f, 90f };
+
+        // Open ground the test scenarios put Kumpo on (scenarios/README.md), clear of the hall, its ramps
+        // and the vehicles' spots: Skyrim world (15225, -13867).
+        public static readonly float[] OpenGround = { 1932f, 1000f };
 
         // Room kept free for the floor jack (about 1 m of floor beside the Satsuma's front left wheel) and
         // the engine hoist (about 1.5 m in front of its nose, its legs rolling under the front): no slot,
