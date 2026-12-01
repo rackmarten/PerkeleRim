@@ -56,8 +56,6 @@ namespace PerkeleRim::HeldDrinkView
         void Drop(const char* a_why)
         {
             if (state.node && state.node->parent) {
-                ModelView::Unlit(state.node.get());
-                state.lit = 0;
                 state.node->parent->DetachChild(state.node.get());
                 SKSE::log::info("held drink: {:08X} out of the hand ({})", state.form, a_why);
             }
@@ -139,12 +137,12 @@ namespace PerkeleRim::HeldDrinkView
 
         if (state.node->parent != scene) {
             if (state.node->parent) {
-                ModelView::Unlit(state.node.get());  // the first-person 3D isn't lit by the world's lights
-                state.lit = 0;
                 state.node->parent->DetachChild(state.node.get());
             }
             state.node->name = kNodeName;
             scene->AttachChild(state.node.get(), true);
+            ModelView::Rehome(state.node.get());  // another scene (the world's or the first-person 3D): registered again there
+            state.lit = 0;
             SKSE::log::info("held drink: {:08X} hangs in {} ({}), scale {:.2f}", state.form, scene->name.c_str(),
                 state.world == 1 ? "the world's scene" : "the first-person 3D", local.scale);
         }

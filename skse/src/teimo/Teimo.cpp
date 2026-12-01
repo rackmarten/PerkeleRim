@@ -156,7 +156,6 @@ namespace PerkeleRim::Teimo
                 return state.node != nullptr;
             }
             if (state.node && state.node->parent) {
-                ModelView::Unlit(state.node.get());
                 state.node->parent->DetachChild(state.node.get());
             }
             state.node = node;
@@ -292,6 +291,7 @@ namespace PerkeleRim::Teimo
                 state.node->parent->DetachChild(state.node.get());
             }
             scene->AttachChild(state.node.get(), true);
+            ModelView::Rehome(state.node.get());  // under another cell's node: the lights there
             state.lit = 0;
         }
         // His body hidden once his model is up, and again now and then (a head or gear loading late).

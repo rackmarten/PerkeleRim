@@ -69,7 +69,6 @@ namespace PerkeleRim::VehicleView
         void PutBack(Parts& a_parts, PartNode& a_part)
         {
             a_part.node->SetAppCulled(true);
-            ModelView::Unlit(a_part.node.get());
             if (a_part.node->parent) {
                 a_part.node->parent->DetachChild(a_part.node.get());
             }
@@ -341,7 +340,6 @@ namespace PerkeleRim::VehicleView
                 return a_view.node != nullptr;
             }
             if (a_view.node && a_view.node->parent) {
-                ModelView::Unlit(a_view.node.get());
                 a_view.node->parent->DetachChild(a_view.node.get());
             }
             LampsOff(a_view);
@@ -365,7 +363,11 @@ namespace PerkeleRim::VehicleView
                     a_view.node->parent->DetachChild(a_view.node.get());
                 }
                 scene->AttachChild(a_view.node.get(), true);
+                ModelView::Rehome(a_view.node.get());  // its part nodes with it: registered again with the lights there
                 a_view.lit = 0;
+                for (auto& [id, part] : satsumaParts.nodes) {
+                    part.lit = 0;
+                }
                 SKSE::log::info("vehicle view: {} attached under {}", a_name, scene->name.c_str());
             }
         }
@@ -416,9 +418,9 @@ namespace PerkeleRim::VehicleView
         if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
             if (ModelView::Lit(view.node.get())) {
                 view.lit = ModelView::LitEpoch();
-                if (a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it came along
+                if (a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it and shown came along
                     for (auto& [id, part] : satsumaParts.nodes) {
-                        if (part.node->parent == view.node.get()) {
+                        if (part.node->parent == view.node.get() && !part.node->GetAppCulled()) {
                             part.lit = view.lit;
                         }
                     }

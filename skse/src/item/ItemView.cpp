@@ -44,7 +44,6 @@ namespace PerkeleRim::ItemView
             if (!a_item.node) {
                 return;
             }
-            ModelView::Unlit(a_item.node.get());
             if (a_item.node->parent) {
                 a_item.node->parent->DetachChild(a_item.node.get());
             }
@@ -140,8 +139,9 @@ namespace PerkeleRim::ItemView
             const bool visible = (pose.flags & Protocol::kItemVisible) != 0;
             item.node->SetAppCulled(!visible || state.covered);
             if (scene && item.node->parent != scene) {
-                if (item.node->parent) {
+                if (item.node->parent) {  // from another scene parent (a cell's node), not out of its pool: the lights there
                     item.node->parent->DetachChild(item.node.get());
+                    ModelView::Rehome(item.node.get());
                 }
                 scene->AttachChild(item.node.get(), true);
                 item.lit = 0;

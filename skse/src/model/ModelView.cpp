@@ -506,10 +506,11 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // The nodes Lit registered this epoch, so the same node isn't registered twice while it stays
-        // attached. Measured in game: AttachObject leaves ShadowSceneNode::litGeometry empty and puts the
-        // shapes found under the node at that moment into the lights' own lists, so a node attached later
-        // below a registered one (a part under the body) needs a call of its own. Main thread only.
+        // The nodes Lit registered this epoch. Measured in game: AttachObject leaves
+        // ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at that moment, and a light
+        // placed later still lights them, so a node needs it once: a node back from its pool (a part, an item, a bolt
+        // swapped to its lit look and back) isn't registered again, which would add its shapes to every light in range
+        // once more (the lights' lists hold them until the light goes). Main thread only.
         std::unordered_set<RE::NiAVObject*> registered;
         std::uint32_t                       registeredEpoch = 0;
     }
@@ -527,21 +528,18 @@ namespace PerkeleRim::ModelView
         if (!registered.insert(a_node).second) {
             return true;
         }
-        const auto before = LightShapes();
+        const auto before = Lights().shapes;
         scene->AttachObject(a_node);
         static int logged = 0;
         if (logged < 20) {
             logged++;
-            SKSE::log::info("model view: lit {} ({}), the lights' shapes {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before, LightShapes());
+            SKSE::log::info("model view: lit {} ({}), the lights' shapes {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before, Lights().shapes);
         }
         return true;
     }
 
-    void Unlit(RE::NiAVObject* a_node)
+    void Rehome(RE::NiAVObject* a_node)
     {
-        // The game has no counterpart to AttachObject that CommonLib wraps: a node off the scene isn't drawn, so the
-        // lights' lists keep its shapes harmlessly until they update. Only forgotten here, so it is registered again
-        // once it is back (the shapes it has then).
         for (auto it = registered.begin(); it != registered.end();) {
             it = Below(*it, a_node) ? registered.erase(it) : std::next(it);
         }
@@ -551,20 +549,37 @@ namespace PerkeleRim::ModelView
 
     void OnGameLoaded() { litEpoch++; }
 
-    std::size_t LightShapes()
+    LightStats Lights()
     {
-        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        std::size_t shapes = 0;
-        if (scene) {
-            for (const auto& light : scene->GetRuntimeData().activeLights) {
-                if (light) {
-                    for ([[maybe_unused]] const auto& shape : light->geomList) {
-                        shapes++;
-                    }
+        LightStats stats;
+        auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!scene) {
+            return stats;
+        }
+        auto&      data = scene->GetRuntimeData();
+        const auto count = [&](RE::BSLight* a_light) {
+            if (!a_light) {
+                return;
+            }
+            stats.lights++;
+            std::unordered_set<const RE::BSTriShape*> seen;
+            for (const auto& shape : a_light->geomList) {
+                stats.shapes++;
+                if (!seen.insert(shape.get()).second) {
+                    stats.duplicates++;
+                }
+                if (!Below(shape.get(), scene)) {
+                    stats.stale++;  // not in the scene: detached, its parent chain stops short
                 }
             }
+        };
+        for (const auto& light : data.activeLights) {
+            count(light.get());
         }
-        return shapes;
+        for (const auto& light : data.activeShadowLights) {
+            count(light.get());
+        }
+        return stats;
     }
 
     std::size_t LitCount()

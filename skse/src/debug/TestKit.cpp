@@ -1110,9 +1110,9 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddCommand("pr.lit", "[mark=1]",
-                "Skyrim's lit geometry list (ShadowSceneNode::litGeometry, what its placed lights test): how many entries now, and with "
-                "mark=1 remembered, so later calls say how much it grew since (grown): MSC's models are registered once and taken out "
-                "when they leave the scene, so a part pooled and put back, or a cell change, leaves it where it was",
+                "Skyrim's placed lights' own shape lists (active and shadow lights, all together): lights, lightShapes, duplicates (a shape a light lists twice), stale (shapes no longer in the scene), litGeometry's size (count, stays 0); with "
+                "mark=1 remembered, so later calls say how much they grew since (lightShapesGrown, grown): MSC's models are registered once per load, "
+                "not again when a pooled node comes back, so round trips through the pool don't grow them",
                 [](Call& a_call) -> Json {
                     static std::size_t mark = 0;
                     const auto         count = ModelView::LitCount();
@@ -1120,12 +1120,14 @@ namespace PerkeleRim::TestKit
                         mark = count;
                     }
                     static std::size_t shapesMark = 0;
-                    const auto         shapes = ModelView::LightShapes();
+                    const auto         lights = ModelView::Lights();
                     if (a_call.Flag("mark")) {
-                        shapesMark = shapes;
+                        shapesMark = lights.shapes;
                     }
                     return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) },
-                        { "lightShapes", static_cast<double>(shapes) }, { "lightShapesGrown", static_cast<double>(shapes) - static_cast<double>(shapesMark) } };
+                        { "lights", static_cast<double>(lights.lights) }, { "lightShapes", static_cast<double>(lights.shapes) },
+                        { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
+                        { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.

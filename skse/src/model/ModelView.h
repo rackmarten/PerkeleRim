@@ -29,23 +29,32 @@ namespace PerkeleRim::ModelView
     // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
     // world bound is where it is): when it is first drawn after being attached anew (a part's node
     // from the pool, a vehicle under another cell's node). The game takes the shapes under a_node at
-    // that moment, so a node attached later below a registered one needs its own call; the same node
-    // twice (until Unlit or a load) is registered once. Main thread only, as are the scene's lists.
+    // that moment, and lights placed later find them too, so a node is registered once per load: a
+    // node back from its pool isn't again (that would add its shapes to the lights in range once
+    // more), while a node attached later below a registered one needs its own call. Main thread only,
+    // as are the scene's lists.
     // Returns false when nothing could be registered (no scene yet): the caller asks again.
     bool Lit(RE::NiAVObject* a_node);
-    // For a node leaving the world's scene (a part's node back to its pool, an item put away, a
-    // replaced vehicle, the held drink going to the first-person 3D): forgotten, so Lit registers it
-    // again when it is back. The game has no counterpart to AttachObject that CommonLib wraps; a
-    // node off the scene isn't drawn, and the lights' lists keep its shapes until they update.
-    void Unlit(RE::NiAVObject* a_node);
+    // For a node hung under another scene parent (a vehicle or Teimo under another cell's node, an
+    // item moved there, the held drink into the world's scene): it and the nodes below it are
+    // registered again at the next Lit, with the lights there. Not for a node merely pooled and back.
+    void Rehome(RE::NiAVObject* a_node);
     // Counts game loads (starts at 1): a load may rebuild the scene's lit geometry list, so a view
     // remembers the epoch it registered a node in and registers it again (Lit skips what's still
     // listed) once this moves on. OnGameLoaded is called on kPostLoadGame.
     std::uint32_t LitEpoch();
     void          OnGameLoaded();
 
-    // How many shapes the active lights hold in their own lists, all together (a round trip must not grow it).
-    std::size_t LightShapes();
+    // The active lights' (and shadow lights') own shape lists, all together, for the test kit: how many
+    // lights and shapes, shapes a light lists twice, and shapes no longer in the scene (detached).
+    struct LightStats
+    {
+        std::size_t lights = 0;
+        std::size_t shapes = 0;
+        std::size_t duplicates = 0;
+        std::size_t stale = 0;
+    };
+    LightStats Lights();
 
     // How many entries the scene's litGeometry has (stays 0: the game doesn't fill it for these).
     std::size_t LitCount();

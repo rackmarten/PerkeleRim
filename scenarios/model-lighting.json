@@ -3,9 +3,10 @@
 // him there: the bay has no lantern of its own yet) light them, as they light the floor. Each is an A/B pair of one paused frame (`ab`): the
 // light on, then put out (`light off` every Skyrim light within reach of the vehicle, held until `light on`); a disc
 // on the vehicle's body has to go darker, and the floor beside it too (the light is there to put out). The placed lights
-// stay for the session (nothing is saved): start a new session to run it again. Then `pr.lit` checks Skyrim's lit geometry
-// list and the lights' own lists don't grow over a round trip of the Satsuma's parts through the pool, and after a load
-// the light, placed again, still lights the car. Before the
+// stay for the session (nothing is saved): start a new session to run it again. Then, with one light placed by the
+// Satsuma held on its stand, three round trips of its parts through the pool: `pr.lit` checks the lights' own shape lists
+// didn't grow (a node back from its pool isn't registered again) and the same light still lights the car; after a load the
+// light, placed again, still lights it. Before the
 // fix (ModelView::Lit) the floor went dark and the cars didn't change. `probe lights` lists the lights near each
 // vehicle first, with how many shapes each lights (`litShapes`).
 // scripts/skytest.ps1 run scenarios/model-lighting.json in a running session (the session's handover has moved the
@@ -49,24 +50,37 @@
         "all"],
       "expect": ["regions.0.delta < -3"] },
 
-    {"label": "a round trip through the pool: every part off (their nodes to the pool, out of the list)", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
-    {"label": "half on (nodes built or taken from the pool, registered)", "cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"label": "half built, the body on its stand and held (each round trip below puts it back there)", "cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
     {"cmd": "pr.garage.ask", "what": "stand"},
     {"cmd": "pr.send", "line": "freeze SATSUMA"},
-    {"cmd": "wait", "seconds": 1},
-    {"label": "Skyrim's lit geometry and the lights' own lists, marked with half the parts on", "cmd": "pr.lit", "mark": true, "expect": ["lightShapes > 0"]},
-    {"cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
-    {"label": "with every part off, the lists are no longer", "cmd": "pr.lit", "expect": ["lightShapesGrown < 50"]},
-    {"cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
-    {"label": "the body back on its stand (MSC's assembly lets it go) and held", "cmd": "pr.garage.ask", "what": "stand"},
-    {"cmd": "pr.send", "line": "freeze SATSUMA"},
-    {"cmd": "wait", "seconds": 1},
-    {"label": "and the same half on again from the pool: the lists as they were, not longer", "cmd": "pr.lit", "expect": ["lightShapesGrown < 50"]},
-    {"label": "Kumpo beside the Satsuma where it stands now, and a light at his feet again", "cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
+    {"label": "Kumpo beside it, and one light at his feet for the rest", "cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
     {"cmd": "wait", "seconds": 2},
     {"cmd": "console", "command": "player.placeatme 000B15EE"},
     {"cmd": "wait", "seconds": 1},
-    {"label": "the light still lights the Satsuma with its parts back from the pool (its bootlid among them)", "cmd": "ab", "name": "satsuma-light-again",
+    {"label": "the lights' own lists, marked", "cmd": "pr.lit", "mark": true, "expect": ["lightShapes > 0"]},
+    {"label": "that light lights the Satsuma", "cmd": "ab", "name": "satsuma-light-before-trips",
+      "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "regions": [
+        { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
+        { "name": "bootlid", "at": "pr.vehicle:satsuma", "offset": "0,-180,80", "worldRadius": 40 },
+        "all"],
+      "expect": ["regions.0.delta < -3"] },
+    {"label": "three round trips of its parts through the pool (every part off, half on, the body back on its stand)", "cmd": "wait", "seconds": 0.1},
+    {"cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "pr.garage.ask", "what": "stand"},
+    {"cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "the lights' lists no longer than before (a node back from its pool isn't registered again)", "cmd": "pr.lit", "expect": ["lightShapesGrown < 20"]},
+    {"label": "the same light still lights the Satsuma, its parts back from the pool (the bootlid among them)", "cmd": "ab", "name": "satsuma-light-after-trips",
       "b": "light off pr.vehicle:satsuma radius=300", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
       "regions": [
         { "name": "rear", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
