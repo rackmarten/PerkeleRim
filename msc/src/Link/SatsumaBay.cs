@@ -112,8 +112,9 @@ namespace PerkeleRim
             new[] { 300f, -430f, 260f }, new[] { -30f, -430f, 260f }, new[] { -620f, -430f, 260f }, new[] { 350f, 0f, 270f },
         };
         public const float LampFlame = -30f;  // the light, from the lantern's origin
-        public const float LampRadius = 560f;
-        public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 260f;
+        public const float LampRadius = 300f;
+        public const float LampFade = -1.5f;  // its light half as bright as the base's (fade 3)
+        public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 160f;
 
         // The Satsuma: over its pit's front part, nose toward +X (out of the open front) and just past the
         // pit's end (so a radiator is reached from the floor), standing on its own wheels either side of the
@@ -184,7 +185,7 @@ namespace PerkeleRim
             {
                 new[] { "oilpan(Clone)", "exhaust muffler(Clone)" },
                 new[] { "cylinder head(Clone)", "head gasket(Clone)", "rocker shaft(Clone)", "rocker cover(Clone)" },
-                new[] { "timing chain(Clone)", "timing cover(Clone)", "drive gear(Clone)", "engine plate(Clone)" },
+                new[] { "timing chain(Clone)", "", "drive gear(Clone)", "engine plate(Clone)" },  // the timing cover rolled off: on the floor
                 new[] { "water pump(Clone)", "water pump pulley(Clone)", "inspection cover(Clone)", "radiator hose2(Clone)" },
             },
             new[]
@@ -239,16 +240,19 @@ namespace PerkeleRim
         // in the bay frame.
         static readonly float[][] FloorSpots =
         {
-            // the body's panels between the lanes, in front, two rows, long side along X
-            new[] { 150f, 40f, 0f }, new[] { 250f, 40f, 0f }, new[] { 350f, 40f, 0f }, new[] { 450f, 40f, 0f }, new[] { 550f, 40f, 0f },
-            new[] { 160f, -70f, 0f }, new[] { 280f, -70f, 0f }, new[] { 400f, -70f, 0f }, new[] { 520f, -70f, 0f }, new[] { 660f, 40f, 0f },
+            // the body's panels between the lanes, in front, two rows clear of the posts down the middle (the
+            // sheds' edges meet at y 0), long side along X
+            new[] { 150f, 80f, 0f }, new[] { 250f, 80f, 0f }, new[] { 350f, 80f, 0f }, new[] { 450f, 80f, 0f }, new[] { 550f, 80f, 0f },
+            new[] { 160f, -90f, 0f }, new[] { 280f, -90f, 0f }, new[] { 400f, -90f, 0f }, new[] { 520f, -90f, 0f }, new[] { 660f, 80f, 0f },
             // the engine's heavy pieces in front of its shelves
             new[] { 160f, 430f, 0f }, new[] { 290f, 430f, 0f }, new[] { 420f, 430f, 0f },
             // the interior: seats, the rear seat, the dashboard and the subwoofer panel in front of its shelf
             new[] { 540f, 430f, Quarter }, new[] { 620f, 430f, Quarter }, new[] { 700f, 430f, Quarter },
-            new[] { 300f, 150f, 0f }, new[] { 450f, 150f, 0f },
+            new[] { 300f, 170f, 0f }, new[] { 450f, 170f, 0f },
             // suspension and steering: beside the Satsuma, past its shelves
             new[] { -380f, 440f, 0f }, new[] { -300f, 440f, 0f }, new[] { -220f, 440f, 0f }, new[] { -150f, 440f, 0f },
+            // the timing cover (round, it rolled off its board) by the engine's shelves
+            new[] { 100f, 430f, 0f },
             // free, behind the Satsuma's pit
             new[] { -620f, 160f, 0f }, new[] { -620f, 400f, 0f },
         };
@@ -261,6 +265,7 @@ namespace PerkeleRim
             "seat driver(Clone)", "seat passenger(Clone)", "subwoofer panel(Clone)", "seat rear(Clone)", "dashboard(Clone)",
             // round and long: woken on a board they rolled off its open front
             "halfshaft(Clone)", "halfshaft(Clone)", "sub frame(Clone)", "steering column(Clone)",
+            "timing cover(Clone)",
         };
 
         // Free spots past every slot, for parts with nowhere else to go: a grid on the floor behind the
