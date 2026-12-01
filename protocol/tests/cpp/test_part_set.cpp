@@ -108,3 +108,57 @@ TEST_CASE("a set is for one vehicle on one island")
     CHECK_FALSE(PartSets::For(set, Protocol::kVehicleSatsuma, 4));
     CHECK_FALSE(PartSets::For(set, Protocol::kVehicleHayosiko, 3));
 }
+
+TEST_CASE("a bolt's highlight swaps its node like a look and back")
+{
+    const PartSets::Built built{ { 10, 100 }, { 20, 200 } };  // a door and one of its bolts
+    auto                  lit = Set({ { 10, 100 }, { 20, 201 } });
+    lit.parts[1].parent = 10;
+    CHECK(PartSets::IsPiece(lit.parts[1]));
+    CHECK_FALSE(PartSets::IsPiece(lit.parts[0]));
+    CHECK(PartSets::Diff(built, lit).build == std::vector<std::uint32_t>{ 1 });
+    const PartSets::Built litBuilt{ { 10, 100 }, { 20, 201 } };
+    CHECK(PartSets::Diff(litBuilt, Set({ { 10, 100 }, { 20, 200 } })).build == std::vector<std::uint32_t>{ 1 });
+}
+
+TEST_CASE("a pose is the same until it moves, turns or shows otherwise")
+{
+    Protocol::AttachedPart a{};
+    a.rotation[3] = 1.0f;
+    a.translation[0] = 5.0f;
+    a.flags = Protocol::kPartVisible;
+    auto b = a;
+    CHECK(PartSets::SamePose(a, b));
+    b.translation[2] = 0.25f;
+    CHECK_FALSE(PartSets::SamePose(a, b));
+    b = a;
+    b.rotation[0] = 0.1f;
+    CHECK_FALSE(PartSets::SamePose(a, b));
+    b = a;
+    b.flags = 0;
+    CHECK_FALSE(PartSets::SamePose(a, b));
+    b = a;
+    b.model = 7;  // a look isn't a pose
+    CHECK(PartSets::SamePose(a, b));
+}
+
+TEST_CASE("how far a piece moved: its origin and its turn")
+{
+    Protocol::AttachedPart out{};
+    out.rotation[3] = 1.0f;
+    auto in = out;
+    in.translation[0] = 3.0f;
+    in.translation[1] = 4.0f;
+    // a quarter turn about z: (0, 0, sin 45, cos 45)
+    in.rotation[2] = 0.70710678f;
+    in.rotation[3] = 0.70710678f;
+    const auto moved = PartSets::Between(out, in);
+    CHECK(moved.units == doctest::Approx(5.0f));
+    CHECK(moved.degrees == doctest::Approx(90.0f).epsilon(0.001));
+    CHECK(PartSets::Between(in, in).degrees < 0.1f);
+    auto flipped = in;  // q and -q are the same turn
+    for (auto& r : flipped.rotation) {
+        r = -r;
+    }
+    CHECK(PartSets::Between(in, flipped).degrees < 0.1f);
+}
