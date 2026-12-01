@@ -150,7 +150,12 @@ namespace PerkeleRim.Tests
                 Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY - margin));
                 bool onBody = Math.Abs(x - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + margin && Math.Abs(y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + margin;
                 Assert.That(onBody, Is.False, $"({x}, {y}) under the body");
-                Assert.That(InRoom(new[] { SatsumaBay.PitX0, -SatsumaBay.PitHalfWidth, SatsumaBay.PitX1, SatsumaBay.PitHalfWidth }, x, y, margin), Is.False, $"({x}, {y}) over the pit");
+                foreach (var pitY in SatsumaBay.PitY)
+                    Assert.That(InRoom(new[] { SatsumaBay.PitX0, pitY - SatsumaBay.PitHalfWidth, SatsumaBay.PitX1, pitY + SatsumaBay.PitHalfWidth }, x, y, margin), Is.False, $"({x}, {y}) over a pit");
+                Assert.That(InRoom(new[] { SatsumaBay.VanX - 165f, SatsumaBay.VanY - 67f, SatsumaBay.VanX + 165f, SatsumaBay.VanY + 67f }, x, y, margin), Is.False, $"({x}, {y}) under the van");
+                foreach (var stock in SatsumaBay.StockShelves)
+                    Assert.That(InShelf(new SatsumaBay.Shelf(stock.X, -SatsumaBay.ShelfY, 0f), x, y, margin), Is.False, $"({x}, {y}) in a stocked shelf");
+                Assert.That(InRoom(new[] { SatsumaBay.BedX - 90f, SatsumaBay.BedY - 90f, SatsumaBay.BedX + 90f, SatsumaBay.BedY + 90f }, x, y, margin), Is.False, $"({x}, {y}) on the bed");
                 foreach (var shelf in SatsumaBay.Shelves)
                     Assert.That(InShelf(shelf, x, y, margin), Is.False, $"({x}, {y}) in a shelf");
                 Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), x, y, margin), Is.False, $"({x}, {y}) on the board's table");
@@ -174,6 +179,10 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaBay.BodyHalfWidth, Is.GreaterThan(SatsumaBay.PitHalfWidth + 15f), "a bare body's sills on the floor");
             Assert.That(SatsumaBay.PitX0 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
             Assert.That(SatsumaBay.PitX1 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
+            Assert.That(SatsumaBay.PitY, Does.Contain(SatsumaBay.BodyY), "the Satsuma over a pit");
+            Assert.That(SatsumaBay.PitY, Does.Contain(SatsumaBay.VanY), "the van over a pit");
+            Assert.That(SatsumaBay.VanX - 165f, Is.GreaterThan(SatsumaBay.PitX0), "the van clear of its pit's ramp");
+            Assert.That(SatsumaBay.VanX + 165f, Is.LessThanOrEqualTo(SatsumaBay.PitX1 + 40f), "the van's front over the pit's end at most");
         }
 
         [Test]
@@ -191,10 +200,18 @@ namespace PerkeleRim.Tests
                 Assert.That(SatsumaBay.Shelves.Count(s => s.Section == section), Is.GreaterThan(0), $"{section} has no shelf");
                 Assert.That(SatsumaBay.Signs.Count(s => s.Section == section), Is.EqualTo(1), $"{section} has no sign");
             }
-            // A sign hangs flat on a stretch of wall no shelf stands against.
+            // A sign hangs flat on a stretch of wall no shelf stands against, within the wall.
             foreach (var sign in SatsumaBay.Signs)
-                foreach (var shelf in SatsumaBay.Shelves.Where(s => Math.Sign(s.Y) == Math.Sign(sign.Side)))
-                    Assert.That(sign.X > shelf.X + SatsumaBay.ShelfWidth / 2 || sign.X + SatsumaBay.SignLength < shelf.X - SatsumaBay.ShelfWidth / 2, Is.True, $"{sign.Section}'s sign over a shelf");
+            {
+                bool back = sign.Wall == 0;
+                Assert.That(back ? Math.Abs(sign.At) + SatsumaBay.SignLength : Math.Max(Math.Abs(sign.At), Math.Abs(sign.At + SatsumaBay.SignLength)),
+                    Is.LessThanOrEqualTo(back ? SatsumaBay.WallY : SatsumaBay.FloorHalfX), $"{sign.Section}'s sign past its wall");
+                foreach (var shelf in SatsumaBay.Shelves.Where(s => back ? s.X == SatsumaBay.BackShelfX : s.X != SatsumaBay.BackShelfX && Math.Sign(s.Y) == sign.Wall))
+                {
+                    float mid = back ? shelf.Y : shelf.X;
+                    Assert.That(sign.At > mid + SatsumaBay.ShelfWidth / 2 || sign.At + SatsumaBay.SignLength < mid - SatsumaBay.ShelfWidth / 2, Is.True, $"{sign.Section}'s sign over a shelf");
+                }
+            }
         }
 
         [Test]

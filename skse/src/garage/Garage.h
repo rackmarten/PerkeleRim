@@ -3,9 +3,9 @@
 #include "link.h"
 
 // The garage near Whiterun from PerkeleRim.esp (tools/esp-gen): a spawn marker in front of it, a
-// marker where the van parks inside (on the pit), the shack next to it with a wake-up marker by the
-// bed, and the shelf spots MSC stocks. The first handover of every save wakes the player up in the
-// shack (or, with an older ESP, starts in front of the garage), except a new game, whose Helgen skip
+// marker where the van parks inside (over its pit), a wake-up marker by the bed in its back corner,
+// and the shelf spots MSC stocks. The first handover of every save wakes the player up by the bed
+// (or, with an older ESP, starts in front of the garage), except a new game, whose Helgen skip
 // already woke him at the spawn marker (the handover starts there), and a save still in the Helgen
 // cart; the SKSE cosave remembers that it happened, and that the shelves got their stock. Without
 // the ESP loaded everything here reports "no garage". Main thread only.
