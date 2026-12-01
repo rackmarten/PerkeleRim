@@ -13,6 +13,8 @@ namespace PerkeleRim
         {
             public uint Part;    // stable while MSC has the part object, never 0
             public uint Model;   // ModelChunk.model, 0 = not read yet
+            public uint LitModel;  // sent instead of Model while not 0: the bolt MSC's wrench is on, with its highlight
+            public uint Parent;  // a moving piece's part (its Part), 0 = a part
             public bool Visible;
             public Quat Rotation;  // relative to the body, Skyrim space
             public Vec3 Translation;
@@ -36,7 +38,7 @@ namespace PerkeleRim
                     left++;
                     continue;
                 }
-                var part = new AttachedPart { part = e.Part, model = e.Model, flags = e.Visible ? Wire.PartVisible : 0u };
+                var part = new AttachedPart { part = e.Part, model = e.LitModel != 0 ? e.LitModel : e.Model, flags = e.Visible ? Wire.PartVisible : 0u, parent = e.Parent };
                 part.rotation[0] = e.Rotation.x;
                 part.rotation[1] = e.Rotation.y;
                 part.rotation[2] = e.Rotation.z;
@@ -51,7 +53,8 @@ namespace PerkeleRim
         }
 
         // Whether two lists name the same parts with the same models in the same order: the set as
-        // Skyrim builds it is the same (only poses and visibility moved), for logging changes once.
+        // Skyrim builds it is the same (only poses, visibility and a bolt's highlight moved), for
+        // logging changes once.
         public static bool SameSet(IList<Entry> a, IList<Entry> b)
         {
             if (a.Count != b.Count) return false;
