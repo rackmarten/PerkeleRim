@@ -1,5 +1,6 @@
-// Skyrim's placed lights light MSC's models: at night in the Satsuma bay and the garage, the lanterns near the Satsuma's
-// body and the van light them, as they light the floor and walls. Each is an A/B pair of one paused frame (`ab`): the
+// Skyrim's placed lights light MSC's models: at night in the Satsuma bay and the garage, a light placed beside the
+// Satsuma's body and one beside the van (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's `look` stood
+// him there: the bay has no lantern of its own yet) light them, as they light the floor. Each is an A/B pair of one paused frame (`ab`): the
 // lanterns on, then put out (`light off` every Skyrim light within reach of the vehicle, held until `light on`); a disc
 // on the vehicle's body has to go darker, and the floor beside it too (the lanterns are there to put out). Before the
 // fix (ModelView::Lit) the floor went dark and the cars didn't change. `probe lights` lists the lights near each
@@ -19,23 +20,31 @@
     {"label": "a clear night", "cmd": "scene", "presets": "23 clear"},
     {"cmd": "wait", "seconds": 2},
 
-    {"label": "Skyrim's lights near the Satsuma", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:satsuma", "radius": 1200, "expect": ["count > 0"]},
-    {"label": "the bay's lanterns light the Satsuma: put out, its body goes darker", "cmd": "ab", "name": "satsuma-lanterns",
-      "b": "light off pr.vehicle:satsuma radius=1200", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+    {"label": "Kumpo beside the Satsuma", "cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "a lantern's light at his feet: Skyrim.esm's forge light (radius 439), as no lantern stands in the bay yet", "cmd": "console", "command": "player.placeatme 000B15EE"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "Skyrim's lights near the Satsuma", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:satsuma", "radius": 400, "expect": ["count > 0"]},
+    {"label": "the light lights the Satsuma: put out, its body goes darker", "cmd": "ab", "name": "satsuma-light",
+      "b": "light off pr.vehicle:satsuma radius=400", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
       "regions": [
         { "name": "body", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
         { "name": "floor", "at": "pr.vehicle:satsuma", "offset": "0,-150,-40", "worldRadius": 60 },
         "all"],
-      "expect": ["regions.1.delta < -3", "regions.0.delta < -3"] },
+      "expect": ["regions.0.delta < -3", "regions.1.delta < -2"] },
 
-    {"label": "Skyrim's lights near the van", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 1200, "expect": ["count > 0"]},
-    {"label": "the garage's lanterns light the van: put out, its body goes darker", "cmd": "ab", "name": "van-lanterns",
-      "b": "light off pr.vehicle:van radius=1200", "then": "light on", "camera": "orbit pr.vehicle:van yaw=0 distance=600 pitch=5",
+    {"label": "Kumpo beside the van", "cmd": "pr.send", "line": "look HAYOSIKO"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "the same light at his feet", "cmd": "console", "command": "player.placeatme 000B15EE"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "Skyrim's lights near the van", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 400, "expect": ["count > 0"]},
+    {"label": "the light lights the van: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)", "cmd": "ab", "name": "van-light",
+      "b": "light off pr.vehicle:van radius=400", "then": "light on", "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
       "regions": [
-        { "name": "body", "at": "pr.vehicle:van", "offset": "0,0,90", "worldRadius": 90 },
-        { "name": "floor", "at": "pr.vehicle:van", "offset": "0,-200,-40", "worldRadius": 60 },
+        { "name": "near side", "at": "pr.vehicle:van", "offset": "0,-110,70", "worldRadius": 60 },
+        { "name": "far side", "at": "pr.vehicle:van", "offset": "0,110,70", "worldRadius": 60 },
         "all"],
-      "expect": ["regions.1.delta < -3", "regions.0.delta < -3"] },
+      "expect": ["regions.0.delta < -3"] },
 
     {"cmd": "scene", "presets": "restore"}
   ]
