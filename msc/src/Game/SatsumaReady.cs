@@ -8,7 +8,8 @@ namespace PerkeleRim.Game
 {
     // Spike "satsuma ready": the Satsuma built ("satsuma full") and then made to run as far as MSC allows,
     // for testing and filming the drive: every wire MSC offers connected through its own wiring triggers
-    // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble, what clicking a wire end does), the fluids and the
+    // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
+    // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
     // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
     // whether it starts, from its parts, wiring, fluids and fuel. Also "satsuma remove <words>": the parts on
     // the car with those words in their name taken off through their Removal FSM (the battery, for a car that
@@ -36,7 +37,7 @@ namespace PerkeleRim.Game
                 int n = 0;
                 foreach (var fsm in WireEnds(root))
                 {
-                    var state = fsm.Fsm.GetState("Assemble");
+                    var state = fsm.Fsm.GetState(SatsumaFluids.WireDone);
                     if (state == null || SaveSync.SwitchState == null) continue;
                     SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
                     n++;
@@ -50,7 +51,7 @@ namespace PerkeleRim.Game
             var left = new List<string>();
             foreach (var fsm in WireEnds(root)) left.Add(fsm.transform.parent.name + "/" + fsm.name);
             log($"satsuma ready: {wired} wire ends connected, {left.Count} still open{(left.Count > 0 ? ": " + string.Join(", ", left.ToArray()) : "")}");
-            Fill();
+            Fill(root);
         }
 
         // The wire ends MSC offers now: an active trigger under SATSUMA/Wiring/Triggers whose Assemble FSM
@@ -66,12 +67,12 @@ namespace PerkeleRim.Game
         }
 
         // Every fluid, the fuel and the battery's charge to what SatsumaFluids says, each logged.
-        void Fill()
+        void Fill(Transform car)
         {
             var said = new List<string>();
             foreach (var f in SatsumaFluids.Fills)
             {
-                var go = GameObject.Find(f.Path);
+                var go = f.OnCar ? Below(car, f.Path) : GameObject.Find(f.Path);
                 FsmFloat value = null, max = null;
                 if (go != null)
                     foreach (var fsm in go.GetComponents<PlayMakerFSM>())
@@ -86,6 +87,13 @@ namespace PerkeleRim.Game
                 said.Add($"{f.Name} {was:0.##} -> {value.Value:0.##}");
             }
             log("satsuma ready: " + string.Join(", ", said.ToArray()));
+        }
+
+        static GameObject Below(Transform car, string name)
+        {
+            foreach (var t in car.GetComponentsInChildren<Transform>(false))
+                if (t.name == name) return t.gameObject;
+            return null;
         }
 
         // Spike "satsuma remove <words>": each part on the car whose name has all those words, off through

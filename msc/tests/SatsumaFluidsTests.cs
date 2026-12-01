@@ -30,7 +30,8 @@ namespace PerkeleRim.Tests
         {
             Assert.That(SatsumaFluids.WireOpen("State 1"));
             Assert.That(SatsumaFluids.WireOpen("Init"));
-            Assert.That(SatsumaFluids.WireOpen("Assemble"), Is.False);
+            Assert.That(SatsumaFluids.WireOpen("Assemble"), "the tool there, waiting for the use key");
+            Assert.That(SatsumaFluids.WireOpen("Sound"), Is.False);
             Assert.That(SatsumaFluids.WireOpen("Finish assembly"), Is.False);
         }
 

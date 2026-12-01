@@ -729,6 +729,41 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: gaze: held; MSC's prompt '{(prompt != null ? prompt.Value : "?")}'");
         }
 
+        // "watch <seconds> <words>": each state change of the matching FSMs logged with the time and the rpm of the
+        // Drivetrain on its root, at most 60 FSMs, to see where MSC's ignition and starter stop.
+        System.Collections.IEnumerator Watch(float seconds, string[] words)
+        {
+            var watched = new List<PlayMakerFSM>();
+            foreach (var o in Resources.FindObjectsOfTypeAll(typeof(PlayMakerFSM)))
+            {
+                var f = (PlayMakerFSM)o;
+                if (f == null || f.gameObject == null) continue;
+                var head = FullPath(f.transform) + " :: " + f.FsmName;
+                foreach (var w in words)
+                    if (head.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) { watched.Add(f); break; }
+                if (watched.Count >= 60) break;
+            }
+            var last = new string[watched.Count];
+            float start = Time.realtimeSinceStartup;
+            SpikeLog.Write($"cmd: watch: {watched.Count} FSMs for {seconds:0.#} s");
+            while (Time.realtimeSinceStartup - start < seconds)
+            {
+                for (int i = 0; i < watched.Count; i++)
+                {
+                    var f = watched[i];
+                    if (f == null) continue;
+                    var now = f.ActiveStateName;
+                    if (now == last[i]) continue;
+                    last[i] = now;
+                    var drivetrain = f.transform.root.GetComponent<Drivetrain>();
+                    SpikeLog.Write($"watch: {Time.realtimeSinceStartup - start:0.00} s {FullPath(f.transform)} :: {f.FsmName} -> {now}" +
+                        (drivetrain != null ? $" (rpm {drivetrain.rpm:0}, starting {drivetrain.startEngine}, {(drivetrain.enabled ? "on" : "off")})" : ""));
+                }
+                yield return null;
+            }
+            SpikeLog.Write("cmd: watch: done");
+        }
+
         static string Pitch(Transform camera, Transform player, float degrees)
         {
             var pitched = new List<string>();
@@ -1208,6 +1243,10 @@ namespace PerkeleRim.Spike
                     case "autodrive":  // "autodrive 15000 -14000 16000 -14500 kmh=20": the vehicle Kumpo drives taken through those Skyrim x y waypoints by MSC's driving keys; "autodrive off"
                         var driver = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                         if (driver != null) driver.AutoDriveCommand(lines[0].Trim().Substring(9).Trim());
+                        break;
+                    case "watch":  // "watch 10 Knobs/Ignition 250)/Starter": for 10 s every state change of the FSMs whose path :: name has one of those words, with the driven car's rpm
+                        if (words.Length > 2) { float secs; float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs); var w = new string[words.Length - 2]; Array.Copy(words, 2, w, 0, w.Length); StartCoroutine(Watch(secs, w)); }
+                        else SpikeLog.Write("cmd: watch <seconds> <words...>");
                         break;
                     case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
                         StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
