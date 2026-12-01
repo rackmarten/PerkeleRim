@@ -103,6 +103,28 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void AStockBuildLeavesTheAftermarketChoicesOfAPlaceEmpty()
+        {
+            foreach (var t in new[] { "trigger_coilspring_rally_rl", "trigger_long_coilspring_rr", "trigger_shock_rally_fl", "trigger_bucket_seat",
+                         "trigger_bucket_seat_passenger", "trigger_carburator_racing", "trigger_carburator_su", "trigger_racing",
+                         "trigger_racing_muffler", "trigger_exhaust_dual_tip", "trigger_panel_subwoofer" })
+                Assert.That(SatsumaModel.IsAftermarketChoice(t), t);
+            foreach (var t in new[] { "trigger_coilspring_rl", "trigger_shock_fl", "trigger_seat_driver", "trigger_seat_passenger", "trigger_carburator",
+                         "trigger_steel", "trigger_exhaust", "trigger_exhaust_muffler", "trigger_panel_stock", "trigger_steering_wheel",
+                         "TriggerWheelFL_New", "trigger_radiator", "trigger_racing_harness" })
+                Assert.That(SatsumaModel.IsAftermarketChoice(t), Is.False, t);
+            Assert.That(SatsumaModel.IsAftermarketChoice(null), Is.False);
+        }
+
+        [Test]
+        public void BoltsAreBoltsNotAFillerCapsThread()
+        {
+            Assert.That(SatsumaModel.IsBolt("BoltPM"));
+            Assert.That(SatsumaModel.IsBolt("OpenCap"), Is.False);
+            Assert.That(SatsumaModel.IsBolt(null), Is.False);
+        }
+
+        [Test]
         public void HalfBuiltPutsOnEachTriggerOnce()
         {
             Assert.That(SatsumaModel.HalfBuilt, Is.Unique);
