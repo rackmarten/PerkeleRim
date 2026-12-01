@@ -94,7 +94,7 @@ Loading a save hands the player to My Summer Car by itself; if MSC isn't running
 | H (driving) | horn: people in the way run off |
 | F8 (driving) | chase camera for filming, on / off (hides the HUD) |
 | F11 | screenshot of both games, to Screenshots next to Start PerkeleRim.bat |
-| [ / ] / ; / ' (on foot) | call the Jonnez moped / the Hayosiko van / the Kekmet tractor / the Gifu truck: it's parked in front of you, wherever it was |
+| [ / ] / ; / ' / `\` (on foot) | call the Jonnez moped / the Hayosiko van / the Kekmet tractor / the Gifu truck / the Satsuma: it's parked in front of you, wherever it was |
 | Y | puts what Kumpo carries (or looks at) into Skyrim's inventory |
 | 1 to 8 | Skyrim's favorites hotkeys: at first 1 hands, 2 tools, 3 an empty bottle to throw, 4 MSC Beer, 5 to 8 MSC's food; rebind them, or any Skyrim food and drink, in Skyrim's Favorites menu (R on foot) |
 
@@ -119,7 +119,7 @@ No dates, just intentions. What comes next depends a lot on what people enjoy, s
 
 **Next**
 
-- **The Satsuma in the garage**: it comes over from My Summer Car, body and parts, and Kumpo bolts it together in the garage outside Whiterun.
+- **The Satsuma in the garage**: it comes over from My Summer Car, body and parts, Kumpo bolts it together in the garage outside Whiterun, turns the key (it may not start) and drives it down to the Whiterun road.
 - **Teimo in Riverwood**: he turns up with a makeshift stall, starting from scratch, and talks to Kumpo in Finnish the way he does in My Summer Car.
 
 **Later, maybe**
