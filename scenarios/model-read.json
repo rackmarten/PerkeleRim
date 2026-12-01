@@ -7,18 +7,18 @@
 {
   "name": "model-read",
   "steps": [
-    // Open grass south of the garage's shack, as the other scenarios.
+    // Open grass south-east of the garage's ramps, as the other scenarios (north is the van's ramp).
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15700" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
     { "cmd": "console", "command": "player.setpos y -15300" },
     { "cmd": "console", "command": "player.setpos z -4650" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
 
     // The Satsuma on the island, built and bolted, so its body and each part's
     // model are among those read (each part's paint and atlases named by id after the first, v56).
-    // Kumpo faces north-east for it, where no vehicle called later parks (the van comes to the south).
+    // Kumpo faces north-east for it, where no vehicle called later parks (the van comes to the south-east).
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
     { "cmd": "console", "command": "player.setangle z 45" },
     { "cmd": "wait", "seconds": 1 },
@@ -26,7 +26,7 @@
     { "label": "the Satsuma comes", "cmd": "pr.satsuma", "what": "here", "expect": ["drawn == true"] },
     { "label": "the stock car goes on, bolted", "cmd": "pr.satsuma", "what": "full", "expect": ["attached > 20", "allDrawn == true"] },
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
 
@@ -45,7 +45,7 @@
     { "cmd": "screenshot", "name": "van-back", "camera": "orbit pr.vehicle:van yaw=-40 distance=750 pitch=20" },
 
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 0" },
+    { "cmd": "console", "command": "player.setangle z 180" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "the moped comes", "cmd": "pr.call", "vehicle": "moped", "expect": ["drawn == true", "solid == true"] },
@@ -62,7 +62,7 @@
     { "cmd": "screenshot", "name": "kekmet", "camera": "orbit pr.vehicle:kekmet yaw=140 distance=650 pitch=20" },
 
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 270" },
+    { "cmd": "console", "command": "player.setangle z 225" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "the Gifu comes (')", "cmd": "pr.key", "key": 39 },
@@ -71,6 +71,7 @@
     { "cmd": "screenshot", "name": "gifu", "camera": "orbit pr.vehicle:gifu yaw=140 distance=1100 pitch=20" },
     { "cmd": "screenshot", "name": "satsuma", "camera": "orbit pr.vehicle:satsuma yaw=140 distance=600 pitch=20" },
     { "cmd": "screenshot", "name": "all", "camera": "top player distance=2200" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }
