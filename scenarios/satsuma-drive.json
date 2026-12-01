@@ -1,20 +1,24 @@
 // Driving the built Satsuma (docs/PROTOCOL.md "The Satsuma", driving it): the session's handover at the garage moves it
-// over to its bay, "satsuma ready" builds it whole and fills, charges and wires it, Kumpo gets in, turns the key in its
-// ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's engine runs; then the kit's driver
-// (spike autodrive, MSC's own driving keys) takes it out of the garage, down the ramp to the road and about 300 m along
-// it, and back. Probes: the engine running, its speed, the parts on it before and after (none shaken off), the fuel it
-// burned. Pictures from both games at the garage door, on the ramp and on the road. Then the "won't start" step: the
-// battery taken off, the key cranks nothing and the engine stays off.
-// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 15 min, most of it "satsuma ready".
-// The waypoints are Skyrim world units on the garage's ramp and the road to Whiterun's gate (tools/esp-gen prints the
-// garage's layout).
+// over its pit, "satsuma full" builds and bolts it as a stock car, "satsuma ready" fills, charges and wires it, Kumpo
+// gets in, turns the key in its ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's
+// engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) takes it out of the garage, down the
+// Satsuma's ramp to the road, along the road toward Whiterun (east to the signpost, then north, about 130 m) and back
+// to the ramp's foot, about 300 m in all. Probes: the engine running, its speed, the parts on it before and after
+// (none shaken off), the fuel it burned. Pictures from both games at the garage door, on the ramp and on the road.
+// Then the "won't start" step: the battery taken off, the key cranks nothing and the engine stays off.
+// The waypoints are Skyrim world units: the Satsuma's lane line through the ramp (msc/src/Link/SatsumaBay.cs's frame
+// at the bay marker, tools/esp-gen prints the ramp's top and foot) and Skyrim.esm's road pieces from its foot to the
+// signpost and north (RoadStraight01End, RoadCurve90R01, RoadStraight02, RoadCurveLong45R01).
+// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 20 min, most of it the build.
 {
   "name": "satsuma-drive",
   "steps": [
     { "cmd": "wait", "seconds": 15 },
-    { "label": "the Satsuma is at the garage", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
-    { "label": "built whole, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 100"] },
-    { "label": "the parts on it before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10"] },
+    { "label": "the Satsuma is over its pit", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "built and bolted as a stock car", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "the parts on it before the drive (MSC's database)", "cmd": "pr.part", "expect": ["installed > 85"] },
+    { "label": "the Satsuma before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10", "allDrawn == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
 
     // In, the key, and crank.
@@ -33,22 +37,38 @@
     { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 6 },
     { "cmd": "wait", "seconds": 2 },
     { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
-    { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "orbit pr.vehicle:satsuma yaw=160 distance=500 pitch=15" },
+    { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
-    // Out of the garage, down the ramp, along the road and back (waypoints: the garage's door, the ramp's foot,
-    // 300 m along the road toward Whiterun's gate, and back to the ramp's foot).
-    { "cmd": "pr.send", "line": "autodrive ahead 12 kmh=8" },
-    { "cmd": "wait", "seconds": 12 },
+    // Out along the lane line (the car straddles the pit) and halfway down the ramp, slowly.
+    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 kmh=8" },
+    { "cmd": "wait", "seconds": 25 },
+    { "label": "on the ramp, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
     { "label": "on the ramp", "cmd": "screenshot", "name": "ramp", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=500 pitch=15" },
     { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
-    { "cmd": "pr.send", "line": "autodrive ahead 300 kmh=25" },
-    { "cmd": "wait", "seconds": 60 },
-    { "label": "on the road, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
+
+    // Down onto the road, east to the signpost, north toward Whiterun.
+    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17550 -13300 17372 -12285 17213 -10941 16259 -8852 15936 -6976 kmh=25" },
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
+    { "cmd": "wait", "seconds": 30 },
+    { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
+
+    // And back to the ramp's foot.
+    { "cmd": "pr.send", "line": "autodrive 16259 -8852 17213 -10941 17372 -12285 17550 -13300 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
+    { "cmd": "wait", "seconds": 50 },
     { "cmd": "pr.send", "line": "autodrive off" },
-    { "label": "the parts on it after the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["attached > 100", "fuel > 0"] },
+    { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "fuel > 0", "allDrawn == true"] },
+    { "label": "back at the ramp", "cmd": "screenshot", "name": "back", "camera": "orbit pr.vehicle:satsuma yaw=180 distance=600 pitch=15" },
+    { "label": "the parts on it after the drive (none shaken off)", "cmd": "pr.part", "expect": ["installed > 85"] },
+    // The key off (a click on the running ignition is MSC's Motor OFF), then out.
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the key turned off", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
     { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "frames": 60 },
 
@@ -66,6 +86,9 @@
     { "cmd": "pr.key", "key": 323, "seconds": 6 },
     { "cmd": "wait", "seconds": 2 },
     { "label": "without a battery it doesn't run", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
+    { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "frames": 60 },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }

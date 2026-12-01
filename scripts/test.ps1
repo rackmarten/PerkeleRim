@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Runs the unit tests: the C++ protocol tests (CMake + doctest, ctest), the C# link tests
-    (dotnet test) and the PowerShell tests (Pester 5: the player launcher's, launcher/tests, and the
+    (dotnet test), esp-gen's Creation Kit reader tests (dotnet test) and the PowerShell tests (Pester 5: the player launcher's, launcher/tests, and the
     dev build helpers', scripts/tests) in PowerShell 7 and in Windows PowerShell 5.1, which the
     launcher runs on. None needs the games installed.
 .EXAMPLE
@@ -36,6 +36,7 @@ if ($Target -in 'all', 'cpp') {
 
 if ($Target -in 'all', 'cs') {
     Invoke-Checked dotnet @('test', (Join-Path $RepoRoot 'msc/tests/PerkeleRim.Tests.csproj'), '-nologo')
+    Invoke-Checked dotnet @('test', (Join-Path $RepoRoot 'tools/esp-gen/tests/EspGen.Tests.csproj'), '-nologo')
 }
 
 if ($Target -in 'all', 'launcher') {

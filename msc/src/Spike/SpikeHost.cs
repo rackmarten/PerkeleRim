@@ -618,7 +618,7 @@ namespace PerkeleRim.Spike
         }
 
         // "freeze <root> [on|off]": the root rigidbody whose name starts so held still (kinematic, no velocity) or let go,
-        // for a scenario working on the Satsuma's body as if it stood on its stand: a part's joint set up while the player
+        // for a scenario working on the Satsuma's body as if it stood in its bay: a part's joint set up while the player
         // stood against the body once flung the whole car off.
         static void Freeze(string prefix, bool on, float lift = 0f)
         {
@@ -1047,9 +1047,9 @@ namespace PerkeleRim.Spike
                         Array.Copy(words, 1, kw, 0, kw.Length);
                         FsmDump.Run(kw);
                         break;
-                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off
+                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off
                         var satsumaLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
-                        if (satsumaLink != null) satsumaLink.SatsumaCommand(words.Length > 1 ? words[1].ToLower() : "", words.Length > 2 ? string.Join(" ", words, 2, words.Length - 2) : "");
+                        if (satsumaLink != null) satsumaLink.SatsumaCommand(string.Join(" ", words, 1, words.Length - 1).ToLower());
                         else SpikeLog.Write("cmd: no PlayerLink");
                         break;
                     case "garage":  // "garage restart": the Satsuma bay as after MSC restarted with parts in it

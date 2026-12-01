@@ -6,12 +6,12 @@ using UnityEngine;
 namespace PerkeleRim.Game
 {
     // The Satsuma bay next to the garage (GarageBay, layout and slot map in Link/SatsumaBay):
-    //  - the one-time move (BayMoveSatsuma): the Satsuma's body onto its stand, as MSC has it built
+    //  - the one-time move (BayMoveSatsuma): the Satsuma's body over the pit in the bay, on its wheels, as MSC has it built
     //    (attached parts stay on it), and every loose Satsuma part at MSC's home onto its slot;
     //  - the garage board (BayPartsHome, BayVehiclesHome): every loose Satsuma part on the island
     //    or at MSC's home back onto its slot, every vehicle to its spot by the garage (the body too);
     //  - BayStand: a save that had the move, with an MSC that hasn't placed the body this session
-    //    (restarted since): the body back on its stand;
+    //    (restarted since): the body back over the pit;
     //  - BayCheck: counts the Satsuma's parts on the island on and off their slots, for the test kit.
     // Waits for the island's ground under the whole bay (20 s at most), then does it all in one frame
     // and answers GarageDone. MSC's shops and junkyard keep their parts: only home and the island count.
@@ -36,12 +36,13 @@ namespace PerkeleRim.Game
         const float HomeRadius = 60f;    // meters around MSC's home (YARD/Building/Garage)
         const float IslandBelow = 300f;  // Unity y: above it is the island (at y 1000), below MSC's own map
         const float OnSlot = 0.35f;      // meters from its slot (flat) a part still counts as on it
-        const float BodyDrop = 0.03f;    // meters above the stand the body is set down at
+        const float BodyDrop = 0.03f;    // meters above the floor the car is set down at
         const float LostBelow = -200f;   // Unity y: below MSC's own map, fallen (or put away by Keep)
         const float AwayHeight = -5000f; // Unity y kept parts in another space wait at
         const float KeepScan = 1f;       // seconds between looking for parts to keep
         const int KeepSlices = 8;        // a part lying still has its ground checked every this many frames
         const float SlotHeight = 0.32f;  // meters above or below a slot a part still lies on it (boards are 0.64 apart)
+        const float RestNear = 0.6f;     // meters: a held part is let go once a surface is this near under it
 
         readonly Island island;
         readonly Func<Vector3, Vector3?> findGround;
@@ -52,8 +53,9 @@ namespace PerkeleRim.Game
         readonly List<GarageMessages.Request> pending = new List<GarageMessages.Request>();
         float since;
         GarageDone? unsent;  // an answer the ring had no room for
-        bool bodyPlaced;  // this MSC session has set the body down on its stand (or seen it placed)
+        bool bodyPlaced;  // this MSC session has set the body down over the pit (or seen it placed)
         bool laidOut;     // this MSC session has laid the bay out: parts on the island since are where Kumpo left them
+        GarageMessages.Request? lastBay;  // the latest GarageBay: where the garage's raised floor is
         readonly HashSet<Rigidbody> fresh = new HashSet<Rigidbody>();  // seen in MSC's own map or in hand this session, or restored by a load
         readonly HashSet<Rigidbody> heldWhenTaken = new HashSet<Rigidbody>();  // kinematic by Keep when MSC's hand took it
 
@@ -65,6 +67,7 @@ namespace PerkeleRim.Game
             public Quaternion Rotation; // Unity's (the island only moves, never turns)
             public uint Worldspace, Cell;
             public bool Held;           // kinematic by Keep
+            public float HeldSince;     // realtime it was held from
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
         }
@@ -92,6 +95,7 @@ namespace PerkeleRim.Game
             }
             if (pending.Count == 0) since = Time.realtimeSinceStartup;
             pending.Add(r);
+            lastBay = r;
             log($"garage: asked for {What(r.What)} for gen {r.Generation}");
         }
 
@@ -131,12 +135,12 @@ namespace PerkeleRim.Game
             var car = satsuma();
             // A stand request in an MSC session that hasn't laid the bay out (it restarted: its parts on the
             // island are where its save had them, for another anchor): laid out again, as by the board, once.
-            // The body goes back on its stand while this session hasn't placed it (or seen it there).
+            // The body goes back over the pit while this session hasn't placed it (or seen it there).
             bool stand = (r.What & Wire.BayStand) != 0;
             bool restarted = stand && !laidOut;
             if ((r.What & (Wire.BayMoveSatsuma | Wire.BayVehiclesHome)) != 0 || (stand && !bodyPlaced))
                 body = SetBodyDown(car, r);
-            if (!body && car != null && car.Car != null && OnStand(car.Car, r))
+            if (!body && car != null && car.Car != null && OverPit(car.Car, r))
             {
                 body = true;
                 bodyPlaced = true;  // there already: no need to set it down at a later anchor
@@ -145,7 +149,7 @@ namespace PerkeleRim.Game
             {
                 // Not the move without its body (Kumpo sits in it): Skyrim asks again in a while. With no
                 // Satsuma in MSC at all, the parts still come over.
-                log("garage: the move not done, the body isn't on its stand");
+                log("garage: the move not done, the body isn't over the pit");
                 Answer(link, GarageMessages.Done(r, false, false, 0, 0, 0, 0));
                 return;
             }
@@ -158,7 +162,7 @@ namespace PerkeleRim.Game
                 brought = BringVehicles(r);
             if ((r.What & Wire.BayCheck) != 0)
                 Count(r, out slotted, out missed);
-            log($"garage: {What(r.What)} done: body {(body ? "on its stand" : "not there")}, {slotted} parts on their slots, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}");
+            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} parts on their slots, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}");
             Answer(link, GarageMessages.Done(r, true, body, slotted, floor, brought, missed));
         }
 
@@ -195,14 +199,14 @@ namespace PerkeleRim.Game
             return new Vector3(at.x, at.y, at.z);
         }
 
-        // Whether the island has its ground under the whole bay: the stand, every shelf and the
-        // floor's corners (the bay spans more than one collision chunk).
+        // Whether the island has its ground under the whole bay: the floor under the car's wheels, every
+        // shelf and the floor's corners (the hall spans more than one collision chunk).
         bool BayGround(GarageMessages.Request r)
         {
-            if (!findGround(BayPoint(r, SatsumaBay.BodyX, SatsumaBay.BodyY, SatsumaBay.StandTop)).HasValue) return false;
+            if (!WheelFloor(r).HasValue) return false;
             foreach (var shelf in SatsumaBay.Shelves)
                 if (!findGround(BayPoint(r, shelf.X, shelf.Y, SatsumaBay.BoardHeights[SatsumaBay.BoardHeights.Length - 1])).HasValue) return false;
-            float fx = SatsumaBay.FloorX[SatsumaBay.FloorX.Length - 1] + SatsumaBay.FloorHalf - 40f, fy = SatsumaBay.FloorHalf - 40f;
+            float fx = SatsumaBay.FloorHalfX - 40f, fy = SatsumaBay.WallY - 40f;
             foreach (var c in new[] { new Vector2(fx, fy), new Vector2(fx, -fy), new Vector2(-fx, fy), new Vector2(-fx, -fy) })
                 if (!findGround(BayPoint(r, c.x, c.y, 0f)).HasValue) return false;
             return true;
@@ -229,29 +233,39 @@ namespace PerkeleRim.Game
             var p = player();
             if (p != null && p.IsChildOf(car)) { log("garage: Kumpo sits in the Satsuma, left where it is"); return false; }
             var rotation = Yaw(r, 0f);
-            var at = BayPoint(r, SatsumaBay.BodyX, SatsumaBay.BodyY, SatsumaBay.StandTop);
-            // The stand's top under the body: the higher of its two crates.
-            float top = float.MinValue;
-            foreach (var x in SatsumaBay.StandX)
-            {
-                var g = findGround(BayPoint(r, SatsumaBay.BodyX + x, SatsumaBay.BodyY, SatsumaBay.StandTop));
-                if (g.HasValue) top = Mathf.Max(top, g.Value.y);
-            }
-            if (top == float.MinValue) top = at.y;
+            var at = BayPoint(r, SatsumaBay.BodyX, SatsumaBay.BodyY, 0f);
+            // The floor beside the pit, under its wheels (the highest of the four spots): its lowest drawn
+            // point (a tyre, or bare, its sills or floor pan) goes BodyDrop above it, and it settles there on
+            // its own, over the pit.
+            float top = WheelFloor(r) ?? at.y;
             car.rotation = rotation;
             car.position = at;
             float bottom;
             if (Bottom(car, out bottom)) at.y += top + BodyDrop - bottom;
-            link.Pinned = true;  // held still on its stand: on two crates it slid off
             link.SetDown(at, rotation);
             bodyPlaced = true;
-            log($"garage: the Satsuma's body on its stand at ({at.x:0.00},{at.y:0.00},{at.z:0.00}), stand top {top:0.00}");
+            log($"garage: the Satsuma set down over the pit at ({at.x:0.00},{at.y:0.00},{at.z:0.00}), floor {top:0.00}");
             return true;
         }
 
-        bool OnStand(Transform car, GarageMessages.Request r)
+        // The floor's height (Unity y) under the car's wheels, the highest of the four; null while the
+        // island has no ground there.
+        float? WheelFloor(GarageMessages.Request r)
         {
-            var at = BayPoint(r, SatsumaBay.BodyX, SatsumaBay.BodyY, SatsumaBay.StandTop);
+            float top = float.MinValue;
+            foreach (var x in new[] { -SatsumaBay.WheelX, SatsumaBay.WheelX })
+                foreach (var y in new[] { -SatsumaBay.WheelY, SatsumaBay.WheelY })
+                {
+                    var g = findGround(BayPoint(r, SatsumaBay.BodyX + x, SatsumaBay.BodyY + y, 0f));
+                    if (!g.HasValue) return null;
+                    top = Mathf.Max(top, g.Value.y);
+                }
+            return top;
+        }
+
+        bool OverPit(Transform car, GarageMessages.Request r)
+        {
+            var at = BayPoint(r, SatsumaBay.BodyX, SatsumaBay.BodyY, 0f);
             var d = car.position - at;
             d.y = 0f;
             return d.magnitude < 0.5f;
@@ -271,11 +285,14 @@ namespace PerkeleRim.Game
         // The Satsuma's loose parts: MSC keeps them under CARPARTS (PartsCar, PartsMotor, PartsGT, ...)
         // tagged PART while off the car, named like a part (SatsumaModel.IsPart, as SatsumaParts has
         // them); at home (within HomeRadius of it, in MSC's own map) or, with island, on the island
-        // too, and the lost ones (fallen below MSC's map, or waiting below for another space). Not the
-        // ones in Kumpo's hands, nor the parts' own triggers.
+        // too, and the lost ones (fallen below MSC's map, or waiting below for another space). The car's own
+        // stock rims (wheel_regula under CARPARTS/PartsCar) wherever they lie in MSC's map: a new game has them
+        // away from home; never the junkyard's (PartsGT). Not the ones in Kumpo's hands, nor the parts' own
+        // triggers.
         List<Rigidbody> LooseParts(bool island, bool withStale = false)
         {
             var list = new List<Rigidbody>();
+            var rims = new List<Rigidbody>();  // the car's stock rims away from home
             var home = Home();
             var p = player();
             var car = satsuma() != null ? satsuma().Car : null;
@@ -288,7 +305,24 @@ namespace PerkeleRim.Game
                 bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
                 Kept k;
                 bool stale = withStale && kept.TryGetValue(body, out k) && k.Stale;
+                if (!atHome && !onIsland && SatsumaBay.IsRim(t.name) && Folder(t) == "PartsCar")
+                {
+                    rims.Add(body);
+                    continue;
+                }
                 if (atHome || (island && onIsland) || stale) list.Add(body);
+            }
+            // The four nearest home: a car has four stock rims (more would be the shops').
+            if (rims.Count > 0)
+            {
+                var from = home ?? Vector3.zero;
+                rims.Sort((a, b) => Flat(a.transform.position - from).CompareTo(Flat(b.transform.position - from)));
+                for (int i = 0; i < rims.Count && i < 4; i++)
+                {
+                    var r = rims[i].transform;
+                    log($"garage: the stock rim {r.name} from {r.root.name}/{Folder(r)} at {r.position}, {Flat(r.position - from):0} m from home");
+                    list.Add(rims[i]);
+                }
             }
             // Same parts, same order: by name, then by MSC's instance id.
             list.Sort((a, b) =>
@@ -297,6 +331,14 @@ namespace PerkeleRim.Game
                 return byName != 0 ? byName : a.GetInstanceID().CompareTo(b.GetInstanceID());
             });
             return list;
+        }
+
+        // The folder under CARPARTS a part lies in (PartsCar, PartsGT, ...).
+        static string Folder(Transform t)
+        {
+            for (var a = t; a.parent != null; a = a.parent)
+                if (a.parent == t.root) return a.name;
+            return "";
         }
 
         // A Satsuma part lying loose: under CARPARTS, tagged PART, named like a part, and not bolted to
@@ -318,6 +360,15 @@ namespace PerkeleRim.Game
         }
 
         static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        // Whether a place is the player's own: on Skyrim's island (the bay), at MSC's home, or below MSC's map where the
+        // keeper puts the island's parts away (after an MSC restart, for another space), as the move and the board count
+        // it; MSC's shops and junkyard aren't. For "satsuma full", which builds from the player's parts.
+        public static Predicate<Vector3> PlayersOwn()
+        {
+            var home = Home();
+            return p => p.y > IslandBelow || p.y < LostBelow || (home.HasValue && Flat(p - home.Value) < HomeRadius);
+        }
 
         List<SatsumaBay.Part> Describe(List<Rigidbody> bodies)
         {
@@ -526,7 +577,7 @@ namespace PerkeleRim.Game
                     }
                     var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
-                    if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
+                    if (heldWhenTaken.Remove(body) && body.isKinematic) { added.Held = true; added.HeldSince = Time.realtimeSinceStartup; }
                     kept[body] = added;
                 }
             }
@@ -581,6 +632,10 @@ namespace PerkeleRim.Game
                 // Its ground: a moving part every frame, one lying still (or held) every KeepSlices frames.
                 if (k.Known && (k.Held || body.IsSleeping()) && n % KeepSlices != slice) continue;
                 var ground = findGround(t.position);
+                // A held part waits for the surface it lay on, not just any ground: the garage's floor stands
+                // well above the terrain, and after a load the terrain under a part can come before the chunk
+                // with its floor tile (it fell through to the ground). After GroundWait any ground will do.
+                if (ground.HasValue && k.Held && UnderHall(t.position) && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
                 if (ground.HasValue)
                 {
                     if (k.Held) Hold(k, false);
@@ -620,6 +675,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
+            k.HeldSince = Time.realtimeSinceStartup;  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -642,8 +698,10 @@ namespace PerkeleRim.Game
             var k = new Kept { Body = body };
             kept[body] = k;
             fresh.Add(body);
-            // Its ground may not be there yet (the bay's chunks after a load): held where the save had it.
-            if (!findGround(body.transform.position).HasValue) Hold(k, true);
+            // Its ground may not be there yet (the bay's chunks after a load): held where the save had it
+            // until the surface it lay on is (the terrain far under the garage's floor isn't).
+            var ground = findGround(body.transform.position);
+            if (!ground.HasValue || (UnderHall(body.transform.position) && !RestsOn(body.transform.position, ground.Value))) Hold(k, true);
             else if (wasHeld) body.isKinematic = false;
             return true;
         }
@@ -669,8 +727,25 @@ namespace PerkeleRim.Game
             log($"garage: as after a restart, {moved} parts on the island moved 30 m and forgotten");
         }
 
+        // Whether p is over the garage's raised floor (or its ramps), where the terrain under the floor can arrive
+        // first; anywhere else any ground will do. Not knowing where the garage is yet, assume it is.
+        bool UnderHall(Vector3 p)
+        {
+            if (!lastBay.HasValue) return true;
+            var b = ToBay(lastBay.Value, p);
+            if (Math.Abs(b.x) < SatsumaBay.FloorHalfX + 100f && Math.Abs(b.y) < SatsumaBay.FloorHalfY + 100f) return true;
+            foreach (var lane in SatsumaBay.PitY)
+                if (b.x > SatsumaBay.FloorHalfX && b.x < SatsumaBay.FloorHalfX + 2300f && Math.Abs(b.y - lane) < SatsumaBay.RampHalfWidth + 100f) return true;
+            return false;
+        }
+
+        // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only
+        // the island's surfaces count, so a held part lying on a vehicle in the garage waits GroundWait.
+        static bool RestsOn(Vector3 p, Vector3 ground) => p.y - ground.y < RestNear && p.y - ground.y > -RestNear;
+
         static void Hold(Kept k, bool hold)
         {
+            if (hold && !k.Held) k.HeldSince = Time.realtimeSinceStartup;
             k.Held = hold;
             if (!hold)
             {
@@ -697,16 +772,15 @@ namespace PerkeleRim.Game
 
         // ---- The vehicles ----
 
-        // Where each goes, in the bay's frame (Skyrim units, heading from the bay's +X): the van onto
-        // the garage's pit (the garage is 520 to the bay's right, its pit's top about 63 up), the rest
-        // in a row on the open ground in front of both.
+        // Where each goes, in the hall's frame (Skyrim units, heading from the hall's +X): the van onto its
+        // pit, the rest onto their spots on the ground beside the Satsuma's ramp (SatsumaBay.VehicleSpots).
         static readonly string[] SpotNames = { "Hayosiko", "Jonnez", "Kekmet", "Gifu" };
         static readonly float[][] Spots =
         {
-            new[] { 0f, -520f, 63f, 0f },
-            new[] { 560f, -250f, 0f, 0f },
-            new[] { 600f, 60f, 0f, 0f },
-            new[] { 760f, -520f, 0f, 0f },
+            new[] { SatsumaBay.VanX, SatsumaBay.VanY, 0f, 0f },
+            new[] { SatsumaBay.VehicleSpots[0][0], SatsumaBay.VehicleSpots[0][1], SatsumaBay.VehicleSpots[0][2], 0f },
+            new[] { SatsumaBay.VehicleSpots[1][0], SatsumaBay.VehicleSpots[1][1], SatsumaBay.VehicleSpots[1][2], 0f },
+            new[] { SatsumaBay.VehicleSpots[2][0], SatsumaBay.VehicleSpots[2][1], SatsumaBay.VehicleSpots[2][2], 0f },
         };
 
         int BringVehicles(GarageMessages.Request r)

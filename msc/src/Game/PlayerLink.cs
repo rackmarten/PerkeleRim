@@ -258,13 +258,15 @@ namespace PerkeleRim.Game
         }
 
         // Spike command "satsuma": "satsuma" lists its parts, "satsuma here" brings it in front of the
-        // player as it is, "satsuma half" puts half its parts on, "satsuma bare" takes them off, "satsuma
-        // ready" builds it whole and makes it run as far as MSC allows (SatsumaReady), "satsuma remove <words>"
-        // takes the parts named like that off.
-        public void SatsumaCommand(string what, string rest = "")
+        // player as it is, "satsuma half" puts half its parts on, "satsuma full" builds and bolts a whole stock car
+        // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
+        // lines), "satsuma bare" takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows
+        // (SatsumaReady), "satsuma remove <words>" takes the parts named like that off.
+        public void SatsumaCommand(string what)
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
+            if (what.StartsWith("remove ")) { ready.Remove(satsuma.Car, what.Substring(7)); return; }
             switch (what)
             {
                 case "here":
@@ -273,9 +275,10 @@ namespace PerkeleRim.Game
                     break;
                 case "half": StartCoroutine(satsumaParts.Assemble(SatsumaModel.HalfBuilt)); break;
                 case "full": StartCoroutine(satsumaParts.AssembleAll()); break;
+                case "full loose": StartCoroutine(satsumaParts.AssembleAll(true)); break;
+                case "full probe": StartCoroutine(satsumaParts.AssembleAll(false, true)); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
                 case "ready": StartCoroutine(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll(), satsumaParts.Assemble)); break;
-                case "remove": ready.Remove(satsuma.Car, rest); break;
                 default: satsumaParts.Dump(); break;
             }
         }
@@ -959,7 +962,7 @@ namespace PerkeleRim.Game
 }";
 
         // Spike "surfaces x y": every upward-facing island surface at Skyrim world (x, y), in Skyrim
-        // units, top first: a shelf's boards, the stand under the Satsuma.
+        // units, top first: a shelf's boards, the floor beside the bay's pit.
         public void LogSurfaces(float x, float y)
         {
             var at = island.SkyrimToIsland(new Vec3(x, y, island.Anchor.z));
