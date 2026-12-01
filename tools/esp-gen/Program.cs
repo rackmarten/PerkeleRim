@@ -19,6 +19,24 @@ using Noggog;
 using PerkeleRim;
 using PerkeleRim.EspGen;
 
+if (args.FirstOrDefault() is "seed" or "read" or "export")
+{
+    try
+    {
+        return args[0] switch
+        {
+            "seed" => LayoutCommands.Seed(args[1..]),
+            "read" => LayoutCommands.Read(args[1..]),
+            _ => LayoutCommands.Export(args[1..]),
+        };
+    }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException or InvalidDataException or FormatException or IOException)
+    {
+        Console.Error.WriteLine($"esp-gen {args[0]}: {e.Message}");
+        return 1;
+    }
+}
+
 string? data = null, output = null, layoutPath = null, writeLayout = null;
 for (int i = 0; i + 1 < args.Length; i += 2)
 {

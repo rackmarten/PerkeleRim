@@ -55,7 +55,9 @@ sealed class Layout
         JsonSerializer.Deserialize<Layout>(File.ReadAllText(path), Options) ?? throw new InvalidDataException($"{path}: empty layout");
 
     // One piece per line keeps the file diffable: the arrays inline, two decimals.
-    public void Save(string path)
+    public void Save(string path) => File.WriteAllText(path, ToText());
+
+    public string ToText()
     {
         using var w = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
         w.WriteLine("{");
@@ -85,7 +87,7 @@ sealed class Layout
         }
         w.WriteLine("  ]");
         w.WriteLine("}");
-        File.WriteAllText(path, w.ToString());
+        return w.ToString();
     }
 
     static string Q(string s) => JsonSerializer.Serialize(s);
