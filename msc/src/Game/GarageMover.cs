@@ -538,7 +538,7 @@ namespace PerkeleRim.Game
                     }
                     var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
-                    if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
+                    if (heldWhenTaken.Remove(body) && body.isKinematic) { added.Held = true; added.HeldSince = Time.realtimeSinceStartup; }
                     kept[body] = added;
                 }
             }
@@ -636,6 +636,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
+            k.HeldSince = Time.realtimeSinceStartup;  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -687,7 +688,8 @@ namespace PerkeleRim.Game
             log($"garage: as after a restart, {moved} parts on the island moved 30 m and forgotten");
         }
 
-        // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below.
+        // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only
+        // the island's surfaces count, so a held part lying on a vehicle waits GroundWait before it's let go.
         static bool RestsOn(Vector3 p, Vector3 ground) => p.y - ground.y < RestNear && p.y - ground.y > -RestNear;
 
         static void Hold(Kept k, bool hold)

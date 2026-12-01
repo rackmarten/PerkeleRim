@@ -161,7 +161,7 @@ namespace PerkeleRim.Tests
                 Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), x, y, margin), Is.False, $"({x}, {y}) on the board's table");
                 Assert.That(OnKerb(x, y, margin), Is.False, $"({x}, {y}) on the front kerb");
             }
-            Assert.That(OnKerb(SatsumaBay.TableX + SatsumaBay.ShelfWidth / 2, SatsumaBay.TableY, 0f), Is.False, "the board's table on the front kerb");
+            Assert.That(SatsumaBay.TableX + SatsumaBay.ShelfWidth / 2, Is.LessThanOrEqualTo(SatsumaBay.FrontKerbX), "the board's table on the front kerb");
             // The floor jack's and the engine hoist's room stays free (the spanner set may lie at its edge).
             spots.RemoveAt(spots.Count - 1);
             foreach (var (x, y) in spots)

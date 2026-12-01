@@ -392,11 +392,13 @@ Console.WriteLine($"ramps: the steeper at {worstPitch * 180f / MathF.PI:0.0} deg
     };
     foreach (var (y0, y1) in stretches)
     {
-        int n = (int)MathF.Floor((y1 - y0) / 256f);
+        // Whole stones where they fit; a shorter stretch (beside a ramp) gets one scaled down to its length.
+        int n = Math.Max(1, (int)MathF.Floor((y1 - y0) / 256f));
+        float scale = Math.Min(1f, (y1 - y0) / (n * 256f));
         for (int k = 0; k < n; k++)
         {
             float y = y0 + (y1 - y0) * (k + 0.5f) / n;
-            pieces.Add(Place(stoneWall, SatsumaBay.FloorHalfX - stoneHalf - (k % 2) * 2f, y, floor + kerb - stoneTall, MathF.PI / 2));
+            pieces.Add(Place(stoneWall, SatsumaBay.FloorHalfX - stoneHalf * scale - (k % 2) * 2f, y, floor + kerb - stoneTall * scale, MathF.PI / 2, scale: scale));
         }
     }
 }

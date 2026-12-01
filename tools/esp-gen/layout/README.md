@@ -43,6 +43,8 @@ Arrange the pieces in the Creation Kit and export them back here, or edit it by 
   shows them (Z is the heading, clockwise from north).
 - `scale`: optional, 1 when left out.
 - `radius`: optional, a light's radius.
+- `fade`: optional, added to a light's fade (its brightness; negative dims it), as the Creation Kit's
+  light reference data has it.
 
 esp-gen checks that every reference the plugin looks up is there, and that a `CommonShelf01` stands where
 `msc/src/Link/SatsumaBay.cs` expects each shelf of the Satsuma's slot map (measured from the bay marker
