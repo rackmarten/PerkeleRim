@@ -414,8 +414,9 @@ namespace PerkeleRim::VehicleView
         RE::NiUpdateData update{};
         node.Update(update);
         if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
-            ModelView::Lit(view.node.get());
-            view.lit = ModelView::LitEpoch();
+            if (ModelView::Lit(view.node.get())) {
+                view.lit = ModelView::LitEpoch();
+            }
         }
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
@@ -549,8 +550,9 @@ namespace PerkeleRim::VehicleView
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
             if (visible && part.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it
-                ModelView::Lit(part.node.get());
-                part.lit = ModelView::LitEpoch();
+                if (ModelView::Lit(part.node.get())) {
+                    part.lit = ModelView::LitEpoch();
+                }
             }
         }
         if (!changes.gone.empty() || built > swaps || waiting != parts.waiting) {

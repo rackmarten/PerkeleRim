@@ -1119,7 +1119,13 @@ namespace PerkeleRim::TestKit
                     if (a_call.Flag("mark")) {
                         mark = count;
                     }
-                    return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) } };
+                    static std::size_t shapesMark = 0;
+                    const auto         shapes = ModelView::LightShapes();
+                    if (a_call.Flag("mark")) {
+                        shapesMark = shapes;
+                    }
+                    return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) },
+                        { "lightShapes", static_cast<double>(shapes) }, { "lightShapesGrown", static_cast<double>(shapes) - static_cast<double>(shapesMark) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.

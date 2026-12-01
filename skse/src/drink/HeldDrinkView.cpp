@@ -163,8 +163,9 @@ namespace PerkeleRim::HeldDrinkView
         RE::NiUpdateData update{};
         state.node->Update(update);
         if (state.world == 1 && state.lit != ModelView::LitEpoch()) {  // in the world's scene, placed: Skyrim's lights take it like the items
-            ModelView::Lit(state.node.get());
-            state.lit = ModelView::LitEpoch();
+            if (ModelView::Lit(state.node.get())) {
+                state.lit = ModelView::LitEpoch();
+            }
         }
         if (!state.placedLogged) {
             state.placedLogged = true;

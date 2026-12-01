@@ -322,8 +322,9 @@ namespace PerkeleRim::Teimo
         RE::NiUpdateData update{};
         node.Update(update);
         if (state.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take him
-            ModelView::Lit(state.node.get());
-            state.lit = ModelView::LitEpoch();
+            if (ModelView::Lit(state.node.get())) {
+                state.lit = ModelView::LitEpoch();
+            }
         }
         if (!state.shown) {
             state.shown = true;

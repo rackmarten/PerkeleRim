@@ -64,6 +64,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             PerkeleRim::Rest::OnGameLoad();  // before the release: MSC stops pissing and the like at once
             PerkeleRim::PlayerSync::OnGameLoad();
             if (a_msg->type == SKSE::MessagingInterface::kNewGame) {
+                PerkeleRim::ModelView::OnGameLoaded();  // a new game rebuilds the scene's lists too
                 PerkeleRim::Intro::OnNewGame();
                 PerkeleRim::Teimo::OnGameLoaded();
                 PerkeleRim::Blackout::OnGameLoaded();

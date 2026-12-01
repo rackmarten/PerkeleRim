@@ -148,8 +148,9 @@ namespace PerkeleRim::ItemView
             }
             Pose(*item.node, pose);
             if (visible && !state.covered && item.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it
-                ModelView::Lit(item.node.get());
-                item.lit = ModelView::LitEpoch();
+                if (ModelView::Lit(item.node.get())) {
+                    item.lit = ModelView::LitEpoch();
+                }
             }
             shown += visible ? 1 : 0;
         }

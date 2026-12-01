@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include "model/ModelView.h"
 
 #include <DirectXPackedVector.h>
@@ -502,29 +503,62 @@ namespace PerkeleRim::ModelView
         return false;
     }
 
-    void Lit(RE::NiAVObject* a_node)
+    namespace
     {
-        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (!a_node || !scene) {
-            return;
-        }
-        auto& data = scene->GetRuntimeData();
+        std::uint32_t litEpoch = 1;
+        // The roots Lit registered this epoch (what the game keeps in litGeometry, roots or their shapes,
+        // isn't known: this doesn't depend on it). Main thread only.
+        std::unordered_set<RE::NiAVObject*> registered;
+        std::uint32_t                       registeredEpoch = 0;
+
+        // Takes every litGeometry entry at or below a_node out of the scene's list.
+        void Forget(RE::ShadowSceneNode& a_scene, RE::NiAVObject* a_node)
         {
+            auto&               data = a_scene.GetRuntimeData();
             RE::BSSpinLockGuard guard(data.objectListLock);
-            for (const auto& lit : data.litGeometry) {
-                if (Below(lit.get(), a_node)) {
-                    return;  // registered already, itself or with a parent
+            auto&               list = data.litGeometry;
+            for (std::uint32_t i = list.size(); i-- > 0;) {
+                if (Below(list[i].get(), a_node)) {
+                    list.erase(list.begin() + i);
                 }
             }
         }
-        const auto before = data.litGeometry.size();
+    }
+
+    bool Lit(RE::NiAVObject* a_node)
+    {
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!a_node || !scene) {
+            return false;
+        }
+        if (registeredEpoch != litEpoch) {  // a load: the game's list may have been rebuilt, so start over
+            registered.clear();
+            registeredEpoch = litEpoch;
+        }
+        for (auto* p = a_node; p; p = p->parent) {
+            if (registered.contains(p)) {
+                return true;  // registered already, itself or with a parent
+            }
+        }
+        // Registered children (parts lit before their body showed) go out first: the node takes them in.
+        for (auto it = registered.begin(); it != registered.end();) {
+            if (Below(*it, a_node)) {
+                Forget(*scene, *it);
+                it = registered.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        const auto before = scene->GetRuntimeData().litGeometry.size();
         scene->AttachObject(a_node);
+        registered.insert(a_node);
         static int logged = 0;
         if (logged < 20) {
             logged++;
             SKSE::log::info("model view: lit {} ({}), Skyrim's lit geometry {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before,
-                data.litGeometry.size());
+                scene->GetRuntimeData().litGeometry.size());
         }
+        return true;
     }
 
     void Unlit(RE::NiAVObject* a_node)
@@ -533,24 +567,31 @@ namespace PerkeleRim::ModelView
         if (!a_node || !scene) {
             return;
         }
-        auto&                       data = scene->GetRuntimeData();
-        RE::BSSpinLockGuard         guard(data.objectListLock);
-        auto&                       list = data.litGeometry;
-        for (std::uint32_t i = list.size(); i-- > 0;) {
-            if (Below(list[i].get(), a_node)) {
-                list.erase(list.begin() + i);
-            }
+        Forget(*scene, a_node);
+        for (auto it = registered.begin(); it != registered.end();) {
+            it = Below(*it, a_node) ? registered.erase(it) : std::next(it);
         }
-    }
-
-    namespace
-    {
-        std::uint32_t litEpoch = 1;
     }
 
     std::uint32_t LitEpoch() { return litEpoch; }
 
     void OnGameLoaded() { litEpoch++; }
+
+    std::size_t LightShapes()
+    {
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        std::size_t shapes = 0;
+        if (scene) {
+            for (const auto& light : scene->GetRuntimeData().activeLights) {
+                if (light) {
+                    for ([[maybe_unused]] const auto& shape : light->geomList) {
+                        shapes++;
+                    }
+                }
+            }
+        }
+        return shapes;
+    }
 
     std::size_t LitCount()
     {

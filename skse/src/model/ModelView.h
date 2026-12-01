@@ -32,7 +32,8 @@ namespace PerkeleRim::ModelView
     // (ShadowSceneNode::litGeometry) already holds a_node or anything below it (registered with a
     // parent, or before), so it is safe to call again; a load that clears the list is seen too.
     // Main thread only, as are the scene's lists.
-    void Lit(RE::NiAVObject* a_node);
+    // Returns false when nothing could be registered (no scene yet): the caller asks again.
+    bool Lit(RE::NiAVObject* a_node);
     // The reverse, for a node leaving the world's scene (a part's node back to its pool, an item put
     // away, a replaced vehicle, the held drink going to the first-person 3D): every litGeometry entry
     // that is a_node or below it taken out, so the list doesn't grow with each reattach and lights
@@ -44,6 +45,9 @@ namespace PerkeleRim::ModelView
     // listed) once this moves on. OnGameLoaded is called on kPostLoadGame.
     std::uint32_t LitEpoch();
     void          OnGameLoaded();
+
+    // How many shapes the active lights hold in their own lists, all together (a round trip must not grow it).
+    std::size_t LightShapes();
 
     // How many entries the scene's litGeometry has (the test kit's check that it stays steady).
     std::size_t LitCount();
