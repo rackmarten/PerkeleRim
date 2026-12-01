@@ -577,6 +577,7 @@ namespace PerkeleRim.Game
                 buildPass = pass;
                 var near = own;
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
+                StockFromAway(loosePart);
                 int on = 0, tried = 0;
                 foreach (var fsm in Places(carparts, near))
                 {
@@ -1026,6 +1027,28 @@ namespace PerkeleRim.Game
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 if (t.name == name) return t;
             return null;
+        }
+
+        // Parts the stock car has that don't start at the player's home, taken from where they lie when none of the player's
+        // own does: the stock rims (wheel_regula) lie in MSC's map away from home in the starter save (CARPARTS/PartsCar);
+        // never the junkyard's (PartsGT). Only these, so nothing else for sale anywhere is fitted.
+        static readonly string[] StockAway = { "wheel_regula" };
+
+        void StockFromAway(Dictionary<string, List<Transform>> loose)
+        {
+            Dictionary<string, List<Transform>> all = null;
+            foreach (var name in StockAway)
+            {
+                List<Transform> have;
+                if (loose.TryGetValue(name, out have) && have.Exists(t => t != null && t.gameObject.activeInHierarchy)) continue;
+                if (all == null) all = LooseParts();
+                List<Transform> found;
+                if (!all.TryGetValue(name, out found)) continue;
+                var stock = found.FindAll(t => t.root.name == "CARPARTS" && t.parent != null && t.parent.name == "PartsCar");
+                if (stock.Count == 0) continue;
+                loose[name] = stock;
+                log($"satsuma: full: none of the player's {name} near: the {stock.Count} stock ones at {stock[0].position} instead");
+            }
         }
 
         // The loose parts by name (tagged PART; where near says, if given), looked up once per pass (Loose checks each
