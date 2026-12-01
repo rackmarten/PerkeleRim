@@ -506,23 +506,12 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // The roots Lit registered this epoch (what the game keeps in litGeometry, roots or their shapes,
-        // isn't known: this doesn't depend on it). Main thread only.
+        // The nodes Lit registered this epoch, so the same node isn't registered twice while it stays
+        // attached. Measured in game: AttachObject leaves ShadowSceneNode::litGeometry empty and puts the
+        // shapes found under the node at that moment into the lights' own lists, so a node attached later
+        // below a registered one (a part under the body) needs a call of its own. Main thread only.
         std::unordered_set<RE::NiAVObject*> registered;
         std::uint32_t                       registeredEpoch = 0;
-
-        // Takes every litGeometry entry at or below a_node out of the scene's list.
-        void Forget(RE::ShadowSceneNode& a_scene, RE::NiAVObject* a_node)
-        {
-            auto&               data = a_scene.GetRuntimeData();
-            RE::BSSpinLockGuard guard(data.objectListLock);
-            auto&               list = data.litGeometry;
-            for (std::uint32_t i = list.size(); i-- > 0;) {
-                if (Below(list[i].get(), a_node)) {
-                    list.erase(list.begin() + i);
-                }
-            }
-        }
     }
 
     bool Lit(RE::NiAVObject* a_node)
@@ -531,43 +520,28 @@ namespace PerkeleRim::ModelView
         if (!a_node || !scene) {
             return false;
         }
-        if (registeredEpoch != litEpoch) {  // a load: the game's list may have been rebuilt, so start over
+        if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
             registered.clear();
             registeredEpoch = litEpoch;
         }
-        for (auto* p = a_node; p; p = p->parent) {
-            if (registered.contains(p)) {
-                return true;  // registered already, itself or with a parent
-            }
+        if (!registered.insert(a_node).second) {
+            return true;
         }
-        // Registered children (parts lit before their body showed) go out first: the node takes them in.
-        for (auto it = registered.begin(); it != registered.end();) {
-            if (Below(*it, a_node)) {
-                Forget(*scene, *it);
-                it = registered.erase(it);
-            } else {
-                ++it;
-            }
-        }
-        const auto before = scene->GetRuntimeData().litGeometry.size();
+        const auto before = LightShapes();
         scene->AttachObject(a_node);
-        registered.insert(a_node);
         static int logged = 0;
         if (logged < 20) {
             logged++;
-            SKSE::log::info("model view: lit {} ({}), Skyrim's lit geometry {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before,
-                scene->GetRuntimeData().litGeometry.size());
+            SKSE::log::info("model view: lit {} ({}), the lights' shapes {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before, LightShapes());
         }
         return true;
     }
 
     void Unlit(RE::NiAVObject* a_node)
     {
-        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (!a_node || !scene) {
-            return;
-        }
-        Forget(*scene, a_node);
+        // The game has no counterpart to AttachObject that CommonLib wraps: a node off the scene isn't drawn, so the
+        // lights' lists keep its shapes harmlessly until they update. Only forgotten here, so it is registered again
+        // once it is back (the shapes it has then).
         for (auto it = registered.begin(); it != registered.end();) {
             it = Below(*it, a_node) ? registered.erase(it) : std::next(it);
         }

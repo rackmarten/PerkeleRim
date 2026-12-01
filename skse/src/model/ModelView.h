@@ -28,17 +28,15 @@ namespace PerkeleRim::ModelView
     // registers geometry with its lights (ShadowSceneNode::AttachObject) when a reference's 3D is
     // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
     // world bound is where it is): when it is first drawn after being attached anew (a part's node
-    // from the pool, a vehicle under another cell's node). Nothing happens when the scene's list
-    // (ShadowSceneNode::litGeometry) already holds a_node or anything below it (registered with a
-    // parent, or before), so it is safe to call again; a load that clears the list is seen too.
-    // Main thread only, as are the scene's lists.
+    // from the pool, a vehicle under another cell's node). The game takes the shapes under a_node at
+    // that moment, so a node attached later below a registered one needs its own call; the same node
+    // twice (until Unlit or a load) is registered once. Main thread only, as are the scene's lists.
     // Returns false when nothing could be registered (no scene yet): the caller asks again.
     bool Lit(RE::NiAVObject* a_node);
-    // The reverse, for a node leaving the world's scene (a part's node back to its pool, an item put
-    // away, a replaced vehicle, the held drink going to the first-person 3D): every litGeometry entry
-    // that is a_node or below it taken out, so the list doesn't grow with each reattach and lights
-    // don't keep testing hidden nodes. The game has no wrapped counterpart to AttachObject in
-    // CommonLib; lights drop the shapes from their own lists as they update. Main thread only.
+    // For a node leaving the world's scene (a part's node back to its pool, an item put away, a
+    // replaced vehicle, the held drink going to the first-person 3D): forgotten, so Lit registers it
+    // again when it is back. The game has no counterpart to AttachObject that CommonLib wraps; a
+    // node off the scene isn't drawn, and the lights' lists keep its shapes until they update.
     void Unlit(RE::NiAVObject* a_node);
     // Counts game loads (starts at 1): a load may rebuild the scene's lit geometry list, so a view
     // remembers the epoch it registered a node in and registers it again (Lit skips what's still
@@ -49,7 +47,7 @@ namespace PerkeleRim::ModelView
     // How many shapes the active lights hold in their own lists, all together (a round trip must not grow it).
     std::size_t LightShapes();
 
-    // How many entries the scene's litGeometry has (the test kit's check that it stays steady).
+    // How many entries the scene's litGeometry has (stays 0: the game doesn't fill it for these).
     std::size_t LitCount();
 
     // The id of a received model by its name (ModelHeader.name), 0 when none has arrived. MSC sends
