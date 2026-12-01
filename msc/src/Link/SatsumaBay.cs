@@ -101,19 +101,19 @@ namespace PerkeleRim
             new Sign(Section.Electrics, 360f, 0), new Sign(Section.Body, 380f, -1),
         };
 
-        // Lanterns hanging from the roof (CaveLamp02: hangs 87 below and above its origin), each with a
-        // light: over both vehicles, the sections, the bed and the middle; and a light down in each pit.
+        // Lanterns hanging from the roof (CaveLamp02: hangs 87 below and above its origin), each with a dim,
+        // warm light like a Skyrim interior's: one over each vehicle and one along each wall with shelves,
+        // none near the open front (so no light falls on the ramps outside); and a light down in each pit.
         public const string LampPiece = "CaveLamp02";
         public const string LightBase = "SLightCandleStreet01";
         public static readonly float[][] Lamps =  // x, y, and z above the floor of the lantern's origin
         {
-            new[] { -170f, LaneY, 270f }, new[] { -50f, LaneY, 270f }, new[] { -260f, -LaneY, 270f }, new[] { -120f, -LaneY, 270f },
-            new[] { 270f, 430f, 260f }, new[] { -565f, 430f, 260f }, new[] { -640f, 150f, 260f },
-            new[] { 300f, -430f, 260f }, new[] { -30f, -430f, 260f }, new[] { -620f, -430f, 260f }, new[] { 350f, 0f, 270f },
+            new[] { -110f, LaneY, 270f }, new[] { -200f, -LaneY, 270f },
+            new[] { -50f, 430f, 260f }, new[] { -640f, 150f, 260f }, new[] { 100f, -430f, 260f },
         };
         public const float LampFlame = -30f;  // the light, from the lantern's origin
-        public const float LampRadius = 300f;
-        public const float LampFade = -1.5f;  // its light half as bright as the base's (fade 3)
+        public const float LampRadius = 250f;
+        public const float LampFade = -2.2f;  // its light about a quarter as bright as the base's (fade 3)
         public const float PitLightX = -200f, PitLightZ = -60f, PitLightRadius = 160f;
 
         // The Satsuma: over its pit's front part, nose toward +X (out of the open front) and just past the
