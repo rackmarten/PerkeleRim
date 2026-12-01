@@ -4,7 +4,8 @@
 // out in an A/B pair of one paused frame (`ab`, `light off` every Skyrim light within reach, held until `light on`): the
 // car's body has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
 // the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the van's own lamps on) and a
-// save load leave no shape twice in a light's list, and after the scene change a new light still lights the van. No A/B
+// save load leave no shape twice in a light's list (after the scene change the models are registered again for the cell,
+// `rehomed`, their shapes first taken out of the lights that lived through it), and after it a new light lights the van. No A/B
 // after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo, so no camera finds the car the same way twice.
 // The placed lights stay for the session (nothing is saved): run it in a fresh session (`scripts/skytest.ps1 session`).
 {
@@ -381,9 +382,10 @@
       ]
     },
     {
-      "label": "after the scene change, no shape twice in a light's list (nodes aren't registered again: the cells' lights find them)",
+      "label": "after the scene change the models were registered again for the cell's lights (rehomed), their shapes first taken out of the lights that lived through it (the van's own lamps), so no shape twice in a light's list",
       "cmd": "pr.lit",
       "expect": [
+        "rehomed > 0",
         "duplicates == 0"
       ]
     },
@@ -413,7 +415,7 @@
       "seconds": 1
     },
     {
-      "label": "after the interior and back, a light lights the van (it wasn't registered again)",
+      "label": "after the interior and back, a new light lights the van",
       "cmd": "ab",
       "name": "van-light-after-scene-change",
       "b": "light off pr.vehicle:van radius=300",

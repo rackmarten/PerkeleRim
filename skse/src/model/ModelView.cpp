@@ -507,31 +507,88 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // Each node Lit registered this epoch (since the last load). Measured in game: AttachObject leaves
-        // ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at that moment, and a light
-        // that comes later (placed, or a cell's lights loading) still lights them. So a node needs it once per load: a
-        // node back from its pool, or moved into another cell's node, isn't registered again, which would add its shapes
-        // once more to every light that already has them (the lights' lists hold them until the light goes, and nothing
-        // CommonLib wraps takes them out). The entry holds the node, and a load moves the held nodes to a graveyard that
-        // is never emptied, so a registered node a view let go (MSC restarted, Teimo or a vehicle built anew, a held
-        // drink's clone) is never freed (the game's destructors expect geometry it built itself), nor its address taken
-        // by a new node. Main thread only.
-        std::unordered_map<RE::NiAVObject*, RE::NiPointer<RE::NiAVObject>> registered;
-        std::vector<RE::NiPointer<RE::NiAVObject>>                        graveyard;  // held by an earlier epoch: never freed
-        std::uint32_t                                                     registeredEpoch = 0;
-        std::size_t                                                       attaches = 0;  // AttachObject calls this epoch
-        std::size_t                                                       covered = 0;   // nodes counted with a parent's call
+        // Each node Lit registered this epoch (since the last load), with the cell the player was in then. Measured in
+        // game: AttachObject leaves ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at
+        // that moment, and a light placed later still lights them. A node back from its pool in the same cell isn't
+        // registered again (that would add its shapes once more to every light that has them; the lights' lists hold
+        // them until the light goes). After the player's cell changed (a door, an interior), it is registered again for
+        // that cell's lights, its shapes first taken out of every light's list (Strip), so the lights that live through
+        // the change (the vehicle's own lamps, a torch) don't list them twice. The cell is a form, so a freed cell 3D whose
+        // address comes back isn't taken for the same place. The entry holds the node, and a load moves the held nodes to
+        // a graveyard that is never emptied, so a registered node is never freed (the game's destructors expect geometry
+        // it built itself), nor its address taken by a new node. Main thread only.
+        struct Entry
+        {
+            RE::NiPointer<RE::NiAVObject> node;
+            const RE::TESObjectCELL*      cell = nullptr;
+        };
+        std::unordered_map<RE::NiAVObject*, Entry>  registered;
+        std::vector<RE::NiPointer<RE::NiAVObject>> graveyard;  // held by an earlier epoch: never freed
+        std::uint32_t                              registeredEpoch = 0;
+        std::size_t                                attaches = 0;  // AttachObject calls this epoch
+        std::size_t                                covered = 0;   // nodes counted with a parent's call
+        std::size_t                                rehomed = 0;   // attaches for a node registered before, in another cell
+        std::size_t                                stripped = 0;  // shapes taken out of lights' lists before those
+        std::size_t                                kept = 0;      // shapes left in because a list's fence points at them
+
+        // A light's shape list as laid out (NiTPointerList: head, tail, the allocator's count; NodeListT's fence after),
+        // for taking an item out by hand: CommonLib keeps head and tail protected and wraps no removal.
+        struct RawList
+        {
+            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* head;
+            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* tail;
+            std::uint32_t                                    size;  // the allocator's count (its base is empty)
+            std::uint32_t                                    pad;
+            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* fence;
+        };
+        static_assert(sizeof(RE::BSLight::NodeListT<RE::NiPointer<RE::BSTriShape>>) == 0x20);
+        static_assert(offsetof(RawList, size) == 0x10 && offsetof(RawList, fence) == 0x18);
+
+        // Takes every shape below a_node out of every active and shadow light's list. The item is unlinked, not freed
+        // (24 bytes, the game's allocator never touched); one a fence points at is left in (counted in kept). Only from
+        // the update hook on the main thread, where the game itself changes these lists, never while a frame renders.
+        void Strip(RE::ShadowSceneNode& a_scene, RE::NiAVObject* a_node)
+        {
+            const auto strip = [&](RE::BSLight* a_light) {
+                if (!a_light) {
+                    return;
+                }
+                auto& list = *reinterpret_cast<RawList*>(&a_light->geomList);
+                for (auto* item = list.head; item;) {
+                    auto* next = item->next;
+                    if (item->element && Below(item->element.get(), a_node)) {
+                        if (item == list.fence || item == a_light->geomListFence) {
+                            kept++;
+                        } else {
+                            (item->prev ? item->prev->next : list.head) = item->next;
+                            (item->next ? item->next->prev : list.tail) = item->prev;
+                            item->next = item->prev = nullptr;
+                            item->element.reset();
+                            list.size--;
+                            stripped++;
+                        }
+                    }
+                    item = next;
+                }
+            };
+            auto& data = a_scene.GetRuntimeData();
+            for (const auto& light : data.activeLights) {
+                strip(light.get());
+            }
+            for (const auto& light : data.activeShadowLights) {
+                strip(light.get());
+            }
+        }
 
         void NewEpoch()
         {
             if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
-                for (auto& [node, held] : registered) {
-                    graveyard.push_back(std::move(held));
+                for (auto& [node, entry] : registered) {
+                    graveyard.push_back(std::move(entry.node));
                 }
                 registered.clear();
                 registeredEpoch = litEpoch;
-                attaches = 0;
-                covered = 0;
+                attaches = covered = rehomed = stripped = kept = 0;
             }
         }
     }
@@ -544,12 +601,19 @@ namespace PerkeleRim::ModelView
         auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* root = player ? player->Get3D() : nullptr;
-        if (!a_node || !shadow || !root || !root->parent || !Below(a_node, root->parent)) {
-            return false;  // not under the node the player's 3D hangs in (yet): asked again
+        const auto* cell = player ? player->GetParentCell() : nullptr;
+        if (!a_node || !shadow || !root || !root->parent || !cell || !Below(a_node, root->parent)) {
+            return false;  // not under the node the player's 3D hangs in, or no cell yet: asked again
         }
         NewEpoch();
-        if (!registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
-            return true;
+        auto [it, added] = registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), cell });
+        if (!added) {
+            if (it->second.cell == cell) {
+                return true;
+            }
+            it->second.cell = cell;
+            Strip(*shadow, a_node);  // the lights that live through the change mustn't list them twice
+            rehomed++;
         }
         static int logged = 0;
         const bool log = logged < 20;
@@ -568,7 +632,9 @@ namespace PerkeleRim::ModelView
 
     void Covered(RE::NiAVObject* a_node)
     {
-        if (a_node && registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+        auto*       player = RE::PlayerCharacter::GetSingleton();
+        const auto* cell = player ? player->GetParentCell() : nullptr;
+        if (a_node && registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), cell }).second) {
             covered++;
         }
     }
@@ -583,6 +649,9 @@ namespace PerkeleRim::ModelView
         stats.attaches = attaches;
         stats.registered = registered.size();
         stats.covered = covered;
+        stats.rehomed = rehomed;
+        stats.stripped = stripped;
+        stats.kept = kept;
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;

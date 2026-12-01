@@ -1134,7 +1134,8 @@ namespace PerkeleRim::TestKit
                         { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
                         { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
                         { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },
-                        { "covered", static_cast<double>(lights.covered) } };
+                        { "covered", static_cast<double>(lights.covered) }, { "rehomed", static_cast<double>(lights.rehomed) },
+                        { "stripped", static_cast<double>(lights.stripped) }, { "kept", static_cast<double>(lights.kept) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.
