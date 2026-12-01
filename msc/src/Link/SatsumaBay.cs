@@ -140,7 +140,12 @@ namespace PerkeleRim
         // table (CommonShelf04: 134 x 54, 63 tall) between the lanes near the front, long side along X.
         public const string TablePiece = "CommonShelf04";
         public const string BoardStatic = "CivilWarMap01";  // its model is the board's
-        public const float TableX = 650f, TableY = -150f, TableTop = 63f;
+        public const float TableX = 550f, TableY = -160f, TableTop = 63f;
+
+        // The low stone kerb along the open front between and beside the ramps (Stonewall01 lying inside the
+        // floor's edge, 138 deep): nothing lies on the floor in front of FrontKerbX there.
+        public const float FrontKerbX = FloorHalfX - 138f;
+        public const float RampHalfWidth = Tile / 2f + 19f;  // a ramp's deck and rails, from its lane's middle
 
         // The van's side: the shelves MSC stocks with beer and food (three spots each on the top board), and
         // the bed in the back corner (CommonBed01: 171 x 176) where the first handover wakes Kumpo.
@@ -242,8 +247,8 @@ namespace PerkeleRim
         {
             // the body's panels between the lanes, in front, two rows clear of the posts down the middle (the
             // sheds' edges meet at y 0), long side along X
-            new[] { 150f, 80f, 0f }, new[] { 250f, 80f, 0f }, new[] { 350f, 80f, 0f }, new[] { 450f, 80f, 0f }, new[] { 550f, 80f, 0f },
-            new[] { 160f, -90f, 0f }, new[] { 280f, -90f, 0f }, new[] { 400f, -90f, 0f }, new[] { 520f, -90f, 0f }, new[] { 660f, 80f, 0f },
+            new[] { 120f, 80f, 0f }, new[] { 205f, 80f, 0f }, new[] { 290f, 80f, 0f }, new[] { 375f, 80f, 0f }, new[] { 460f, 80f, 0f },
+            new[] { 160f, -90f, 0f }, new[] { 280f, -90f, 0f }, new[] { 400f, -90f, 0f }, new[] { 520f, -90f, 0f }, new[] { 570f, 80f, 0f },
             // the engine's heavy pieces in front of its shelves
             new[] { 160f, 430f, 0f }, new[] { 290f, 430f, 0f }, new[] { 420f, 430f, 0f },
             // the interior: seats, the rear seat, the dashboard and the subwoofer panel in front of its shelf

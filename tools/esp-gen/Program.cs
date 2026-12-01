@@ -383,7 +383,7 @@ Console.WriteLine($"ramps: the steeper at {worstPitch * 180f / MathF.PI:0.0} deg
 {
     // The kerb: Stonewall01 lying along the front edge (inside it), its top kerb above the floor, as many
     // as fit whole in each stretch between the ramps' rails and the walls.
-    float rampEdge = SatsumaBay.Tile / 2f + plankTop;
+    float rampEdge = SatsumaBay.RampHalfWidth;
     var stretches = new[]
     {
         (-SatsumaBay.WallY, -SatsumaBay.LaneY - rampEdge),
