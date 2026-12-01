@@ -570,6 +570,8 @@ namespace PerkeleRim.Game
             fitted.Clear();
             turning = false;
             int pass = 0, turned = 0;
+            engineIn = false;
+            engineTries = 0;
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
@@ -598,6 +600,13 @@ namespace PerkeleRim.Game
                 foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
                 turned += bolts[0];
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
+                if (!engineIn && engineTries < MaxEngineTries)
+                {
+                    var engine = new bool[1];
+                    foreach (var step in EngineIn(near, engine)) yield return step;
+                    if (car == null) break;
+                    if (engine[0]) { engineIn = true; on++; }  // what goes on the engine in the car comes next pass
+                }
                 if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
             }
             if (car == null) yield break;
@@ -623,6 +632,76 @@ namespace PerkeleRim.Game
                     empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = wanted });
             }
             foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
+        }
+
+        const int MaxEngineTries = 3;
+        bool engineIn;
+        int engineTries;
+
+        // The engine into the car, as MSC's hoist lowers it in: the car's Trigger_motor1..3 (on the subframe's copy, so
+        // only once that is on) each wait for a point on the block (their FSM's Trigger: the block's _Trigger1..3) within
+        // their DistanceTolerance (0.1 m), then show their mount bolt; the bolts tight, the block's database entry is
+        // Bolted. So the built block (CARPARTS, loose) is turned and moved so its three points meet the car's, held still
+        // (kinematic) there, and the mount bolts tightened. A scripted line-up for "satsuma full": the hoist a player uses
+        // is another matter. done[0]: the block's database entry says bolted.
+        IEnumerable EngineIn(Predicate<Vector3> own, bool[] done)
+        {
+            var mounts = new List<PlayMakerFSM>();
+            for (int n = 1; n <= 3; n++)
+            {
+                var t = FindActiveBelow(car, "Trigger_motor" + n);
+                var f = t != null ? Fsm(t, "Assembly") : null;
+                if (f == null) yield break;  // the subframe (and its _Motor) isn't on yet: not a try
+                mounts.Add(f);
+            }
+            engineTries++;
+            var points = new List<Transform>();
+            foreach (var f in mounts)
+            {
+                var p = f.FsmVariables.FindFsmGameObject("Trigger");
+                if (p == null || p.Value == null) { log($"satsuma: full: engine: {f.name} names no point of the block"); yield break; }
+                points.Add(p.Value.transform);
+            }
+            var block = points[0].root != points[0] ? Top(points[0]) : null;
+            if (block == null || block.IsChildOf(car) || !own(block.position))
+            {
+                log($"satsuma: full: engine: no loose block of the player's ({(block == null ? "none" : block.name + " at " + block.position)})");
+                yield break;
+            }
+            // A frame on each set of three points: origin the first, forward to the second, up off the plane of the three.
+            Quaternion Frame(Vector3 a, Vector3 b, Vector3 c) => Quaternion.LookRotation(b - a, Vector3.Cross(b - a, c - a));
+            var to = Frame(mounts[0].transform.position, mounts[1].transform.position, mounts[2].transform.position);
+            var from = Frame(points[0].position, points[1].position, points[2].position);
+            var body = block.GetComponent<Rigidbody>();
+            if (body != null) { body.isKinematic = true; body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            block.rotation = to * Quaternion.Inverse(from) * block.rotation;
+            block.position += mounts[0].transform.position - points[0].position;
+            float miss = 0f;
+            for (int i = 0; i < 3; i++) miss = Mathf.Max(miss, Vector3.Distance(mounts[i].transform.position, points[i].position));
+            log($"satsuma: full: engine: {block.name} lined up with the car's mounts, {miss * 100f:0.0} cm off at most");
+            float until = Time.realtimeSinceStartup + 2f;
+            while (Time.realtimeSinceStartup < until && mounts.Exists(f => f != null && f.ActiveStateName != "Ready" && f.ActiveStateName != "Show bolts"))
+                yield return null;
+            var states = new List<string>();
+            foreach (var f in mounts) states.Add(f != null ? f.name + " " + f.ActiveStateName : "gone");
+            var bolts = new List<Bolt>();
+            foreach (var f in mounts) if (f != null) AddBolts(f.transform.parent, null, bolts);
+            var counts = new int[2];
+            foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
+            var dbBlock = mounts[0] != null ? mounts[0].FsmVariables.FindFsmGameObject("db_Block") : null;
+            var data = dbBlock != null && dbBlock.Value != null ? Fsm(dbBlock.Value.transform, "Data") : null;
+            var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
+            var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+            done[0] = bolted != null && bolted.Value;
+            log($"satsuma: full: engine: mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
+                $"installed {(installed != null && installed.Value)}, bolted {done[0]}, under {(block != null && block.parent != null ? block.parent.name : "nothing")}");
+        }
+
+        // The loose part a point belongs to: its topmost ancestor below CARPARTS' group (CARPARTS/PartsMotor/block(Clone)).
+        static Transform Top(Transform t)
+        {
+            while (t.parent != null && t.parent.parent != null && t.parent.parent.parent != null) t = t.parent;
+            return t;
         }
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
