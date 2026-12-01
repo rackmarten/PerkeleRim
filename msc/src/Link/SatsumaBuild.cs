@@ -55,11 +55,11 @@ namespace PerkeleRim
         public void Tried(int id, Outcome outcome, string detail = null)
         {
             var p = Get(id);
+            p.FellOff = false;  // the latest try says why it is empty
             switch (outcome)
             {
                 case Outcome.On:
                     p.Ons++;
-                    p.FellOff = false;
                     p.Why = null;
                     PutOn++;
                     break;

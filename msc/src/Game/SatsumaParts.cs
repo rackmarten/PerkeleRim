@@ -524,7 +524,7 @@ namespace PerkeleRim.Game
         {
             if (fitted.Count == 0) return;
             float now = Time.realtimeSinceStartup;
-            if (car == null || (buildingAt < 0f && now > watchUntil)) { fitted.Clear(); return; }
+            if (car == null || (now - buildingAt > 1f && now > watchUntil)) { fitted.Clear(); return; }  // a build stopped from outside never resets buildingAt
             var body = car.GetComponent<Rigidbody>();
             string Motion() => body == null ? "no body" : $"body {body.velocity.magnitude:0.00} m/s, {body.angularVelocity.magnitude:0.00} rad/s{(body.isKinematic ? ", kinematic" : "")}, y {car.position.y:0.00}";
             if (buildingAt > 0f && now >= nextBodyLog)
@@ -693,7 +693,8 @@ namespace PerkeleRim.Game
             for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
             {
                 foreach (var b in todo) b.Screw.SendEvent(turn);
-                yield return new WaitForSeconds(TurnEvery);
+                // Real time: MSC's pause (PauseClock) leaves the game clock at a crawl, and the build must go on.
+                for (float next = Time.realtimeSinceStartup + TurnEvery; Time.realtimeSinceStartup < next; ) yield return null;
                 todo.RemoveAll(there);
             }
             counts[0] = before - todo.Count;
@@ -740,9 +741,7 @@ namespace PerkeleRim.Game
         // off), all in one frame. Cleared before the part goes on, as MSC's own Remove part leaves it.
         void ClearDetach(PlayMakerFSM place, string wanted)
         {
-            var activate = place.FsmVariables.FindFsmGameObject("ActivateThis");
-            var copy = activate != null && activate.Value != null ? activate.Value.transform
-                     : CopyOf(place, wanted, true);
+            var copy = CopyOf(place, wanted, true);
             if (copy == null) return;
             foreach (var f in copy.GetComponents<PlayMakerFSM>())
             {
@@ -808,6 +807,17 @@ namespace PerkeleRim.Game
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
+            // Put back where it lay, as it was: whenever it didn't go on (or its place went away meanwhile).
+            void Restore()
+            {
+                foreach (var c in colliders) if (c != null) c.enabled = true;
+                if (part == null) return;
+                part.SetParent(parent, true);
+                part.position = position;
+                part.rotation = rotation;
+                if (body != null) body.isKinematic = kinematic;
+            }
+            if (fsm == null) { Restore(); yield break; }  // its trigger went (a load): nothing to put it on
             ClearDetach(fsm, wanted);
             bool probed = probing && ProbeKey(fsm.name) != null;
             string states = probed ? fsm.ActiveStateName : null;
@@ -827,25 +837,28 @@ namespace PerkeleRim.Game
             // Out of the hand onto nothing is MSC dropping it (its Requirements: what it hangs on isn't bolted).
             // MSC may hang a part and let it go again a few frames later (what it hangs on isn't bolted): on
             // only once it still is after Settle.
+            // A copy-type part (the loose one destroyed, its copy switched on) has to stay so too: its trigger off and
+            // the copy on after Settle (a stale Detach or a Drop part takes it straight off again).
+            bool copied = part == null;
             bool went = part == null || (!part.IsChildOf(pivot) && part.parent != null);
-            for (float settled = Time.realtimeSinceStartup + Settle; went && part != null && Time.realtimeSinceStartup < settled; )
+            for (float settled = Time.realtimeSinceStartup + Settle; went && Time.realtimeSinceStartup < settled; )
             {
                 yield return null;
-                went = part == null || (!part.IsChildOf(pivot) && part.parent != null);
+                went = copied || (part != null && !part.IsChildOf(pivot) && part.parent != null);
             }
-            result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
+            if (copied)
+            {
+                var copy = fsm != null ? CopyOf(fsm, wanted, false) : null;
+                went = (fsm == null || !fsm.gameObject.activeInHierarchy) && (copy != null || fsm == null);
+            }
+            result.Outcome = went ? SatsumaBuild.Outcome.On
+                : part != null && part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
             result.State = fsm != null ? fsm.ActiveStateName : null;
             if (probed && fsm != null) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
             result.Part = part != null ? part : fsm != null ? CopyOf(fsm, wanted, false) : null;
-            foreach (var c in colliders) if (c != null) c.enabled = true;
-            if (!went)
-            {
-                part.SetParent(parent, true);
-                part.position = position;
-                part.rotation = rotation;
-                if (body != null) body.isKinematic = kinematic;
-            }
+            if (!went) Restore();
+            else foreach (var c in colliders) if (c != null) c.enabled = true;  // on, as before: MSC's Removal picks the part by them, and fitted it has no body to shove with
             log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
 
@@ -889,11 +902,19 @@ namespace PerkeleRim.Game
         // place first (the subframe's beside trigger_subframe), then on the whole car; null without a "(Clone)" name.
         Transform CopyOf(PlayMakerFSM place, string wanted, bool inactiveToo)
         {
+            var activate = place.FsmVariables.FindFsmGameObject("ActivateThis");
+            if (activate != null && activate.Value != null)
+                return inactiveToo || activate.Value.activeInHierarchy ? activate.Value.transform : null;
             if (car == null || wanted == null || !wanted.EndsWith("(Clone)")) return null;
             var name = wanted.Substring(0, wanted.Length - "(Clone)".Length) + "(xxxxx)";
             var near = place.transform.parent;
             var copy = near != null ? (inactiveToo ? FindBelow(near, name) : FindActiveBelow(near, name)) : null;
-            return copy ?? (inactiveToo ? FindBelow(car, name) : FindActiveBelow(car, name));
+            if (copy != null) return copy;
+            Transform best = null;  // the nearest of that name on the car (left and right copies may share it)
+            foreach (var t in car.GetComponentsInChildren<Transform>(inactiveToo))
+                if (t.name == name && (best == null || (t.position - place.transform.position).sqrMagnitude < (best.position - place.transform.position).sqrMagnitude))
+                    best = t;
+            return best;
         }
 
         static Transform FindActiveBelow(Transform root, string name)

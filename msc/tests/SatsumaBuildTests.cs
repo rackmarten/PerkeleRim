@@ -34,6 +34,16 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheLatestTrySaysWhyAPlaceIsEmpty()
+        {
+            var build = new SatsumaBuild();
+            build.Tried(7, SatsumaBuild.Outcome.On);
+            Assert.That(build.ShouldTry(7), "fell off: one more try");
+            build.Tried(7, SatsumaBuild.Outcome.Dropped);
+            Assert.That(build.WhyEmpty(7), Does.StartWith("MSC dropped it"));
+        }
+
+        [Test]
         public void APartMscDroppedIsTriedAgainAfterTheBolting()
         {
             var build = new SatsumaBuild();
