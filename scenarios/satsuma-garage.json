@@ -32,6 +32,8 @@
     { "cmd": "screenshot", "name": "garage-top", "camera": "top pr.bay: distance=2000 near=1650" },
     { "cmd": "screenshot", "name": "car-over-pit", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25" },
     { "cmd": "screenshot", "name": "pit", "camera": "orbit pr.vehicle:satsuma yaw=180 distance=380 pitch=-8" },
+    { "label": "the Satsuma's pit from behind the car", "cmd": "screenshot", "name": "pit-from-behind", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=500 pitch=25" },
+    { "label": "inside the pit under the car, looking up and forward", "cmd": "screenshot", "name": "pit-inside", "camera": "free 14163,-15849,-4611 yaw=47 pitch=-35" },
     "resume",
 
     // A reload never moves anything again.
