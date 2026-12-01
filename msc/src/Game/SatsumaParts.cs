@@ -955,6 +955,13 @@ namespace PerkeleRim.Game
             if (probed && fsm != null) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
             result.Part = part != null ? part : fsm != null ? CopyOf(fsm, wanted, false) : null;
+            if (!went && part != null && result.Outcome == SatsumaBuild.Outcome.StayedInHand && result.State != null && result.State.StartsWith("Assemble"))
+            {
+                // Stuck in its Assemble (an action failed): what the part is made of, and where it lay.
+                var kinds = new List<string>();
+                foreach (var c in part.GetComponents<Component>()) if (c != null) kinds.Add(c.GetType().Name + (c is PlayMakerFSM ? ":" + ((PlayMakerFSM)c).FsmName : ""));
+                log($"satsuma: {fsm.name}: stuck in {result.State} with {part.name} [{string.Join(", ", kinds.ToArray())}], it lay under {(parent != null ? ModelSender.PathBelow(parent.root, parent) + " (" + parent.root.name + ")" : "nothing")}");
+            }
             if (!went) Restore();
             else foreach (var c in colliders) if (c != null) c.enabled = true;  // on, as before: MSC's Removal picks the part by them, and fitted it has no body to shove with
             log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
