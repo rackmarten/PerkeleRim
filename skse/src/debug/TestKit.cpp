@@ -368,6 +368,7 @@ namespace PerkeleRim::TestKit
                     out.Set("allDrawn", pending == 0 && VehicleView::PartsDrawn(a_id) == visible && VehicleView::PiecesDrawn(a_id) == piecesVisible);
                 }
                 out.Set("partsDrawn", static_cast<double>(VehicleView::PartsDrawn(a_id)));
+                out.Set("litGeometry", static_cast<double>(ModelView::LitCount()));  // Skyrim's lit geometry list, all of it
                 out.Set("piecesDrawn", static_cast<double>(VehicleView::PiecesDrawn(a_id)));
             }
             return out;
@@ -1106,6 +1107,19 @@ namespace PerkeleRim::TestKit
                     out.Set("turnedMax", turnedMax);
                     out.Set("marked", mark);
                     return out;
+                });
+
+            SkseTestKit::AddCommand("pr.lit", "[mark=1]",
+                "Skyrim's lit geometry list (ShadowSceneNode::litGeometry, what its placed lights test): how many entries now, and with "
+                "mark=1 remembered, so later calls say how much it grew since (grown): MSC's models are registered once and taken out "
+                "when they leave the scene, so a part pooled and put back, or a cell change, leaves it where it was",
+                [](Call& a_call) -> Json {
+                    static std::size_t mark = 0;
+                    const auto         count = ModelView::LitCount();
+                    if (a_call.Flag("mark")) {
+                        mark = count;
+                    }
+                    return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.

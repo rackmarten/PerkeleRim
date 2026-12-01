@@ -16,7 +16,7 @@ namespace PerkeleRim::ItemView
         {
             RE::NiPointer<RE::NiNode> node;  // null while its model hasn't arrived
             std::uint64_t             model = 0;  // Key
-            bool                      lit = false;  // registered with Skyrim's lights since attached (ModelView::Lit)
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
         };
 
         struct State
@@ -44,6 +44,7 @@ namespace PerkeleRim::ItemView
             if (!a_item.node) {
                 return;
             }
+            ModelView::Unlit(a_item.node.get());
             if (a_item.node->parent) {
                 a_item.node->parent->DetachChild(a_item.node.get());
             }
@@ -131,7 +132,7 @@ namespace PerkeleRim::ItemView
             item.model = key;
             if (!item.node && pose.model != 0) {
                 item.node = Take(pose.model, form);
-                item.lit = false;
+                item.lit = 0;
             }
             if (!item.node) {
                 continue;
@@ -143,12 +144,12 @@ namespace PerkeleRim::ItemView
                     item.node->parent->DetachChild(item.node.get());
                 }
                 scene->AttachChild(item.node.get(), true);
-                item.lit = false;
+                item.lit = 0;
             }
             Pose(*item.node, pose);
-            if (visible && !state.covered && !item.lit) {  // shown and placed: Skyrim's lights take it
+            if (visible && !state.covered && item.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it
                 ModelView::Lit(item.node.get());
-                item.lit = true;
+                item.lit = ModelView::LitEpoch();
             }
             shown += visible ? 1 : 0;
         }

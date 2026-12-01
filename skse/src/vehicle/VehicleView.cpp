@@ -27,7 +27,7 @@ namespace PerkeleRim::VehicleView
             std::vector<RE::NiNode*>  nodes;      // its ModelNodes, VehicleParts.parts order
             bool                      mismatchLogged = false;
             bool                      shown = false;
-            bool                      lit = false;  // registered with Skyrim's lights since last attached (ModelView::Lit)
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since last attached (ModelView::Lit)
             Lamp                      lamps[(Protocol::kLightBeacon + 1) * 2];  // by kLight* role x 2 (the second for the right headlight), see UpdateLamps
         };
         std::array<View, Protocol::kVehicleCount> views;
@@ -42,7 +42,7 @@ namespace PerkeleRim::VehicleView
             std::uint32_t             model = 0;
             Protocol::AttachedPart    posed{};        // the pose it was last given (PartSets::SamePose)
             bool                      fresh = true;   // built since: posed whatever it says
-            bool                      lit = false;    // registered with Skyrim's lights since attached (ModelView::Lit)
+            std::uint32_t lit = 0;    // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
         };
         struct Parts
         {
@@ -69,6 +69,7 @@ namespace PerkeleRim::VehicleView
         void PutBack(Parts& a_parts, PartNode& a_part)
         {
             a_part.node->SetAppCulled(true);
+            ModelView::Unlit(a_part.node.get());
             if (a_part.node->parent) {
                 a_part.node->parent->DetachChild(a_part.node.get());
             }
@@ -340,6 +341,7 @@ namespace PerkeleRim::VehicleView
                 return a_view.node != nullptr;
             }
             if (a_view.node && a_view.node->parent) {
+                ModelView::Unlit(a_view.node.get());
                 a_view.node->parent->DetachChild(a_view.node.get());
             }
             LampsOff(a_view);
@@ -363,7 +365,7 @@ namespace PerkeleRim::VehicleView
                     a_view.node->parent->DetachChild(a_view.node.get());
                 }
                 scene->AttachChild(a_view.node.get(), true);
-                a_view.lit = false;
+                a_view.lit = 0;
                 SKSE::log::info("vehicle view: {} attached under {}", a_name, scene->name.c_str());
             }
         }
@@ -411,9 +413,9 @@ namespace PerkeleRim::VehicleView
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
-        if (!view.lit) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
+        if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
             ModelView::Lit(view.node.get());
-            view.lit = true;
+            view.lit = ModelView::LitEpoch();
         }
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
@@ -453,7 +455,7 @@ namespace PerkeleRim::VehicleView
                     part.node->parent->DetachChild(part.node.get());
                 }
                 view.node->AttachChild(part.node.get(), true);
-                part.lit = false;
+                part.lit = 0;
                 part.fresh = true;  // the new body was updated without it: posed (and updated) below
             }
             parts.under = view.node.get();
@@ -546,9 +548,9 @@ namespace PerkeleRim::VehicleView
             node.SetAppCulled(!visible);
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
-            if (visible && !part.lit) {  // shown and placed: Skyrim's lights take it
+            if (visible && part.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it
                 ModelView::Lit(part.node.get());
-                part.lit = true;
+                part.lit = ModelView::LitEpoch();
             }
         }
         if (!changes.gone.empty() || built > swaps || waiting != parts.waiting) {

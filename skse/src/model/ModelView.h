@@ -28,9 +28,25 @@ namespace PerkeleRim::ModelView
     // registers geometry with its lights (ShadowSceneNode::AttachObject) when a reference's 3D is
     // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
     // world bound is where it is): when it is first drawn after being attached anew (a part's node
-    // from the pool, a vehicle under another cell's node). A node the scene already lists
-    // (ShadowSceneNode::litGeometry) isn't registered twice.
+    // from the pool, a vehicle under another cell's node). Nothing happens when the scene's list
+    // (ShadowSceneNode::litGeometry) already holds a_node or anything below it (registered with a
+    // parent, or before), so it is safe to call again; a load that clears the list is seen too.
+    // Main thread only, as are the scene's lists.
     void Lit(RE::NiAVObject* a_node);
+    // The reverse, for a node leaving the world's scene (a part's node back to its pool, an item put
+    // away, a replaced vehicle, the held drink going to the first-person 3D): every litGeometry entry
+    // that is a_node or below it taken out, so the list doesn't grow with each reattach and lights
+    // don't keep testing hidden nodes. The game has no wrapped counterpart to AttachObject in
+    // CommonLib; lights drop the shapes from their own lists as they update. Main thread only.
+    void Unlit(RE::NiAVObject* a_node);
+    // Counts game loads (starts at 1): a load may rebuild the scene's lit geometry list, so a view
+    // remembers the epoch it registered a node in and registers it again (Lit skips what's still
+    // listed) once this moves on. OnGameLoaded is called on kPostLoadGame.
+    std::uint32_t LitEpoch();
+    void          OnGameLoaded();
+
+    // How many entries the scene's litGeometry has (the test kit's check that it stays steady).
+    std::size_t LitCount();
 
     // The id of a received model by its name (ModelHeader.name), 0 when none has arrived. MSC sends
     // its few one-off models (the death overlay) under fixed names.

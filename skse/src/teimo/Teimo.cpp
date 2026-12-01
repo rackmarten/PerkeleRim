@@ -26,6 +26,7 @@ namespace PerkeleRim::Teimo
             RE::NiPointer<RE::NiNode> node;
             std::uint32_t             model = 0;
             bool                      shown = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
             RE::NiAVObject*           hiddenRoot = nullptr;  // the 3D his body was hidden in
             std::vector<RE::NiPointer<RE::NiAVObject>> culled;  // the shapes of it we culled (others the game culled stay so)
             float                     hideIn = 0.0f;
@@ -155,9 +156,11 @@ namespace PerkeleRim::Teimo
                 return state.node != nullptr;
             }
             if (state.node && state.node->parent) {
+                ModelView::Unlit(state.node.get());
                 state.node->parent->DetachChild(state.node.get());
             }
             state.node = node;
+            state.lit = 0;
             state.model = model;
             state.shown = false;
             SKSE::log::info("teimo: MSC's Teimo arrived (model {:08X})", model);
@@ -289,7 +292,7 @@ namespace PerkeleRim::Teimo
                 state.node->parent->DetachChild(state.node.get());
             }
             scene->AttachChild(state.node.get(), true);
-            ModelView::Lit(state.node.get());
+            state.lit = 0;
         }
         // His body hidden once his model is up, and again now and then (a head or gear loading late).
         state.hideIn -= a_delta;
@@ -318,6 +321,10 @@ namespace PerkeleRim::Teimo
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
+        if (state.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take him
+            ModelView::Lit(state.node.get());
+            state.lit = ModelView::LitEpoch();
+        }
         if (!state.shown) {
             state.shown = true;
             SKSE::log::info("teimo: drawn as MSC's Teimo at ({:.0f},{:.0f},{:.0f}), his Skyrim body hidden", at.x, at.y, at.z);

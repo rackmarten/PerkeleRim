@@ -491,18 +491,71 @@ namespace PerkeleRim::ModelView
         }
     }
 
+    // Whether a_object is a_root or hangs below it.
+    bool Below(const RE::NiAVObject* a_object, const RE::NiAVObject* a_root)
+    {
+        for (auto* p = a_object; p; p = p->parent) {
+            if (p == a_root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void Lit(RE::NiAVObject* a_node)
     {
         auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!a_node || !scene) {
             return;
         }
-        for (const auto& lit : scene->GetRuntimeData().litGeometry) {
-            if (lit.get() == a_node) {
-                return;  // registered already (a pooled node attached again)
+        auto& data = scene->GetRuntimeData();
+        {
+            RE::BSSpinLockGuard guard(data.objectListLock);
+            for (const auto& lit : data.litGeometry) {
+                if (Below(lit.get(), a_node)) {
+                    return;  // registered already, itself or with a parent
+                }
             }
         }
+        const auto before = data.litGeometry.size();
         scene->AttachObject(a_node);
+        static int logged = 0;
+        if (logged < 20) {
+            logged++;
+            SKSE::log::info("model view: lit {} ({}), Skyrim's lit geometry {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before,
+                data.litGeometry.size());
+        }
+    }
+
+    void Unlit(RE::NiAVObject* a_node)
+    {
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!a_node || !scene) {
+            return;
+        }
+        auto&                       data = scene->GetRuntimeData();
+        RE::BSSpinLockGuard         guard(data.objectListLock);
+        auto&                       list = data.litGeometry;
+        for (std::uint32_t i = list.size(); i-- > 0;) {
+            if (Below(list[i].get(), a_node)) {
+                list.erase(list.begin() + i);
+            }
+        }
+    }
+
+    namespace
+    {
+        std::uint32_t litEpoch = 1;
+    }
+
+    std::uint32_t LitEpoch() { return litEpoch; }
+
+    void OnGameLoaded() { litEpoch++; }
+
+    std::size_t LitCount()
+    {
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        return scene ? scene->GetRuntimeData().litGeometry.size() : 0;
     }
 
     RE::NiSourceTexture* Wrap(REX::W32::ID3D11Texture2D* a_texture, REX::W32::ID3D11ShaderResourceView* a_view, std::uint32_t a_width,

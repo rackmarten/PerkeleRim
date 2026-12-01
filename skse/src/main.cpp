@@ -15,6 +15,7 @@
 #include "intro/Intro.h"
 #include "junk/ThrowJunk.h"
 #include "link/LinkService.h"
+#include "model/ModelView.h"
 #include "menu/MscMenuView.h"
 #include "needs/NeedEffects.h"
 #include "player/PlayerSync.h"
@@ -70,6 +71,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             }
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
             PerkeleRim::Autoload::OnGameLoaded();
+            PerkeleRim::ModelView::OnGameLoaded();  // a load may rebuild Skyrim's lit geometry list: models registered again
             PerkeleRim::SaveSync::OnGameLoaded();
             PerkeleRim::Combat::OnGameLoaded();
             PerkeleRim::HitTest::OnGameLoaded();

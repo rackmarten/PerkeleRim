@@ -47,6 +47,24 @@
         "all"],
       "expect": ["regions.0.delta < -3"] },
 
+    {"label": "Skyrim's lit geometry list now, marked", "cmd": "pr.lit", "mark": true, "expect": ["count > 0"]},
+    {"label": "every part off the Satsuma (their nodes to the pool, taken out of the list)", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"cmd": "pr.lit", "expect": ["grown <= 0"]},
+    {"label": "and half of them on again (nodes from the pool, registered again)", "cmd": "pr.satsuma", "what": "half", "expect": ["allDrawn == true"]},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "the list no longer than before the round trip", "cmd": "pr.lit", "expect": ["grown <= 0"]},
+    {"label": "the light still lights the Satsuma's parts put back from the pool", "cmd": "ab", "name": "satsuma-light-again",
+      "b": "light off pr.vehicle:satsuma radius=400", "then": "light on", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "regions": [
+        { "name": "body", "at": "pr.vehicle:satsuma", "offset": "0,0,60", "worldRadius": 70 },
+        { "name": "floor", "at": "pr.vehicle:satsuma", "offset": "0,-150,-40", "worldRadius": 60 },
+        "all"],
+      "expect": ["regions.0.delta < -3"] },
+    {"label": "a cell change: a save loaded, as a quickload does", "cmd": "pr.lit", "mark": true},
+    {"cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"cmd": "wait", "until": "msc == true", "for": "pr.msc", "timeout": 60},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "the list no longer than before the load", "cmd": "pr.lit", "expect": ["grown <= 0"]},
     {"cmd": "scene", "presets": "restore"}
   ]
 }

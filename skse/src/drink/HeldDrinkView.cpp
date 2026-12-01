@@ -21,6 +21,7 @@ namespace PerkeleRim::HeldDrinkView
             RE::NiPointer<RE::NiNode> node;
             Held::Vec                 boundsMin, boundsMax;  // its form's object bounds
             bool                      placedLogged = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights while in the world's scene (ModelView::Lit)
             bool                      covered = false;  // Cover
             int                       world = -1;  // PerkeleRim.ini HeldDrinkScene=world: the world's scene instead (to compare)
         } state;
@@ -55,6 +56,8 @@ namespace PerkeleRim::HeldDrinkView
         void Drop(const char* a_why)
         {
             if (state.node && state.node->parent) {
+                ModelView::Unlit(state.node.get());
+                state.lit = 0;
                 state.node->parent->DetachChild(state.node.get());
                 SKSE::log::info("held drink: {:08X} out of the hand ({})", state.form, a_why);
             }
@@ -136,13 +139,12 @@ namespace PerkeleRim::HeldDrinkView
 
         if (state.node->parent != scene) {
             if (state.node->parent) {
+                ModelView::Unlit(state.node.get());  // the first-person 3D isn't lit by the world's lights
+                state.lit = 0;
                 state.node->parent->DetachChild(state.node.get());
             }
             state.node->name = kNodeName;
             scene->AttachChild(state.node.get(), true);
-            if (state.world == 1) {
-                ModelView::Lit(state.node.get());  // in the world's scene, Skyrim's lights take it like the items
-            }
             SKSE::log::info("held drink: {:08X} hangs in {} ({}), scale {:.2f}", state.form, scene->name.c_str(),
                 state.world == 1 ? "the world's scene" : "the first-person 3D", local.scale);
         }
@@ -160,6 +162,10 @@ namespace PerkeleRim::HeldDrinkView
         state.node->local.scale = world.scale / sceneScale;
         RE::NiUpdateData update{};
         state.node->Update(update);
+        if (state.world == 1 && state.lit != ModelView::LitEpoch()) {  // in the world's scene, placed: Skyrim's lights take it like the items
+            ModelView::Lit(state.node.get());
+            state.lit = ModelView::LitEpoch();
+        }
         if (!state.placedLogged) {
             state.placedLogged = true;
             // The model's neck where it ended up, against the grip MSC sent: both from the eye.
