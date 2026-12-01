@@ -413,7 +413,7 @@ namespace PerkeleRim.Game
         const float AwayHeight = -5000f;
 
         // Sets the vehicle down at rest exactly there (island space), wherever it was, and remembers it
-        // as where it was left: the Satsuma's body onto its stand in the garage (GarageMover), which
+        // as where it was left: the Satsuma over the bay's pit (GarageMover), which
         // the parking rules (ground under the wheels) would miss.
         public void SetDown(Vector3 position, Quaternion rotation)
         {

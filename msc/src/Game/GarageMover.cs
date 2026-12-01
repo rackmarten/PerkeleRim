@@ -716,7 +716,7 @@ namespace PerkeleRim.Game
         static readonly float[][] Spots =
         {
             new[] { 420f, -600f, -95f, 0f },
-            new[] { 980f, -330f, -190f, 0f },
+            new[] { 980f, -420f, -190f, 0f },
             new[] { 1120f, -240f, -190f, 0f },
             new[] { 1180f, -600f, -190f, 0f },
         };

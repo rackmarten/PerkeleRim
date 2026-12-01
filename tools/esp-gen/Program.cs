@@ -443,7 +443,8 @@ foreach (float side in new[] { 1f, -1f })
     }
     Console.WriteLine($"bay ramp at y {y:0}: falls {bayFloor - low:0} at {pitch * 180f / MathF.PI:0.0} degrees, ends {bayFloor - 2f * rampLength * s - low:0} above the ground");
 }
-if (nextId >= 0xDFE - 5) throw new InvalidOperationException($"the Satsuma bay's ids reach {nextId:X3}, into the signs' and board's bases from 0xDF9");
+uint signBases = 0xDFE - (uint)(Enum.GetValues<SatsumaBay.Section>().Length - 1);
+if (nextId >= signBases) throw new InvalidOperationException($"the Satsuma bay's ids reach {nextId:X3}, into the signs' and board's bases from {signBases:X3}");
 uint bayNextId = 0xE00;  // past the board's base
 
 // ---- The garage site as data ----
