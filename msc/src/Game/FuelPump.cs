@@ -23,12 +23,12 @@ namespace PerkeleRim.Game
     {
         public static readonly Kind Diesel = new Kind
         {
-            Name = "diesel", TriggerPath = "STORE/LOD/Pumps/GasolinePumpD/Functions/TriggerD", Purchase = "Diesel",
+            Name = "diesel", TriggerPath = "STORE/LOD/Pumps/GasolinePumpD/Functions/TriggerD", Purchase = "DieselPurchase",
             HandSpot = new Vector3(0f, 1.35f, 0.45f),
         };
         public static readonly Kind Petrol = new Kind
         {
-            Name = "98", TriggerPath = "STORE/LOD/Pumps/GasolinePump98/Functions/Trigger98", Purchase = "98",
+            Name = "98", TriggerPath = "STORE/LOD/Pumps/GasolinePump98/Functions/Trigger98", Purchase = "FuelPurchase",
             HandSpot = new Vector3(0.6f, 1.35f, 0.45f),
         };
 
@@ -36,7 +36,7 @@ namespace PerkeleRim.Game
         {
             public string Name;         // for the log
             public string TriggerPath;
-            public string Purchase;     // a word in the register's float for this pump's bill (DieselPurchase)
+            public string Purchase;     // the register's float for this pump's bill (Fuel times FuelPrice, set every frame the nozzle is out)
             public Vector3 HandSpot;    // from the pump spot, facing the boiler (meters)
         }
 
@@ -145,8 +145,7 @@ namespace PerkeleRim.Game
             if (register != null && register.Value != null)
                 foreach (var f in register.Value.GetComponents<PlayMakerFSM>())
                     if (f.FsmName == "Data")
-                        foreach (var v in f.FsmVariables.FloatVariables)
-                            if (v.Name.EndsWith("Purchase", StringComparison.Ordinal) && v.Name.IndexOf(kind.Purchase, StringComparison.Ordinal) >= 0) purchase = v;
+                        purchase = f.FsmVariables.FindFsmFloat(kind.Purchase);
             log($"fuel: found MSC's {kind.Name} pump, {Price:0.###} marks a litre, register {(purchase != null ? purchase.Name : "missing")}, hose {(hose != null ? $"{hoseHome:0.#} m" : "limit missing")}");
             return true;
         }
