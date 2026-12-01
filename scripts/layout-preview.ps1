@@ -6,8 +6,8 @@
     layout's pieces (so they follow them), makes sure a test session runs with that ESP (a new ESP starts a new one),
     runs it and prints the folder: out/<time>-layout-preview/, one PNG per view, numbered (outside front and side,
     the ramp from the road and from its top, inside from the door and looking out, top-down with the roof on and cut
-    away, the Satsuma bay from the front, inside and above, under the van in the pit, the shelves of the garage and
-    of the bay, the bed corner). A session this script started is stopped at the end (-Keep leaves it up).
+    away, the Satsuma bay from the front, inside and above, under the van in the pit, the shelves along both walls,
+    the bed corner). A session this script started is stopped at the end (-Keep leaves it up).
     Exit code: the scenario's (0 passed, 1 a step failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/layout-preview.ps1
