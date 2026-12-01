@@ -683,6 +683,52 @@ namespace PerkeleRim.Spike
         }
 
         // Pitches MSC's camera (its MouseLook's rotationY, degrees up) on the way from the camera up to PLAYER.
+        // "gaze <words>": like look, but the player stays where he is (in a seat) and only his view turns: his yaw
+        // (and any MouseLook's rotationX on him, relative to what he sits in) and the camera's pitch, held for 2 s,
+        // then MSC's prompt there in the log.
+        System.Collections.IEnumerator Gaze(string text)
+        {
+            var player = GameObject.Find("PLAYER");
+            if (player == null || text.Length == 0) { SpikeLog.Write("cmd: gaze <words in an object's path>, in game"); yield break; }
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            Collider best = null;
+            float nearest = float.MaxValue;
+            foreach (var c in FindObjectsOfType<Collider>())
+            {
+                if (!c.enabled || c.transform.IsChildOf(player.transform)) continue;
+                var path = FullPath(c.transform);
+                bool all = true;
+                foreach (var w in words) all &= path.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+                float d = Vector3.Distance(player.transform.position, c.bounds.center);
+                if (all && d < nearest) { best = c; nearest = d; }
+            }
+            if (best == null || nearest > AimReach) { SpikeLog.Write($"cmd: gaze: nothing within {AimReach} m with '{text}' in its path"); yield break; }
+            const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            int generation = ++aims;
+            string how = "";
+            for (int pass = 0; pass < 8 && generation == aims && best != null; pass++)
+            {
+                var cam = Camera.main;
+                if (cam == null) { SpikeLog.Write("cmd: gaze: no Camera.main"); yield break; }
+                var look = best.bounds.center - cam.transform.position;
+                float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                float pitch = Mathf.Atan2(look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg;
+                var p = player.transform;
+                p.rotation = Quaternion.Euler(0f, yaw, 0f);
+                float localYaw = p.parent != null ? Mathf.DeltaAngle(p.parent.eulerAngles.y, yaw) : yaw;
+                foreach (var c in p.GetComponents<MonoBehaviour>())
+                {
+                    var field = c != null ? c.GetType().GetField("rotationX", Fields) : null;
+                    if (field != null && field.FieldType == typeof(float)) field.SetValue(c, localYaw);
+                }
+                how = $"{FullPath(best.transform)} {look.magnitude:0.00} m from the eye, yaw {yaw:0} ({localYaw:0} in its seat), {Pitch(cam.transform, p, pitch)}";
+                if (pass == 0) SpikeLog.Write("cmd: gaze: " + how);
+                yield return new WaitForSeconds(0.25f);
+            }
+            var prompt = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmString("GUIinteraction");
+            SpikeLog.Write($"cmd: gaze: held; MSC's prompt '{(prompt != null ? prompt.Value : "?")}'");
+        }
+
         static string Pitch(Transform camera, Transform player, float degrees)
         {
             var pitched = new List<string>();
@@ -1158,6 +1204,9 @@ namespace PerkeleRim.Spike
                         break;
                     case "look":  // "look trigger_door_left": the player at the nearest collider with those words in its path, looking at it
                         Look(lines[0].Trim().Substring(4).Trim());
+                        break;
+                    case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
+                        StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
                         break;
                     case "goto":  // "goto chair_pub 2" puts the player 1 m above the first object with that name (inactive ones too)
                         Goto(lines[0].Trim().Substring(4).Trim());
