@@ -558,9 +558,17 @@ namespace PerkeleRim.Game
             bool kinematic = body != null && body.isKinematic;
             if (body != null) body.isKinematic = true;
             part.SetParent(pivot, false);
-            // In the hand, held right at its place: some places want it within 10 cm (the dashboard, the
-            // headlights: their FSM's DistanceTolerance), the others that it entered their trigger.
-            part.position = fsm.transform.position;
+            part.localPosition = Vector3.zero;
+            // A place that wants its part within 10 cm (the dashboard, the headlights: their FSM's DistanceTolerance)
+            // gets it held right there, its colliders off meanwhile: a solid part put inside the car shoves the body
+            // and throws off what hangs on it. The others take it from the hand, wherever that is.
+            var colliders = new List<Collider>();
+            if (fsm.FsmVariables.FindFsmFloat("DistanceTolerance") != null)
+            {
+                foreach (var c in part.GetComponentsInChildren<Collider>())
+                    if (c.enabled) { c.enabled = false; colliders.Add(c); }
+                part.position = fsm.transform.position;
+            }
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
@@ -588,6 +596,7 @@ namespace PerkeleRim.Game
             result.State = fsm != null ? fsm.ActiveStateName : null;
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
             result.Part = part != null ? part : car != null && wanted != null ? FindActiveBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
+            foreach (var c in colliders) if (c != null) c.enabled = true;
             if (!went)
             {
                 part.SetParent(parent, true);
