@@ -1109,6 +1109,7 @@ namespace PerkeleRim.Game
             {
                 List<Transform> have;
                 if (loose.TryGetValue(kv.Key, out have) && have.Exists(t => t != null && t.gameObject.activeInHierarchy)) continue;
+                if (!kv.Value.Exists(t => t != null && car != null && !t.IsChildOf(car))) continue;  // all on the car already
                 if (loggedAway.Add(kv.Key)) log($"satsuma: full: none of the player's {kv.Key} near: the {kv.Value.Count} stock ones at {kv.Value[0].position} instead");
                 loose[kv.Key] = kv.Value;
             }
