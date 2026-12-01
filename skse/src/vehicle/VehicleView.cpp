@@ -415,12 +415,13 @@ namespace PerkeleRim::VehicleView
         RE::NiUpdateData update{};
         node.Update(update);
         if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
-            if (ModelView::Lit(view.node.get())) {
+            bool attached = false;
+            if (ModelView::Lit(view.node.get(), &attached)) {
                 view.lit = ModelView::LitEpoch();
-                if (a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it and shown came along
+                if (attached && a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it and shown came along
                     for (auto& [id, part] : satsumaParts.nodes) {
                         if (part.node->parent == view.node.get() && !part.node->GetAppCulled()) {
-                            ModelView::Covered(part.node.get(), view.node.get());
+                            ModelView::Covered(part.node.get());
                             part.lit = view.lit;
                         }
                     }

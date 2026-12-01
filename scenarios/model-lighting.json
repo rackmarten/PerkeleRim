@@ -89,6 +89,7 @@
       "expect": ["regions.1.delta < -3"] },
 
     {"label": "every part off (their nodes in the pool), then a new light beside the car while they are out", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the light placed before held out, so only the new one lights the car below", "cmd": "light", "state": "off", "at": "pr.vehicle:satsuma", "radius": 300},
     {"cmd": "pr.send", "line": "look SATSUMA(557kg, 248)"},
     {"cmd": "wait", "seconds": 2},
     {"cmd": "console", "command": "player.placeatme 000B15EE"},

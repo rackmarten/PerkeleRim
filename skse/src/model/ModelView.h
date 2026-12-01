@@ -30,18 +30,18 @@ namespace PerkeleRim::ModelView
     // world bound is where it is): when it is first drawn after being attached anew (a part's node
     // from the pool, a vehicle under another cell's node). The game takes the shapes under a_node at
     // that moment, and lights placed later find them too, so a node is registered once per load and
-    // per cell node it hangs under: a node back from its pool under the same one isn't again (that
-    // would add its shapes to the lights in range once more), one under another is, and a node
-    // attached later below a registered one needs its own call. Returns false while a_node isn't in
-    // the scene. Holds a_node, so it is never freed. Main thread only, as are the scene's lists.
-    // Returns false when nothing could be registered (no scene yet): the caller asks again.
-    bool Lit(RE::NiAVObject* a_node);
-    // a_node (shown, below a_by) came along with a_by's registration: counted as registered too, so
-    // its own Lit (say, back from its pool) doesn't add its shapes again.
-    void Covered(RE::NiAVObject* a_node, RE::NiAVObject* a_by);
-    // Counts game loads (starts at 1): a load may rebuild the scene's lit geometry list, so a view
-    // remembers the epoch it registered a node in and registers it again (Lit skips what's still
-    // listed) once this moves on. OnGameLoaded is called on kPostLoadGame.
+    // per scene (the node the player's 3D hangs in): a node back from its pool in the same scene
+    // isn't again (that would add its shapes to the lights in range once more), one after the scene
+    // changed is, and a node attached later below a registered one needs its own call. Returns false
+    // while a_node isn't under the player's scene node: the caller asks again. Holds a_node, and keeps
+    // holding it after a load, so it is never freed. Main thread only, as are the scene's lists.
+    // a_attached (optional): whether this call registered it (not already registered in this scene).
+    bool Lit(RE::NiAVObject* a_node, bool* a_attached = nullptr);
+    // a_node (shown, below a node whose Lit just registered it) came along with that registration:
+    // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
+    void Covered(RE::NiAVObject* a_node);
+    // Counts game loads and new games (starts at 1): a load may rebuild the game's light lists, so a
+    // view remembers the epoch it registered a node in and calls Lit again once this moves on. OnGameLoaded is called on kPostLoadGame and kNewGame.
     std::uint32_t LitEpoch();
     void          OnGameLoaded();
 
@@ -55,7 +55,7 @@ namespace PerkeleRim::ModelView
         std::size_t stale = 0;
         std::size_t attaches = 0;    // AttachObject calls since the load
         std::size_t registered = 0;  // nodes registered or covered since the load
-        std::size_t rehomed = 0;     // attaches for a node registered before, now under another cell's node
+        std::size_t rehomed = 0;     // attaches for a node registered before, in an earlier scene
     };
     LightStats Lights();
 
