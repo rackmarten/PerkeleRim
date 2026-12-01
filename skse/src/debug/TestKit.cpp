@@ -139,31 +139,42 @@ namespace PerkeleRim::TestKit
             return a_node.GetAppCulled() == ((a_part.flags & Protocol::kPartVisible) == 0);
         }
 
-        // One entry of the PartSet (a part or one of its pieces) as MSC sent it and as Skyrim draws it, and how far it
-        // moved since pr.pose marked it.
+        // The pose Skyrim's node for an entry was last given (VehicleView's applied PartSet), or null when Skyrim has no
+        // node for it: what the probe reports and measures, so a Skyrim that stopped posing pieces fails it.
+        const Protocol::AttachedPart* Applied(const Protocol::AttachedPart& a_part)
+        {
+            return VehicleView::EntryNode(a_part.part) ? VehicleView::EntryPose(a_part.part) : nullptr;
+        }
+
+        // One entry of the PartSet (a part or one of its pieces) as Skyrim draws it, and how far Skyrim's node moved
+        // since pr.pose marked it. matches: Skyrim's node is where MSC has it now (MSC's fresh pose, within the
+        // tolerance, or the one Skyrim applied is MSC's from the same frame or the one before).
         JsonObject DescribePose(const Protocol::AttachedPart& a_part, bool& a_matches, PartSets::Moved& a_moved)
         {
             JsonObject  out{ { "id", static_cast<double>(a_part.part) }, { "model", static_cast<double>(a_part.model) } };
             const auto* model = a_part.model ? ModelView::Get(a_part.model) : nullptr;
             out.Set("object", model ? model->name : std::string{});
-            out.Set("x", a_part.translation[0]);
-            out.Set("y", a_part.translation[1]);
-            out.Set("z", a_part.translation[2]);
-            out.Set("qx", a_part.rotation[0]);
-            out.Set("qy", a_part.rotation[1]);
-            out.Set("qz", a_part.rotation[2]);
-            out.Set("qw", a_part.rotation[3]);
             const auto* node = VehicleView::EntryNode(a_part.part);
-            const bool  visible = (a_part.flags & Protocol::kPartVisible) != 0;
-            // Against the pose VehicleView last applied: a fresh read may already be a frame on, and a moving piece
-            // (a bolt turning) would then be off by more than the tolerance.
-            const auto* applied = VehicleView::EntryPose(a_part.part);
-            a_matches = node ? applied && NodeMatches(*node, *applied) : !visible || a_part.model == 0;
+            const auto* applied = Applied(a_part);
+            const auto& pose = applied ? *applied : a_part;
+            out.Set("x", pose.translation[0]);
+            out.Set("y", pose.translation[1]);
+            out.Set("z", pose.translation[2]);
+            out.Set("qx", pose.rotation[0]);
+            out.Set("qy", pose.rotation[1]);
+            out.Set("qz", pose.rotation[2]);
+            out.Set("qw", pose.rotation[3]);
+            const bool visible = (a_part.flags & Protocol::kPartVisible) != 0;
+            const auto lag = applied ? PartSets::Between(*applied, a_part) : PartSets::Moved{};
+            // Skyrim's node against MSC's pose now: a piece moving that frame may be a frame behind (a bolt turns a
+            // stage in 0.28 s), so within a unit and 10 degrees; a node left behind for good fails.
+            a_matches = node ? applied && NodeMatches(*node, *applied) && lag.units < 1.0f && lag.degrees < 10.0f : !visible || a_part.model == 0;
             out.Set("drawn", node != nullptr && !node->GetAppCulled());
             out.Set("matches", a_matches);
+            out.Set("behindMsc", lag.units);
             a_moved = {};
-            if (const auto it = poseMarks.find(a_part.part); it != poseMarks.end()) {
-                a_moved = PartSets::Between(it->second, a_part);
+            if (const auto it = poseMarks.find(a_part.part); it != poseMarks.end() && applied) {
+                a_moved = PartSets::Between(it->second, *applied);
                 out.Set("moved", a_moved.units);
                 out.Set("turned", a_moved.degrees);
             }
@@ -1081,7 +1092,9 @@ namespace PerkeleRim::TestKit
                             pieces.emplace_back(std::move(pose));
                         }
                         if (mark) {
-                            poseMarks[entry.part] = entry;
+                            if (const auto* applied = Applied(entry)) {
+                                poseMarks[entry.part] = *applied;  // Skyrim's node, so later moves are Skyrim's
+                            }
                         }
                     }
                     out.Set("attached", attached);
