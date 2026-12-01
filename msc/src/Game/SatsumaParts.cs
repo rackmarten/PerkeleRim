@@ -838,7 +838,8 @@ namespace PerkeleRim.Game
         {
             var handChild = fsm.FsmVariables.FindFsmString("HandChild");
             if (handChild != null && !string.IsNullOrEmpty(handChild.Value)) return handChild.Value;
-            var find = fsm.Fsm.GetState("Find correct part");
+            // The wheels have no "Find correct part": "Find correct part 2" asks for "wheel_regula" (the stock rim) first.
+            var find = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Find correct part 2");
             try
             {
                 if (find != null && find.Actions != null)
@@ -883,7 +884,9 @@ namespace PerkeleRim.Game
                     if (c.enabled) { c.enabled = false; colliders.Add(c); }
                 part.position = fsm.transform.position;
             }
-            var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
+            // Where its FSM checks the hand (and keeps what it found for Assemble): "Find correct part", or the wheels'
+            // "Find correct part 2"; else straight to waiting for the click.
+            var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Find correct part 2") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
             // Put back where it lay, as it was: whenever it didn't go on (or its place went away meanwhile).
