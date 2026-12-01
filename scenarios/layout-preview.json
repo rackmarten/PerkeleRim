@@ -1,8 +1,10 @@
 // The garage site from fixed cameras, so a layout change can be checked from pictures without walking
 // there. A template: scripts/layout-preview.ps1 fills it from tools/esp-gen/layout/garage.json before it
 // runs, so the cameras follow the pieces wherever the layout puts them. {Name} is that piece's position
-// (x,y,z), {H} the garage's heading (the van marker's, the way its open front faces) in degrees, {H+N}
-// that plus N. Camera points face north, so an orbit's yaw is the heading it looks along.
+// (x,y,z), {@x,y,z} a point in the hall's own frame (from the Satsuma bay marker: x toward the open front,
+// y toward the Satsuma's lane, z up; msc/src/Link/SatsumaBay.cs uses the same), {H} the garage's heading
+// (the way its open front faces) in degrees, {H+N} that plus N. Camera points face north, so an orbit's
+// yaw is the heading it looks along.
 {
   "name": "layout-preview",
   "steps": [
@@ -12,19 +14,20 @@
     "pause",
     { "cmd": "screenshot", "name": "01-outside-front", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+180} distance=1900 pitch=14 height=100" },
     { "cmd": "screenshot", "name": "02-outside-side", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+135} distance=2000 pitch=18 height=100" },
-    { "cmd": "screenshot", "name": "03-ramp-from-road", "camera": "orbit {PerkeleRimGarageRTDockRamp0119} yaw={H+180} distance=700 pitch=10 height=80" },
-    { "cmd": "screenshot", "name": "04-ramp-from-top", "camera": "free {PerkeleRimGarageRTDockRamp0103} height=170 yaw={H} pitch=12 fov=90" },
-    { "cmd": "screenshot", "name": "05-inside-from-door", "camera": "free {PerkeleRimGarageRTDockRamp0103} height=170 yaw={H+180} pitch=8 fov=95" },
-    { "cmd": "screenshot", "name": "06-inside-looking-out", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H} distance=500 pitch=8 height=120 fov=95" },
-    { "cmd": "screenshot", "name": "07-top", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=2600" },
-    { "cmd": "screenshot", "name": "08-top-no-roof", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=2600 near=2350" },
-    { "cmd": "screenshot", "name": "09-bay-front", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+180} distance=900 pitch=20 height=60" },
-    { "cmd": "screenshot", "name": "10-bay-inside", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+180} distance=250 pitch=10 height=100 fov=95" },
+    { "cmd": "screenshot", "name": "03-ramps-from-road", "camera": "free {@2800,0,-130} yaw={H+180} pitch=-5 fov=85" },
+    { "cmd": "screenshot", "name": "04-ramp-from-top", "camera": "free {@700,286,130} yaw={H} pitch=12 fov=90" },
+    { "cmd": "screenshot", "name": "05-inside-from-door", "camera": "free {@740,150,120} yaw={H+180} pitch=5 fov=95" },
+    { "cmd": "screenshot", "name": "06-satsuma-lane", "camera": "orbit {@-200,286,40} yaw={H+180} distance=600 pitch=8 fov=90" },
+    { "cmd": "screenshot", "name": "07-van-lane", "camera": "orbit {@-200,-286,40} yaw={H+180} distance=600 pitch=8 fov=90" },
+    { "cmd": "screenshot", "name": "08-inside-from-back", "camera": "orbit {@0,0,60} yaw={H} distance=650 pitch=10 fov=95" },
+    { "cmd": "screenshot", "name": "09-top", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=2600" },
+    { "cmd": "screenshot", "name": "10-top-no-roof", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=2600 near=2350" },
     { "cmd": "screenshot", "name": "11-bay-top", "camera": "top {PerkeleRimSatsumaBayMarker} yaw={H} distance=900 near=620" },
-    { "cmd": "screenshot", "name": "12-pit-under-van", "camera": "free {PerkeleRimGarageVanMarker} height=-80 yaw={H} pitch=-35 fov=95" },
-    { "cmd": "screenshot", "name": "13-shelves-far-wall", "camera": "orbit {PerkeleRimGarageCommonShelf0101} yaw={H-90} distance=250 pitch=10 height=60 fov=90" },
-    { "cmd": "screenshot", "name": "14-shelves-near-wall", "camera": "orbit {PerkeleRimSatsumaBayMarker} yaw={H+90} distance=250 pitch=10 height=60 fov=95" },
-    { "cmd": "screenshot", "name": "15-bed-corner", "camera": "orbit {PerkeleRimGarageCommonBed0101} yaw={H+144} distance=300 pitch=15 height=80 fov=90" },
+    { "cmd": "screenshot", "name": "12-pit-satsuma", "camera": "free {@-200,286,-60} yaw={H} pitch=-35 fov=95" },
+    { "cmd": "screenshot", "name": "13-pit-van", "camera": "free {@-200,-286,-60} yaw={H} pitch=-35 fov=95" },
+    { "cmd": "screenshot", "name": "14-shelves-left-wall", "camera": "orbit {@-35,525,80} yaw={H-90} distance=400 pitch=8 fov=95" },
+    { "cmd": "screenshot", "name": "15-shelves-right-wall", "camera": "orbit {@100,-525,80} yaw={H+90} distance=400 pitch=8 fov=95" },
+    { "cmd": "screenshot", "name": "16-bed-corner", "camera": "orbit {PerkeleRimGarageCommonBed0101} yaw={H+144} distance=300 pitch=15 height=80 fov=90" },
     "resume",
     { "cmd": "scene", "presets": "restore" }
   ]
