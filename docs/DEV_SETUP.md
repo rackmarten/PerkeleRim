@@ -227,7 +227,7 @@ This writes `<SkyrimPath>\Data\PerkeleRimLayout.esp` with every piece of the lay
 
 #### 2. Open it in the CK
 
-1. Start `CreationKit.exe` from the game folder (`C:\Games\Steam\steamapps\common\Skyrim Special Edition\CreationKit.exe` here) or from Steam, **once**: it can take a while to show anything, and a second start leaves two copies running, one stuck with no window. If it asks to extract `Scripts.zip`, answer **No** (they're extracted already, and placing things doesn't need them). If nothing appears after a minute or two, look in Task Manager for `CreationKit.exe` running twice, end both and start it once more. Startup hangs and crashes are what [Creation Kit Platform Extended](https://www.nexusmods.com/skyrimspecialedition/mods/71371) (a Nexus mod, installed here) fixes; install it if your CK keeps hanging. Four windows open: the **Object Window** (top left, every base object), the **Render Window** (the 3D view), the **Cell View** (bottom left) and a log.
+1. Start `CreationKit.exe` from the game folder (`steamapps\common\Skyrim Special Edition\CreationKit.exe` in your Steam library) or from Steam, **once**: it can take a while to show anything, and a second start leaves two copies running, one stuck with no window. If it asks to extract `Scripts.zip`, answer **No** (placing things doesn't need the scripts). If nothing appears after a minute or two, look in Task Manager for `CreationKit.exe` running twice, end both and start it once more. Startup hangs and crashes are what [Creation Kit Platform Extended](https://www.nexusmods.com/skyrimspecialedition/mods/71371) (a Nexus mod) fixes; install it if your CK keeps hanging. Four windows open: the **Object Window** (top left, every base object), the **Render Window** (the 3D view), the **Cell View** (bottom left) and a log.
 2. **File > Data...** In the list, **double-click** `Skyrim.esm`, `Update.esm` and `PerkeleRimLayout.esp` so each gets a check mark. Leave `PerkeleRim.esp` unticked (it would put a second garage on top). Select `PerkeleRimLayout.esp` and click **Set as Active File**: edits go into it. Click **OK**.
 3. Loading takes a minute or two and shows warning popups (missing records, bad scripts in vanilla data). They're harmless: click **Yes to All** to stop them.
 
@@ -257,7 +257,7 @@ Moving around in the Render Window (click into it first):
 - **Turn**: drag with the **right** button: it turns about its vertical axis.
 - **Drop onto what's below**: **F** lets it fall onto the ground or the object under it.
 - **Exact numbers**: **double-click** a piece. The Reference window's **3D Data** tab has its position (x, y, z) and rotation (degrees) to type in, and **Scale**. Click **OK**.
-- **Add a piece**: in the **Object Window**, type part of the name into **Filter** (`SFarmShed`, `ShackWall`, `CommonShelf`; leave the category on `*All`), then drag the row into the Render Window. It lands under the cursor; then move it as above. Copy one already placed with **Ctrl+C**, **Ctrl+V** (the copy lands on top of it, drag it away). A new piece gets a layout name from export (`PerkeleRimGarage`, its base's editor id and a number); to choose one, set its **Reference Editor ID** in its Reference window. The garage board shows in the CK as a plain war map (its base is PerkeleRim.esp's own): move it like any piece, export keeps its own base.
+- **Add a piece**: in the **Object Window**, type part of the name into **Filter** (`SFarmShed`, `ShackWall`, `CommonShelf`; leave the category on `*All`), then drag the row into the Render Window. It lands under the cursor; then move it as above. Copy one already placed with **Ctrl+C**, **Ctrl+V** (the copy lands on top of it, drag it away). A new piece gets a layout name from export (`PerkeleRimGarage`, its base's editor id and a number); to choose one, set its **Reference Editor ID** in its Reference window. The garage board shows in the CK as a plain war map, and the Satsuma bay's signs as heading markers (press **M** to see them): their bases are PerkeleRim.esp's own. Move them like any piece; export keeps their own base.
 - **Remove a layout piece**: select it and press **Delete**. Pieces with a fixed `id` in the layout (the spawn, the van's spot, the wake spot, the Satsuma bay marker and the garage board: the plugin and old saves look them up by it) can be moved but not removed: export keeps them and says so. The shelf spots MSC stocks are a list in the layout's order, so removing one takes a store item off the shelves.
 - **Remove a vanilla thing in the way** (a boulder, a bush, a fence): **never Delete it**. Double-click it, tick **Initially Disabled**, **OK**. Export records it as one of Skyrim's references the layout turns off.
 - **Undo**: **Ctrl+Z** (a few steps; save often instead).
@@ -267,7 +267,7 @@ Pieces from vanilla's interior sets (`ShackWall`, `CommonShelf`, `RTDockRamp`) s
 
 #### 5. Save
 
-**File > Save** (Ctrl+S). It writes `PerkeleRimLayout.esp` in the `Data` folder. The CK can stay open while you export and preview, but quit it (**File > Exit**) before a test session or the game needs the files.
+**File > Save** (Ctrl+S). It writes `PerkeleRimLayout.esp` in the `Data` folder. The CK can stay open while you `read` and `export` (and save and export again as often as you like), but quit it (**File > Exit**) before `layout-preview.ps1` or anything else that starts the game: that's a test session.
 
 #### 6. Export, build, preview
 
@@ -278,11 +278,13 @@ git diff                         # one line per piece: only what you moved shows
 scripts/layout-preview.ps1       # build PerkeleRim.esp from the layout and take pictures of the garage in a test session
 ```
 
+`export` writes what it can and lists the rest as `warning:` lines (`layout.ps1` then ends with exit code 3): a piece whose base isn't from Skyrim.esm (esp-gen builds only from it, so a base you edited in the CK into a new form, or one from Update.esm, stays out), a vanilla reference moved instead of disabled, a layout piece ticked Initially Disabled (delete it instead), and changes to a piece's Persistent flag or a light's radius (edit those in the layout file). Pieces you add get their layout name at the first export and keep it at the next ones (`PerkeleRimLayout.esp.names` beside the plugin remembers it until the next seed), so you can save and export as often as you like.
+
 `layout-preview.ps1` runs `scenarios/layout-preview.json` in a test session (see "Test sessions"; it closes nothing of yours, it waits for the games to be free): the garage from the front and the side, inside looking out and looking back, from above with the roof on and cut away, and from the pit under the van, into `out/<time>-layout-preview/`. Every camera works from the van's marker on the pit, so they follow the garage wherever it goes. `-Keep` leaves the session up to take more with `scripts/skytest.ps1 shot <name> -Camera 'orbit PerkeleRimGarageVanMarker yaw=90 distance=800'`.
 
 The Satsuma's loose parts go onto shelf slots that `msc/src/Link/SatsumaBay.cs` (`Shelves`) measures from the bay marker, so esp-gen refuses a layout without a `CommonShelf01` where each of those shelves should be. `export` checks the same thing straight away: when you have moved a Satsuma shelf or the bay marker, it still writes the layout, then lists each shelf that no longer matches with where the nearest shelf now stands in the bay's frame, and `layout.ps1` ends with a warning (exit code 3). Either move the shelf back in the CK and export again, or, if the move was meant, put those numbers into `SatsumaBay.Shelves` (a code change: ask for it in the pull request if you don't edit C#) and run `scripts/test.ps1`. Other shelves and pieces can go anywhere.
 
-When it looks right, commit the layout file. Run `scripts/layout.ps1 seed` again before the next CK session if anyone else changed the layout meanwhile.
+When it looks right, commit the layout file. If the layout changed meanwhile from elsewhere (a pull, someone else's export), close the CK, export your own changes first, then `scripts/layout.ps1 seed -Force` before opening it again: seed refuses to overwrite a scratch plugin that differs from the layout, and a CK left open would save its old copy over the new one.
 
 ## 5. Debugging and inspection tools (optional)
 

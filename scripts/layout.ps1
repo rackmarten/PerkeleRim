@@ -5,8 +5,8 @@
            overwrite one with changes not exported yet unless -Force)
     read   lists what the scratch plugin has: every piece with its base, position and rotation, and warnings
     export writes the scratch plugin's pieces back into the layout file (tools/esp-gen/layout/garage.json, its README
-           has the format), keeping every untouched line as it was; exits 3 when the Satsuma's shelves no longer match
-           its slot map (msc/src/Link/SatsumaBay.cs), naming each one
+           has the format), keeping every untouched line as it was; exits 3 with warnings: something the CK changed that
+           isn't exported, or Satsuma shelves its slot map (msc/src/Link/SatsumaBay.cs) no longer finds
 .EXAMPLE
     scripts/layout.ps1 seed
     scripts/layout.ps1 read
@@ -27,5 +27,5 @@ $layout = Join-Path $RepoRoot 'tools/esp-gen/layout/garage.json'
 $arguments = @($Action, '--data', $data, '--layout', $layout, '--plugin', $plugin)
 if ($Force) { $arguments += '--force' }
 dotnet run --project (Join-Path $RepoRoot 'tools/esp-gen') -c Release -- @arguments
-if ($LASTEXITCODE -eq 3) { Write-Warning 'Exported, but the Satsuma shelves no longer match its slot map (above).'; exit 3 }
+if ($LASTEXITCODE -eq 3) { Write-Warning 'Exported, with warnings above: something the CK changed was not exported, or the Satsuma shelves no longer match their slot map.'; exit 3 }
 if ($LASTEXITCODE -ne 0) { throw "esp-gen $Action failed ($LASTEXITCODE)" }

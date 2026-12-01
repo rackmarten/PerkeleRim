@@ -53,15 +53,21 @@ public class LayoutExportTests
         return ScratchPlugin.Build(skyrim, pieces, disabled);
     }
 
-    (string Text, List<string> Notes) Export(SkyrimMod scratch)
+    (string Text, List<string> Notes) Export(SkyrimMod scratch, Dictionary<FormKey, string>? names = null)
     {
         ScratchPlugin.Write(scratch, PluginPath);
         var cache = skyrim.ToImmutableLinkCache();
         var notes = new List<string>();
         var read = PlacedReader.ReadFile(PluginPath, notes);
-        var layout = LayoutExport.Export(Layout.Load(LayoutPath), read, k => cache.TryResolve<ISkyrimMajorRecordGetter>(k, out var r) ? r.EditorID : null, notes);
+        var named = new Dictionary<FormKey, string>();
+        var layout = LayoutExport.Export(Layout.Load(LayoutPath), read, k => cache.TryResolve<ISkyrimMajorRecordGetter>(k, out var r) ? r.EditorID : null, notes,
+            names, named);
+        if (names != null) foreach (var (k, v) in named) names[k] = v;
         return (layout.ToText(), notes);
     }
+
+    static Cell GarageCell(SkyrimMod scratch) =>
+        scratch.Worldspaces.Single().SubCells.SelectMany(b => b.Items).SelectMany(s => s.Items).Single(c => c.Grid!.Point == new P2Int(3, -4));
 
     static IEnumerable<PlacedObject> Refs(SkyrimMod mod) =>
         mod.Worldspaces.Single().SubCells.SelectMany(b => b.Items).SelectMany(s => s.Items).SelectMany(c => c.Temporary).OfType<PlacedObject>()
@@ -148,7 +154,7 @@ public class LayoutExportTests
         Assert.That(pieces[5]["rot"]!.ToJsonString(), Is.EqualTo("[0,0,270]"), "headings 0 to 360, as the CK shows them");
         Assert.That(layout["disable"]!.ToJsonString(), Is.EqualTo("""[{"master":"Skyrim.esm","ref":"0x0ABCDF"}]"""));
         Assert.That(notes, Does.Contain("PRGarageWallBack removed"));
-        Assert.That(notes, Has.Some.StartsWith("PRGarageVanMarker is missing"));
+        Assert.That(notes, Has.Some.StartsWith("warning: PRGarageVanMarker is missing"));
         Assert.That(notes, Has.Some.StartsWith("PRGarageShed is on two pieces"));
         Assert.That(notes, Has.Some.Contains("0x0ABCDE").And.Contains("didn't disable"), "a vanilla reference changed but on is not exported");
         Assert.That(notes, Does.Contain("Skyrim.esm:0x0ABCDE turned back on"));
@@ -212,5 +218,49 @@ public class LayoutExportTests
         Assert.That(problems, Has.Count.EqualTo(1));
         Assert.That(problems[0], Does.StartWith($"Satsuma shelf 1 ({s.Section}, bay {s.X:0},{s.Y:0})"));
         Assert.That(problems[0], Does.EndWith($"the nearest, Shelf1, is 60 away at bay {s.X + 60f:0},{s.Y:0}"));
+    }
+
+    [Test]
+    public void APieceAddedInTheCkKeepsItsNameAndHandEditsOnTheNextExport()
+    {
+        var scratch = Seeded();
+        GarageCell(scratch).Temporary.Add(Fixture.Placed(new FormKey(scratch.ModKey, 0x900), Fixture.Marker, 15000f, -14000f, -4700f));
+        var names = new Dictionary<FormKey, string>();
+        var (text, _) = Export(scratch, names);
+        Assert.That(names.Values, Is.EqualTo(new[] { "PerkeleRimGarageSkyrim00003401" }));
+        // Exported, then put on the shelf spots' list by hand; the CK (still open) saves another move.
+        File.WriteAllText(LayoutPath, text.Replace(
+            "\"name\": \"PerkeleRimGarageSkyrim00003401\", \"base\": \"Skyrim.esm:0x000034\",",
+            "\"name\": \"PerkeleRimGarageSkyrim00003401\", \"base\": \"Skyrim.esm:0x000034\", \"list\": \"PerkeleRimShelfSpots\","));
+        Named(scratch, "PRGarageShed").Placement!.Position = new P3Float(15180f, -14516f, -4720f);
+        var (again, notes) = Export(scratch, names);
+        Assert.That(again, Does.Contain("\"name\": \"PerkeleRimGarageSkyrim00003401\", \"base\": \"Skyrim.esm:0x000034\", \"list\": \"PerkeleRimShelfSpots\""));
+        Assert.That(notes, Is.EqualTo(new[] { "PRGarageShed changed" }));
+    }
+
+    [Test]
+    public void ANameGivenInTheCkWinsOverAMadeUpOne()
+    {
+        var scratch = Seeded();
+        GarageCell(scratch).Temporary.Add(Fixture.Placed(new FormKey(scratch.ModKey, 0x900), Fixture.Shed, 15000f, -14000f, -4700f));
+        var named = Fixture.Placed(new FormKey(scratch.ModKey, 0x901), Fixture.Shed, 15100f, -14000f, -4700f);
+        named.EditorID = "PerkeleRimGarageSFarmShed0101";
+        GarageCell(scratch).Temporary.Add(named);
+        var (text, _) = Export(scratch);
+        Assert.That(text, Does.Contain("\"name\": \"PerkeleRimGarageSFarmShed0101\", \"base\": \"Skyrim.esm:0x0A1B2C\", \"label\": \"SFarmShed01\", \"pos\": [15100,"));
+        Assert.That(text, Does.Contain("\"name\": \"PerkeleRimGarageSFarmShed0102\", \"base\": \"Skyrim.esm:0x0A1B2C\", \"label\": \"SFarmShed01\", \"pos\": [15000,"));
+    }
+
+    [Test]
+    public void ABaseFromAnotherPluginIsNotExported()
+    {
+        var scratch = Seeded();
+        GarageCell(scratch).Temporary.Add(Fixture.Placed(new FormKey(scratch.ModKey, 0x900), new FormKey(scratch.ModKey, 0x950), 15000f, -14000f, -4700f));
+        var shed = Named(scratch, "PRGarageShed");
+        shed.Base = new FormLinkNullable<IPlaceableObjectGetter>(new FormKey(ModKey.FromFileName("Update.esm"), 0x001234));
+        var (text, notes) = Export(scratch);
+        Assert.That(text, Is.EqualTo(LayoutText.ReplaceLineEndings("\n")));
+        Assert.That(notes, Has.Some.StartsWith("warning: PerkeleRimLayout.esp:0x000900").And.Contains("not exported"));
+        Assert.That(notes, Has.Some.StartsWith("warning: PRGarageShed's base was changed to Update.esm:0x001234"));
     }
 }

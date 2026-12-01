@@ -29,19 +29,27 @@ static class LayoutExport
         return (pieces, disabled);
     }
 
+    /// <summary>The only master esp-gen builds from (besides PerkeleRim.esp's own bases, kept as they were).</summary>
+    public static readonly ModKey Skyrim = ModKey.FromFileName("Skyrim.esm");
+
     /// <summary>The layout with the scratch plugin's pieces put back. <paramref name="label"/> names a base
-    /// object (its editor id) for pieces new to the layout, or null. What changed, and what it couldn't take,
-    /// goes to <paramref name="notes"/>.</summary>
-    public static Layout Export(Layout layout, IReadOnlyList<PlacedPiece> read, Func<FormKey, string?> label, List<string> notes)
+    /// object (its editor id) for pieces new to the layout, or null. <paramref name="known"/> has the names
+    /// earlier exports gave pieces the CK placed without an Editor ID (they keep none in the plugin until the
+    /// next seed); <paramref name="named"/> gets this export's. What changed goes to <paramref name="notes"/>,
+    /// what needs a look as "warning: " lines.</summary>
+    public static Layout Export(Layout layout, IReadOnlyList<PlacedPiece> read, Func<FormKey, string?> label, List<string> notes,
+        IReadOnlyDictionary<FormKey, string>? known = null, Dictionary<FormKey, string>? named = null)
     {
+        string? NameOf(PlacedPiece p) => p.EditorId ?? (known != null && known.TryGetValue(p.Ref, out var n) ? n : null);
         var names = layout.Pieces.Select(p => p.Name).ToHashSet();
         var byName = new Dictionary<string, PlacedPiece>();
         var fresh = new List<PlacedPiece>();
         foreach (var p in read.Where(p => p.IsNew))
         {
-            if (p.EditorId != null && names.Contains(p.EditorId) && byName.TryAdd(p.EditorId, p)) continue;
-            if (p.EditorId != null && byName.ContainsKey(p.EditorId))
-                notes.Add($"{p.EditorId} is on two pieces (a copy keeps the Editor ID): the second becomes a new piece");
+            var name = NameOf(p);
+            if (name != null && names.Contains(name) && byName.TryAdd(name, p)) continue;
+            if (name != null && byName.ContainsKey(name))
+                notes.Add($"{name} is on two pieces (a copy keeps the Editor ID): the second becomes a new piece");
             fresh.Add(p);
         }
 
@@ -52,7 +60,7 @@ static class LayoutExport
             {
                 if (old.Id != null)
                 {
-                    notes.Add($"{old.Name} is missing, but it has a fixed id ({old.Id}) the plugin and old saves look up: kept as it was");
+                    notes.Add($"warning: {old.Name} is missing, but it has a fixed id ({old.Id}) the plugin and old saves look up: kept as it was");
                     result.Pieces.Add(old);
                 }
                 else notes.Add($"{old.Name} removed");
@@ -60,8 +68,14 @@ static class LayoutExport
             }
             var piece = Copy(old);
             bool changed = false;
-            // A base of PerkeleRim.esp's own was seeded as a stand-in: it stays.
-            if (Layout.ParseForm(old.Base, Self).ModKey != Self && Layout.FormRef(p.Base) != old.Base)
+            var oldBase = Layout.ParseForm(old.Base, Self);
+            if (oldBase.ModKey == Self)
+            {
+                // Seeded as a stand-in: its own base stays.
+            }
+            else if (p.Base.ModKey != Skyrim)
+                notes.Add($"warning: {old.Name}'s base was changed to {Layout.FormRef(p.Base)}, which isn't Skyrim.esm's: kept {old.Base}");
+            else if (p.Base != oldBase)
             {
                 piece.Base = Layout.FormRef(p.Base);
                 piece.Label = label(p.Base);
@@ -84,23 +98,39 @@ static class LayoutExport
                 piece.Scale = p.Scale == 1f ? null : p.Scale;
                 changed = true;
             }
+            // What the layout keeps as written, whatever the CK did to it.
+            if (p.Persistent != (old.Persistent == true))
+                notes.Add($"warning: {old.Name}'s Persistent flag was changed in the CK: not exported (the layout's \"persistent\" decides)");
+            if (p.Radius != old.Radius)
+                notes.Add($"warning: {old.Name}'s light radius was changed in the CK: not exported (edit \"radius\" in the layout)");
+            if (p.Disabled)
+                notes.Add($"warning: {old.Name} is Initially Disabled in the CK: not exported (delete it to remove it)");
             if (changed) notes.Add($"{old.Name} changed");
             result.Pieces.Add(piece);
         }
 
+        // Names given in the CK (or by an earlier export) first, then made-up ones around them.
         var taken = result.Pieces.Select(p => p.Name).ToHashSet();
+        var chosen = new Dictionary<PlacedPiece, string>();
+        foreach (var p in fresh)
+            if (p.Base.ModKey == Skyrim && NameOf(p) is { } name && taken.Add(name)) chosen[p] = name;
         foreach (var p in fresh)
         {
+            if (p.Base.ModKey != Skyrim)
+            {
+                notes.Add($"warning: {Layout.FormRef(p.Ref)} ({Layout.FormRef(p.Base)}) not exported: its base isn't Skyrim.esm's, and esp-gen builds only from Skyrim.esm");
+                continue;
+            }
             var l = label(p.Base);
-            var name = p.EditorId;
-            if (name == null || taken.Contains(name))
+            if (!chosen.TryGetValue(p, out var name))
             {
                 var stem = "PerkeleRimGarage" + (l ?? $"{p.Base.ModKey.Name}{p.Base.ID:X6}");
                 int n = 1;
                 while (taken.Contains($"{stem}{n:00}")) n++;
                 name = $"{stem}{n:00}";
+                taken.Add(name);
             }
-            taken.Add(name);
+            if (p.EditorId == null) named?.TryAdd(p.Ref, name);
             result.Pieces.Add(new Layout.Piece
             {
                 Name = name,
@@ -118,9 +148,9 @@ static class LayoutExport
         // Vanilla references turned off: the layout's in its order, then new ones; one turned back on goes.
         var off = read.Where(p => !p.IsNew && (p.Disabled || p.Deleted)).ToList();
         foreach (var p in read.Where(p => !p.IsNew && !p.Disabled && !p.Deleted))
-            notes.Add($"{Layout.FormRef(p.Ref)} ({label(p.Base) ?? Layout.FormRef(p.Base)}) is a vanilla reference the CK changed but didn't disable: not exported (only Initially Disabled is)");
+            notes.Add($"warning: {Layout.FormRef(p.Ref)} ({label(p.Base) ?? Layout.FormRef(p.Base)}) is a vanilla reference the CK changed but didn't disable: not exported (only Initially Disabled is)");
         foreach (var p in off.Where(p => p.Deleted))
-            notes.Add($"{Layout.FormRef(p.Ref)} was deleted in the CK: exported as disabled (use Initially Disabled instead)");
+            notes.Add($"warning: {Layout.FormRef(p.Ref)} was deleted in the CK: exported as disabled (use Initially Disabled instead)");
         var offKeys = off.Select(p => p.Ref).ToHashSet();
         foreach (var d in layout.Disable)
         {
@@ -129,6 +159,11 @@ static class LayoutExport
         }
         foreach (var p in off.Where(p => offKeys.Contains(p.Ref)))
         {
+            if (p.Ref.ModKey != Skyrim)
+            {
+                notes.Add($"warning: {Layout.FormRef(p.Ref)} disabled in the CK but not exported: esp-gen can only turn off Skyrim.esm's references");
+                continue;
+            }
             result.Disable.Add(new Layout.Disabled { Master = p.Ref.ModKey.FileName, Ref = $"0x{p.Ref.ID:X6}", Label = label(p.Base) });
             notes.Add($"{Layout.FormRef(p.Ref)} disabled");
         }

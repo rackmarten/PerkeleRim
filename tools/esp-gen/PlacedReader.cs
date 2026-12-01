@@ -102,6 +102,14 @@ public static class PlacedReader
         foreach (var p in cell.Persistent.Concat(cell.Temporary))
             Take(p, cell.Grid?.Point);
 
+        // What the plugin placed anywhere else is never read: say so.
+        int elsewhere = mod.Worldspaces.Where(w => w.EditorID != worldspace)
+            .SelectMany(w => (w.TopCell == null ? Enumerable.Empty<ICellGetter>() : new[] { w.TopCell })
+                .Concat(w.SubCells.SelectMany(b => b.Items).SelectMany(s => s.Items)))
+            .Concat(mod.Cells.SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells))
+            .Sum(c => c.Persistent.Concat(c.Temporary).Count(r => r.FormKey.ModKey == mod.ModKey));
+        if (elsewhere > 0) warnings.Add($"{elsewhere} references placed outside {worldspace} (an interior or another worldspace) skipped");
+
         found.Sort((a, b) => a.Ref.ModKey == b.Ref.ModKey
             ? a.Ref.ID.CompareTo(b.Ref.ID)
             : string.CompareOrdinal(a.Ref.ModKey.FileName, b.Ref.ModKey.FileName));
