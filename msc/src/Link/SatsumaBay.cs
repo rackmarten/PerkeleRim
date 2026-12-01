@@ -18,8 +18,8 @@ namespace PerkeleRim
         // floor raised on a stone foundation high enough that the landscape's grass shows through neither
         // the floor nor the pits' (tools/esp-gen picks the height from the terrain). The Satsuma's lane on
         // the left (+Y), the van's on the right (-Y), an inspection pit under each, shelves by section
-        // along the walls, the bed in the back corner on the van's side, and a ramp from the road up into
-        // the Satsuma's lane at the open front.
+        // along the walls, the bed in the back corner on the van's side, and a railed ramp from the road's
+        // edge up into each lane at the open front.
 
         // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
         // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
@@ -127,6 +127,34 @@ namespace PerkeleRim
 
         // The van's spot over its own pit (the garage's van marker): its middle, nose out.
         public const float VanX = -200f, VanY = -LaneY;
+
+        // Where the garage board's "Bring all vehicles home" parks the moped, the Kekmet and the Gifu: on the
+        // open ground left of the Satsuma's ramp, nose out (x, y, and the ground's height from the floor:
+        // tools/esp-gen checks it against the terrain). MSC parks each on the surface nearest that height.
+        public static readonly float[][] VehicleSpots =
+        {
+            new[] { 1000f, 700f, -233f },   // Jonnez
+            new[] { 1350f, 720f, -233f },   // Kekmet
+            new[] { 1850f, 650f, -253f },   // Gifu
+        };
+        public static readonly float[] VehicleHalfLength = { 70f, 140f, 265f }, VehicleHalfWidth = { 25f, 65f, 90f };
+
+        // Open ground the test scenarios put Kumpo on (scenarios/README.md): Skyrim world (16300, -15300), south-east
+        // of the van's ramp. They face south-east from there for the long runs (a 3-word Whirlwind Sprint, the van
+        // or the Satsuma in front), and the other ways for one vehicle each called in front (its call offset plus its
+        // reach): north-east the van or the Satsuma, east the Kekmet (the farm's fences are about 10 m east),
+        // south-west the Gifu, south the moped (a rock pile lies about 7 m beyond it), and 214 for the hitbox test
+        // (its melee bandit didn't path south-east). Every free way from here is the van's ramp, so a scenario that
+        // leaves the Satsuma or another vehicle parked sends them all home at its end (the garage board's
+        // "vehicles"). Each heading (Skyrim's, degrees clockwise from north) with the open ground it needs ahead and
+        // to each side; the test checks them against the hall and its ramps only (the rocks and fences aren't in
+        // this layout).
+        public static readonly float[] OpenGround = { 1732f, -779f };
+        public static readonly float[] ScenarioHeadings = { 135f, 45f, 90f, 225f, 180f, 214f };
+        public static readonly float[] ScenarioRuns = { 3300f, 700f, 700f, 1100f, 300f, 1000f };
+        public static readonly float[] ScenarioSides = { 300f, 150f, 200f, 100f, 100f, 200f };
+        // The hall's +X as a Skyrim heading (tools/esp-gen checks it against the bay marker).
+        public const float HallHeadingDegrees = 46.7f;
 
         // Room kept free for the floor jack (about 1 m of floor beside the Satsuma's front left wheel) and
         // the engine hoist (about 1.5 m in front of its nose, its legs rolling under the front): no slot,
@@ -260,6 +288,8 @@ namespace PerkeleRim
             new[] { -380f, 440f, 0f }, new[] { -300f, 440f, 0f }, new[] { -220f, 440f, 0f }, new[] { -150f, 440f, 0f },
             // the timing cover (round, it rolled off its board) by the engine's shelves
             new[] { 100f, 430f, 0f },
+            // the four stock rims, lying flat behind the Satsuma's pit
+            new[] { -600f, 240f, 0f }, new[] { -600f, 320f, 0f }, new[] { -540f, 160f, 0f }, new[] { -540f, 400f, 0f },
             // free, behind the Satsuma's pit
             new[] { -620f, 160f, 0f }, new[] { -620f, 400f, 0f },
         };
@@ -273,6 +303,7 @@ namespace PerkeleRim
             // round and long: woken on a board they rolled off its open front
             "halfshaft(Clone)", "halfshaft(Clone)", "sub frame(Clone)", "steering column(Clone)",
             "timing cover(Clone)",
+            Rim, Rim, Rim, Rim,
         };
 
         // Free spots past every slot, for parts with nowhere else to go: a grid on the floor behind the
@@ -326,13 +357,18 @@ namespace PerkeleRim
         }
 
         // Whether MSC's object name is one of the Satsuma's parts with slots of its own.
-        public static bool Listed(string name) => byName.ContainsKey(name);
+        public static bool Listed(string name) => byName.ContainsKey(Key(name));
+
+        // The Satsuma's stock rims ("wheel_regula", whatever MSC appends to the name) share their slots.
+        public const string Rim = "wheel_regula";
+        public static bool IsRim(string name) => name != null && name.StartsWith(Rim, StringComparison.Ordinal);
+        static string Key(string name) => IsRim(name) ? Rim : name;
 
         // The slots listed for that part name, in order (empty if none).
         public static IList<int> SlotsFor(string name)
         {
             List<int> list;
-            return byName.TryGetValue(name, out list) ? (IList<int>)list : new int[0];
+            return byName.TryGetValue(Key(name), out list) ? (IList<int>)list : new int[0];
         }
 
         // The kind of free slot a part of that size takes (meters: its longest extent, and how tall it

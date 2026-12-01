@@ -148,6 +148,26 @@ TEST_CASE("parts are found by any spelling of their name")
     CHECK(table.Installed() == 2);
 }
 
+TEST_CASE("the loose parts are the fitted ones with a bolt not all the way in")
+{
+    Parts::Table table;
+    table.Apply(Door());  // 1 of 4 tight
+    auto radiator = Door();
+    radiator.name = "Radiator";
+    radiator.boltsTight = 4;
+    radiator.stages = 32;
+    table.Apply(radiator);
+    auto hood = Door();
+    hood.name = "Hood";
+    hood.flags = Protocol::kPartPlaced;  // off the car
+    table.Apply(hood);
+    auto wiring = Door();
+    wiring.name = "Wiring";
+    wiring.bolts = wiring.boltsTight = wiring.stages = 0;  // nothing to bolt
+    table.Apply(wiring);
+    CHECK(table.Loose() == std::vector<std::string>{ "Door_Left" });
+}
+
 TEST_CASE("the table says when a part changed, not when it only moved, and forgets gone ones")
 {
     Parts::Table table;

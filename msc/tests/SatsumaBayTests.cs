@@ -53,6 +53,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheFourStockRimsTakeTheirFloorSlotsWhateverMscAppendsToTheirName()
+        {
+            var placed = SatsumaBay.Assign(Parts(new[] { "wheel_regula", "wheel_regula(xxxxx)", "wheel_regula", "wheel_regula" }));
+            Assert.That(placed.Select(p => p.Slot), Is.EquivalentTo(SatsumaBay.SlotsFor("wheel_regula")));
+            Assert.That(placed.All(p => SatsumaBay.Slots[p.Slot].Kind == SatsumaBay.Kind.Floor), Is.True);
+        }
+
+        [Test]
         public void TheSameAnswerForTheSameParts()
         {
             var a = SatsumaBay.Assign(Parts(FreshGame));
@@ -228,6 +236,47 @@ namespace PerkeleRim.Tests
             Assert.That(SectionOf("headlight left(Clone)"), Is.EqualTo(SatsumaBay.Section.Electrics));
             Assert.That(SectionOf("gear stick(Clone)"), Is.EqualTo(SatsumaBay.Section.Interior));
             Assert.That(SectionOf("hubcap(Clone)"), Is.EqualTo(SatsumaBay.Section.Body));
+        }
+
+        [Test]
+        public void TheVehiclesSpotsAndTheScenariosGroundStayOffTheHallAndTheRamps()
+        {
+            var spots = SatsumaBay.VehicleSpots.Select((s, i) => (s[0], s[1], SatsumaBay.VehicleHalfLength[i], SatsumaBay.VehicleHalfWidth[i])).ToList();
+            spots.Add((SatsumaBay.OpenGround[0], SatsumaBay.OpenGround[1], 60f, 60f));
+            const float margin = 40f;
+            foreach (var (x, y, halfLength, halfWidth) in spots)
+            {
+                Assert.That(x - halfLength > SatsumaBay.FloorHalfX + margin || Math.Abs(y) - halfWidth > SatsumaBay.FloorHalfY + margin, Is.True, $"({x}, {y}) in the hall");
+                foreach (var lane in SatsumaBay.PitY)
+                    Assert.That(x + halfLength < SatsumaBay.FloorHalfX || Math.Abs(y - lane) - halfWidth > SatsumaBay.RampHalfWidth + margin, Is.True, $"({x}, {y}) on the ramp into the lane at {lane}");
+            }
+            for (int a = 0; a < spots.Count; a++)
+                for (int b = a + 1; b < spots.Count; b++)
+                {
+                    bool apartX = Math.Abs(spots[a].Item1 - spots[b].Item1) > spots[a].Item3 + spots[b].Item3 + margin;
+                    bool apartY = Math.Abs(spots[a].Item2 - spots[b].Item2) > spots[a].Item4 + spots[b].Item4 + margin;
+                    Assert.That(apartX || apartY, Is.True, $"spots {a} and {b} overlap");
+                }
+        }
+
+        [Test]
+        public void TheScenariosRunOnOpenGroundClearOfTheHallAndTheRamps()
+        {
+            for (int h = 0; h < SatsumaBay.ScenarioHeadings.Length; h++)
+            {
+                float heading = SatsumaBay.ScenarioHeadings[h];
+                // A Skyrim heading in the hall's frame: clockwise from its +X, so (cos, -sin).
+                double a = (heading - SatsumaBay.HallHeadingDegrees) * Math.PI / 180;
+                float dx = (float)Math.Cos(a), dy = (float)-Math.Sin(a);
+                for (float u = 0f; u <= SatsumaBay.ScenarioRuns[h]; u += 50f)
+                    for (float v = -SatsumaBay.ScenarioSides[h]; v <= SatsumaBay.ScenarioSides[h]; v += 50f)
+                    {
+                        float x = SatsumaBay.OpenGround[0] + dx * u - dy * v, y = SatsumaBay.OpenGround[1] + dy * u + dx * v;
+                        Assert.That(Math.Abs(x) < SatsumaBay.FloorHalfX + 100f && Math.Abs(y) < SatsumaBay.FloorHalfY + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) in the hall");
+                        foreach (var lane in SatsumaBay.PitY)
+                            Assert.That(x > SatsumaBay.FloorHalfX - 100f && Math.Abs(y - lane) < SatsumaBay.RampHalfWidth + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) on the ramp into the lane at {lane}");
+                    }
+            }
         }
 
         static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
