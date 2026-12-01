@@ -7,12 +7,12 @@
 {
   "name": "model-read",
   "steps": [
-    // Open grass south of the garage's shack, as the other scenarios.
+    // Open grass south-east of the garage's ramps, as the other scenarios (north is the van's ramp).
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15225" },
-    { "cmd": "console", "command": "player.setpos y -13867" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
     { "cmd": "console", "command": "player.setpos z -4650" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
 
@@ -26,7 +26,7 @@
     { "label": "the Satsuma comes", "cmd": "pr.satsuma", "what": "here", "expect": ["drawn == true"] },
     { "label": "every part MSC lets on without bolting goes on", "cmd": "pr.satsuma", "what": "full", "expect": ["attached > 20", "allDrawn == true"] },
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
 
@@ -45,7 +45,7 @@
     { "cmd": "screenshot", "name": "van-back", "camera": "orbit pr.vehicle:van yaw=-40 distance=750 pitch=20" },
 
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 0" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "the moped comes", "cmd": "pr.call", "vehicle": "moped", "expect": ["drawn == true", "solid == true"] },
@@ -62,7 +62,7 @@
     { "cmd": "screenshot", "name": "kekmet", "camera": "orbit pr.vehicle:kekmet yaw=140 distance=650 pitch=20" },
 
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setangle z 270" },
+    { "cmd": "console", "command": "player.setangle z 225" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "the Gifu comes (')", "cmd": "pr.key", "key": 39 },

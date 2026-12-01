@@ -251,6 +251,26 @@ namespace PerkeleRim.Tests
                 }
         }
 
+        [Test]
+        public void TheScenariosRunOnOpenGroundClearOfTheHallAndTheRamps()
+        {
+            for (int h = 0; h < SatsumaBay.ScenarioHeadings.Length; h++)
+            {
+                float heading = SatsumaBay.ScenarioHeadings[h];
+                // A Skyrim heading in the hall's frame: clockwise from its +X, so (cos, -sin).
+                double a = (heading - SatsumaBay.HallHeadingDegrees) * Math.PI / 180;
+                float dx = (float)Math.Cos(a), dy = (float)-Math.Sin(a);
+                for (float u = 0f; u <= SatsumaBay.ScenarioRuns[h]; u += 50f)
+                    for (float v = -SatsumaBay.ScenarioSides[h]; v <= SatsumaBay.ScenarioSides[h]; v += 50f)
+                    {
+                        float x = SatsumaBay.OpenGround[0] + dx * u - dy * v, y = SatsumaBay.OpenGround[1] + dy * u + dx * v;
+                        Assert.That(Math.Abs(x) < SatsumaBay.FloorHalfX + 100f && Math.Abs(y) < SatsumaBay.FloorHalfY + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) in the hall");
+                        foreach (var lane in SatsumaBay.PitY)
+                            Assert.That(x > SatsumaBay.FloorHalfX - 100f && Math.Abs(y - lane) < SatsumaBay.RampHalfWidth + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) on the ramp into the lane at {lane}");
+                    }
+            }
+        }
+
         static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
 
         // The front kerb lies along the open front everywhere but in the ramps' openings.

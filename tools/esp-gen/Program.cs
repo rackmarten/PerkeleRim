@@ -470,7 +470,9 @@ if (layoutPath != null)
         if (MathF.Abs(ground - vz) > 30f) badSpot ??= $"SatsumaBay.VehicleSpots[{i}]: the ground there is {ground - bay.Position.Z:0} from the floor, not {v[2]:0}";
     }
     if (badSpot != null) throw new InvalidDataException(badSpot);
+    if (MathF.Abs(Layout.Deg(bay.Rotation.Z) - SatsumaBay.HallHeadingDegrees) > 0.5f) throw new InvalidDataException($"the bay marker faces {Layout.Deg(bay.Rotation.Z):0.0}, SatsumaBay.HallHeadingDegrees says {SatsumaBay.HallHeadingDegrees}");
     SatsumaBay.ToWorld(SatsumaBay.OpenGround[0], SatsumaBay.OpenGround[1], 0f, bay.Position.X, bay.Position.Y, bay.Position.Z, bay.Rotation.Z, out var gx, out var gy, out _);
+    if (MathF.Abs(gx - 16300f) > 10f || MathF.Abs(gy + 15300f) > 10f) throw new InvalidDataException($"SatsumaBay.OpenGround is world ({gx:0}, {gy:0}), not the scenarios' (16300, -15300)");
     Console.WriteLine($"  the scenarios' open ground: world ({gx:0}, {gy:0}), ground {terrain.HeightAt(gx, gy):0}");
     Console.WriteLine($"built the garage site from {layoutPath}: {built.Count} pieces, {disabled.Count} of Skyrim's references disabled");
 }

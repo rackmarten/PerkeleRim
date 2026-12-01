@@ -139,9 +139,17 @@ namespace PerkeleRim
         };
         public static readonly float[] VehicleHalfLength = { 70f, 140f, 265f }, VehicleHalfWidth = { 25f, 65f, 90f };
 
-        // Open ground the test scenarios put Kumpo on (scenarios/README.md), clear of the hall, its ramps
-        // and the vehicles' spots: Skyrim world (15225, -13867).
-        public static readonly float[] OpenGround = { 1932f, 1000f };
+        // Open ground the test scenarios put Kumpo on (scenarios/README.md): Skyrim world (16300, -15300), south-east
+        // of the van's ramp. They face south-east from there for the long runs (a 3-word Whirlwind Sprint, the van
+        // and bandits in front: south is a rock pile, east the farm's fences), and the other ways for a vehicle
+        // called in front. Each heading (Skyrim's, degrees clockwise from north) with the open ground it needs ahead
+        // and to each side.
+        public static readonly float[] OpenGround = { 1732f, -779f };
+        public static readonly float[] ScenarioHeadings = { 135f, 90f, 45f, 225f };
+        public static readonly float[] ScenarioRuns = { 3300f, 1000f, 600f, 600f };
+        public static readonly float[] ScenarioSides = { 300f, 300f, 200f, 200f };
+        // The hall's +X as a Skyrim heading (tools/esp-gen checks it against the bay marker).
+        public const float HallHeadingDegrees = 46.7f;
 
         // Room kept free for the floor jack (about 1 m of floor beside the Satsuma's front left wheel) and
         // the engine hoist (about 1.5 m in front of its nose, its legs rolling under the front): no slot,

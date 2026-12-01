@@ -1,5 +1,5 @@
 // The Satsuma drawn in Skyrim as MSC has it built (msc/src/Game/SatsumaParts.cs, skse/src/vehicle/VehicleView.cpp,
-// docs/PROTOCOL.md "The Satsuma"): brought in front of Kumpo on the grass south of the garage's shack as the starter
+// docs/PROTOCOL.md "The Satsuma"): brought in front of Kumpo on the grass south-east of the garage's ramps as the starter
 // save has it (a bare body), then half its parts put on through MSC's own assembly. Each state is pictured from
 // Kumpo's eyes in both games (MSC's view as PerkeleRim_shot_<name>.png in MSC's folder, Skyrim's as <name>-kumpo.png
 // in the results) and from outside. scripts/satsuma-test.ps1 runs it and copies MSC's pictures next to Skyrim's.
@@ -8,10 +8,10 @@
   "name": "satsuma",
   "steps": [
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15225" },
-    { "cmd": "console", "command": "player.setpos y -13867" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
     { "cmd": "console", "command": "player.setpos z -4650" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },

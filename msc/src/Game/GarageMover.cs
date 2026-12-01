@@ -696,7 +696,10 @@ namespace PerkeleRim.Game
         {
             if (!lastBay.HasValue) return true;
             var b = ToBay(lastBay.Value, p);
-            return Math.Abs(b.x) < SatsumaBay.FloorHalfX + 3000f && Math.Abs(b.y) < SatsumaBay.FloorHalfY + 100f;
+            if (Math.Abs(b.x) < SatsumaBay.FloorHalfX + 100f && Math.Abs(b.y) < SatsumaBay.FloorHalfY + 100f) return true;
+            foreach (var lane in SatsumaBay.PitY)
+                if (b.x > SatsumaBay.FloorHalfX && b.x < SatsumaBay.FloorHalfX + 2300f && Math.Abs(b.y - lane) < SatsumaBay.RampHalfWidth + 100f) return true;
+            return false;
         }
 
         // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only

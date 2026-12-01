@@ -6,13 +6,13 @@
 {
   "name": "van-lights",
   "steps": [
-    // Open grass south of the garage's shack, Kumpo facing south, the van called in front of him: its beams fall on
+    // Open grass south-east of the garage's ramps, Kumpo facing south-east, the van called in front of him: its beams fall on
     // open ground away from the buildings.
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15225" },
-    { "cmd": "console", "command": "player.setpos y -13867" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
     { "cmd": "console", "command": "player.setpos z -4650" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "the van comes", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true", "solid == true"] },

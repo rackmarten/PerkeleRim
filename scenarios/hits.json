@@ -4,15 +4,15 @@
 {
   "name": "hits",
   "steps": [
-    // Open grass south of the garage's shack (the starter save wakes Kumpo inside it, and thrown bottles would hit its
-    // planks), facing south, away from the buildings. Skyrim takes him for the move, MSC takes him again there.
+    // Open grass south-east of the garage's ramps (the starter save wakes Kumpo inside the garage), facing south-east, away
+    // from the buildings. Skyrim takes him for the move, MSC takes him again there.
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "console", "command": "player.setpos x 15225" },
-    { "cmd": "console", "command": "player.setpos y -13867" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
     { "cmd": "console", "command": "player.setpos z -4650" },
-    { "cmd": "console", "command": "player.setangle z 180" },
+    { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
-    { "label": "on the grass south of the shack", "cmd": "state", "ref": "player", "expect": ["position.y < -15200", "dead == false"] },
+    { "label": "on the grass south-east of the garage", "cmd": "state", "ref": "player", "expect": ["position.y < -15200", "dead == false"] },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
     { "label": "every attack lands as damage.h says", "cmd": "pr.hits", "scenarios": "all", "expect": ["failed == 0", "rows >= 16"] },
     { "label": "sober again", "cmd": "pr.send", "line": "drunk 0" }
