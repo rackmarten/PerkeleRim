@@ -143,13 +143,13 @@ namespace PerkeleRim
         // of the van's ramp. They face south-east from there for the long runs (a 3-word Whirlwind Sprint, the van
         // and bandits in front, the Gifu), and the other ways for one vehicle each called in front (its call offset
         // plus its reach): north-east the van or the Satsuma, east the Kekmet (the farm's fences are about 10 m
-        // east), south-west the Gifu, south the moped (a rock pile lies about 7 m beyond it). Each heading (Skyrim's,
+        // east), south-west the Gifu, south the moped (a rock pile lies about 7 m beyond it), 214 the hitbox test (its melee bandit didn't path south-east). Each heading (Skyrim's,
         // degrees clockwise from north) with the open ground it needs ahead and to each side; the test checks them
         // against the hall and its ramps only (the rocks and fences aren't in this layout).
         public static readonly float[] OpenGround = { 1732f, -779f };
-        public static readonly float[] ScenarioHeadings = { 135f, 45f, 90f, 225f, 180f };
-        public static readonly float[] ScenarioRuns = { 3300f, 700f, 700f, 1100f, 300f };
-        public static readonly float[] ScenarioSides = { 300f, 150f, 200f, 100f, 100f };
+        public static readonly float[] ScenarioHeadings = { 135f, 45f, 90f, 225f, 180f, 214f };
+        public static readonly float[] ScenarioRuns = { 3300f, 700f, 700f, 1100f, 300f, 1000f };
+        public static readonly float[] ScenarioSides = { 300f, 150f, 200f, 100f, 100f, 200f };
         // The hall's +X as a Skyrim heading (tools/esp-gen checks it against the bay marker).
         public const float HallHeadingDegrees = 46.7f;
 
