@@ -53,6 +53,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheFourStockRimsTakeTheirFloorSlotsWhateverMscAppendsToTheirName()
+        {
+            var placed = SatsumaBay.Assign(Parts(new[] { "wheel_regula", "wheel_regula(xxxxx)", "wheel_regula", "wheel_regula" }));
+            Assert.That(placed.Select(p => p.Slot), Is.EquivalentTo(SatsumaBay.SlotsFor("wheel_regula")));
+            Assert.That(placed.All(p => SatsumaBay.Slots[p.Slot].Kind == SatsumaBay.Kind.Floor), Is.True);
+        }
+
+        [Test]
         public void TheSameAnswerForTheSameParts()
         {
             var a = SatsumaBay.Assign(Parts(FreshGame));

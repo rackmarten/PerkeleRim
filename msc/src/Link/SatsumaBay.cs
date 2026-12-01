@@ -285,6 +285,8 @@ namespace PerkeleRim
             new[] { -380f, 440f, 0f }, new[] { -300f, 440f, 0f }, new[] { -220f, 440f, 0f }, new[] { -150f, 440f, 0f },
             // the timing cover (round, it rolled off its board) by the engine's shelves
             new[] { 100f, 430f, 0f },
+            // the four stock rims, lying flat behind the Satsuma's pit
+            new[] { -600f, 240f, 0f }, new[] { -600f, 320f, 0f }, new[] { -540f, 160f, 0f }, new[] { -540f, 400f, 0f },
             // free, behind the Satsuma's pit
             new[] { -620f, 160f, 0f }, new[] { -620f, 400f, 0f },
         };
@@ -298,6 +300,7 @@ namespace PerkeleRim
             // round and long: woken on a board they rolled off its open front
             "halfshaft(Clone)", "halfshaft(Clone)", "sub frame(Clone)", "steering column(Clone)",
             "timing cover(Clone)",
+            Rim, Rim, Rim, Rim,
         };
 
         // Free spots past every slot, for parts with nowhere else to go: a grid on the floor behind the
@@ -351,13 +354,18 @@ namespace PerkeleRim
         }
 
         // Whether MSC's object name is one of the Satsuma's parts with slots of its own.
-        public static bool Listed(string name) => byName.ContainsKey(name);
+        public static bool Listed(string name) => byName.ContainsKey(Key(name));
+
+        // The Satsuma's stock rims ("wheel_regula", whatever MSC appends to the name) share their slots.
+        public const string Rim = "wheel_regula";
+        public static bool IsRim(string name) => name != null && name.StartsWith(Rim, StringComparison.Ordinal);
+        static string Key(string name) => IsRim(name) ? Rim : name;
 
         // The slots listed for that part name, in order (empty if none).
         public static IList<int> SlotsFor(string name)
         {
             List<int> list;
-            return byName.TryGetValue(name, out list) ? (IList<int>)list : new int[0];
+            return byName.TryGetValue(Key(name), out list) ? (IList<int>)list : new int[0];
         }
 
         // The kind of free slot a part of that size takes (meters: its longest extent, and how tall it

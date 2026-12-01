@@ -285,8 +285,10 @@ namespace PerkeleRim.Game
         // The Satsuma's loose parts: MSC keeps them under CARPARTS (PartsCar, PartsMotor, PartsGT, ...)
         // tagged PART while off the car, named like a part (SatsumaModel.IsPart, as SatsumaParts has
         // them); at home (within HomeRadius of it, in MSC's own map) or, with island, on the island
-        // too, and the lost ones (fallen below MSC's map, or waiting below for another space). Not the
-        // ones in Kumpo's hands, nor the parts' own triggers.
+        // too, and the lost ones (fallen below MSC's map, or waiting below for another space). The car's own
+        // stock rims (wheel_regula under CARPARTS/PartsCar) wherever they lie in MSC's map: a new game has them
+        // away from home; never the junkyard's (PartsGT). Not the ones in Kumpo's hands, nor the parts' own
+        // triggers.
         List<Rigidbody> LooseParts(bool island, bool withStale = false)
         {
             var list = new List<Rigidbody>();
@@ -302,7 +304,8 @@ namespace PerkeleRim.Game
                 bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
                 Kept k;
                 bool stale = withStale && kept.TryGetValue(body, out k) && k.Stale;
-                if (atHome || (island && onIsland) || stale) list.Add(body);
+                bool stockRim = !onIsland && SatsumaBay.IsRim(t.name) && Folder(t) == "PartsCar";
+                if (atHome || stockRim || (island && onIsland) || stale) list.Add(body);
             }
             // Same parts, same order: by name, then by MSC's instance id.
             list.Sort((a, b) =>
@@ -311,6 +314,14 @@ namespace PerkeleRim.Game
                 return byName != 0 ? byName : a.GetInstanceID().CompareTo(b.GetInstanceID());
             });
             return list;
+        }
+
+        // The folder under CARPARTS a part lies in (PartsCar, PartsGT, ...).
+        static string Folder(Transform t)
+        {
+            for (var a = t; a.parent != null; a = a.parent)
+                if (a.parent == t.root) return a.name;
+            return "";
         }
 
         // A Satsuma part lying loose: under CARPARTS, tagged PART, named like a part, and not bolted to
