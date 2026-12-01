@@ -440,6 +440,8 @@ namespace PerkeleRim.Game
                     var wanted = Wanted(fsm);
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
+                    var waits = WaitsFor(fsm);
+                    if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (!build.ShouldTry(id)) continue;
                     tried++;
                     var t = new Try();
@@ -454,7 +456,7 @@ namespace PerkeleRim.Game
                 foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
                 turned += bolts[0];
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
-                if (on == 0) break;
+                if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
             }
             if (car == null) yield break;
             if (leaveLoose)
@@ -561,6 +563,23 @@ namespace PerkeleRim.Game
                 foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
                 log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
             }
+        }
+
+        // What a place wants on and bolted before its part goes on (its db_Required* database entries), or null: tried
+        // earlier, its FSM's Drop part sets the Detach of the part it hangs on and MSC takes that one off (the steering
+        // rack and the wishbones threw the subframe off so, the meters the dashboard).
+        static string WaitsFor(PlayMakerFSM place)
+        {
+            foreach (var v in place.FsmVariables.GameObjectVariables)
+            {
+                if (!v.Name.StartsWith("db_Required", StringComparison.OrdinalIgnoreCase) || v.Value == null) continue;
+                var data = Fsm(v.Value.transform, "Data");
+                if (data == null) continue;
+                var installed = data.FsmVariables.FindFsmBool("Installed");
+                var bolted = data.FsmVariables.FindFsmBool("Bolted");
+                if ((installed != null && !installed.Value) || (bolted != null && !bolted.Value)) return v.Value.name;
+            }
+            return null;
         }
 
         // A place that switches on a copy of its part (ActivateThis, or "<part>(xxxxx)" below the car: the subframe, the

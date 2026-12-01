@@ -19,6 +19,7 @@ namespace PerkeleRim
             On,            // the part left the hand onto the car (or onto a loose block)
             Dropped,       // out of the hand onto nothing: MSC's Requirements (what it hangs on isn't bolted)
             StayedInHand,  // the FSM never took it (the detail says in which state it stayed)
+            Waiting,       // not tried: what it hangs on (the detail) isn't on and bolted yet
         }
 
         // A place still empty when the build ended: its trigger and the part it wants.
@@ -64,6 +65,9 @@ namespace PerkeleRim
                     break;
                 case Outcome.Dropped:
                     p.Why = "MSC dropped it (what it hangs on isn't on or bolted)";
+                    break;
+                case Outcome.Waiting:
+                    p.Why = $"waits for {detail} to be on and bolted";
                     break;
                 default:
                     p.Why = "it stayed in the hand" + (string.IsNullOrEmpty(detail) ? "" : $" ({detail})");

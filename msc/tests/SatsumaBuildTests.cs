@@ -45,6 +45,16 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void APlaceWaitingForWhatItHangsOnSaysSoAndKeepsItsTries()
+        {
+            var build = new SatsumaBuild();
+            build.Tried(6, SatsumaBuild.Outcome.Waiting, "Subframe");
+            Assert.That(build.WhyEmpty(6), Is.EqualTo("waits for Subframe to be on and bolted"));
+            Assert.That(build.ShouldTry(6));
+            Assert.That(build.PutOn, Is.EqualTo(0));
+        }
+
+        [Test]
         public void APartLeftInTheHandSaysWhereItsFsmStayed()
         {
             var build = new SatsumaBuild();
