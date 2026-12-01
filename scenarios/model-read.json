@@ -71,6 +71,7 @@
     { "cmd": "screenshot", "name": "gifu", "camera": "orbit pr.vehicle:gifu yaw=140 distance=1100 pitch=20" },
     { "cmd": "screenshot", "name": "satsuma", "camera": "orbit pr.vehicle:satsuma yaw=140 distance=600 pitch=20" },
     { "cmd": "screenshot", "name": "all", "camera": "top player distance=2200" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }

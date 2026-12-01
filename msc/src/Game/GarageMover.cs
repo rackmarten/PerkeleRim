@@ -292,6 +292,7 @@ namespace PerkeleRim.Game
         List<Rigidbody> LooseParts(bool island, bool withStale = false)
         {
             var list = new List<Rigidbody>();
+            var rims = new List<Rigidbody>();  // the car's stock rims away from home
             var home = Home();
             var p = player();
             var car = satsuma() != null ? satsuma().Car : null;
@@ -304,8 +305,24 @@ namespace PerkeleRim.Game
                 bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
                 Kept k;
                 bool stale = withStale && kept.TryGetValue(body, out k) && k.Stale;
-                bool stockRim = !onIsland && SatsumaBay.IsRim(t.name) && Folder(t) == "PartsCar";
-                if (atHome || stockRim || (island && onIsland) || stale) list.Add(body);
+                if (!atHome && !onIsland && SatsumaBay.IsRim(t.name) && Folder(t) == "PartsCar")
+                {
+                    rims.Add(body);
+                    continue;
+                }
+                if (atHome || (island && onIsland) || stale) list.Add(body);
+            }
+            // The four nearest home: a car has four stock rims (more would be the shops').
+            if (rims.Count > 0)
+            {
+                var from = home ?? Vector3.zero;
+                rims.Sort((a, b) => Flat(a.transform.position - from).CompareTo(Flat(b.transform.position - from)));
+                for (int i = 0; i < rims.Count && i < 4; i++)
+                {
+                    var r = rims[i].transform;
+                    log($"garage: the stock rim {r.name} from {r.root.name}/{Folder(r)} at {r.position}, {Flat(r.position - from):0} m from home");
+                    list.Add(rims[i]);
+                }
             }
             // Same parts, same order: by name, then by MSC's instance id.
             list.Sort((a, b) =>

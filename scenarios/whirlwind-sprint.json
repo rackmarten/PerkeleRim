@@ -5,8 +5,7 @@
   "name": "whirlwind-sprint",
   "steps": [
     // On the open grass south-east of the garage's ramps, facing north-east first (north is the van's ramp): the van
-    // called in front of him, a quarter turn from the dashes south-east, out of their way (hitbox.json leaves it
-    // south-east of here).
+    // called in front of him, a quarter turn from the dashes south-east, out of their way.
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
     { "cmd": "console", "command": "player.setpos x 16300" },
     { "cmd": "console", "command": "player.setpos y -15300" },

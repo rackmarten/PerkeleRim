@@ -44,6 +44,7 @@
     { "label": "and Skyrim still draws it all", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["attached > 50", "allDrawn == true"] },
     { "cmd": "screenshot", "name": "moved-kumpo" },
     { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }

@@ -38,6 +38,7 @@
     { "cmd": "screenshot", "name": "half-front", "camera": "orbit pr.vehicle:satsuma yaw=200 distance=500 pitch=15" },
     "resume",
     { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }
