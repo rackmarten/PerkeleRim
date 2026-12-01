@@ -141,6 +141,7 @@ namespace PerkeleRim::ItemView
                     item.node->parent->DetachChild(item.node.get());
                 }
                 scene->AttachChild(item.node.get(), true);
+                ModelView::Lit(item.node.get());
             }
             Pose(*item.node, pose);
             shown += visible ? 1 : 0;

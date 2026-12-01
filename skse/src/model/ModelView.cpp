@@ -491,6 +491,14 @@ namespace PerkeleRim::ModelView
         }
     }
 
+    void Lit(RE::NiAVObject* a_node)
+    {
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (a_node && scene) {
+            scene->AttachObject(a_node);
+        }
+    }
+
     RE::NiSourceTexture* Wrap(REX::W32::ID3D11Texture2D* a_texture, REX::W32::ID3D11ShaderResourceView* a_view, std::uint32_t a_width,
         std::uint32_t a_height, std::uint32_t a_mips, const std::string& a_name)
     {

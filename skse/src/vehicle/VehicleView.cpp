@@ -348,6 +348,7 @@ namespace PerkeleRim::VehicleView
                     a_view.node->parent->DetachChild(a_view.node.get());
                 }
                 scene->AttachChild(a_view.node.get(), true);
+                ModelView::Lit(a_view.node.get());  // its part nodes, already under it, too
                 SKSE::log::info("vehicle view: {} attached under {}", a_name, scene->name.c_str());
             }
         }
@@ -421,6 +422,7 @@ namespace PerkeleRim::VehicleView
                     part.node->parent->DetachChild(part.node.get());
                 }
                 view.node->AttachChild(part.node.get(), true);
+                ModelView::Lit(part.node.get());
             }
             parts.under = view.node.get();
         }
@@ -454,6 +456,7 @@ namespace PerkeleRim::VehicleView
                 PutBack(parts, it->second);
             }
             view.node->AttachChild(node.get(), true);
+            ModelView::Lit(node.get());
             parts.nodes[in.part] = PartNode{ node, in.model };
             parts.built[in.part] = in.model;
             built++;

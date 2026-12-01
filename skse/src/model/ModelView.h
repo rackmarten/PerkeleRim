@@ -23,6 +23,13 @@ namespace PerkeleRim::ModelView
     // geometry it built itself, so the caller keeps and reuses them.
     RE::NiPointer<RE::NiNode> Instance(std::uint32_t a_model, std::vector<RE::NiNode*>* a_nodes = nullptr);
 
+    // Has Skyrim's placed lights (lanterns, torches, magic light) light a_node's geometry: hand-built
+    // nodes hung straight into the scene graph get only the sun and ambient light, since the game
+    // registers geometry with its lights (ShadowSceneNode::AttachObject) when a reference's 3D is
+    // attached, not when a node is. Call after attaching a_node under the scene, each time it is
+    // attached anew (a part's node from the pool, a vehicle under another cell's node).
+    void Lit(RE::NiAVObject* a_node);
+
     // The id of a received model by its name (ModelHeader.name), 0 when none has arrived. MSC sends
     // its few one-off models (the death overlay) under fixed names.
     std::uint32_t Find(std::string_view a_name);
