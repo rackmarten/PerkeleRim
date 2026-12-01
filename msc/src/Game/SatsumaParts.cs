@@ -331,6 +331,45 @@ namespace PerkeleRim.Game
             public float At;
             public int Pass;
             public string Removal = "-";
+            public string Seen;  // a probed place's last state line
+        }
+
+        // Probed closely (the copy-type places that don't stay on, the dashboard that falls off after 4 s): their
+        // trigger's states from ASSEMBLE on, then for ProbeFor seconds every change of the trigger, its copy, its
+        // database entry and every FSM on the part.
+        static readonly string[] Probed = { "subframe", "trailarm", "dashboard" };
+        const float ProbeFor = 10f;
+
+        static string ProbeKey(string trigger)
+        {
+            foreach (var k in Probed) if (trigger.Replace("_", "").IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0) return k;
+            return null;
+        }
+
+        // A probed place now: its trigger's FSM state, its copy, the database entries named like it, the part's FSMs.
+        string ProbeLine(PlayMakerFSM trigger, Transform part, string wanted)
+        {
+            var key = ProbeKey(trigger.name);
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"trigger {(trigger.gameObject.activeInHierarchy ? "on" : "off")} in {trigger.ActiveStateName}");
+            if (wanted != null && car != null)
+            {
+                var copy = FindBelow(car, wanted.Replace("(Clone)", "(xxxxx)"));
+                sb.Append($", copy {(copy == null ? "none" : copy.gameObject.activeInHierarchy ? "on" : copy.gameObject.activeSelf ? "on but its parent off" : "off")}");
+            }
+            var db = GameObject.Find("Database");
+            if (db != null)
+                foreach (var t in db.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name.Replace(" ", "").Replace("_", "").IndexOf(key, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    var data = Fsm(t, "Data");
+                    var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+                    if (installed != null) sb.Append($", {t.name} installed {installed.Value} ({data.ActiveStateName})");
+                }
+            if (part != null)
+                foreach (var f in part.GetComponents<PlayMakerFSM>())
+                    sb.Append($", {f.FsmName} {(f.enabled ? f.ActiveStateName : "off")}");
+            return sb.ToString();
         }
 
         const float WatchAfter = 60f;  // seconds the fitted parts stay watched after the build
@@ -355,6 +394,12 @@ namespace PerkeleRim.Game
             {
                 var f = fitted[i];
                 if (f.Trigger == null) { fitted.RemoveAt(i); continue; }
+                if (ProbeKey(f.Trigger.name) != null && now - f.At < ProbeFor)
+                {
+                    var line = ProbeLine(f.Trigger, f.Part, Wanted(f.Trigger));
+                    if (line != f.Seen) log($"satsuma: probe: {f.Trigger.name} +{now - f.At:0.00} s: {line}");
+                    f.Seen = line;
+                }
                 if (f.Part != null)
                 {
                     var removal = Fsm(f.Part, "Removal");
@@ -572,13 +617,17 @@ namespace PerkeleRim.Game
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
+            bool probed = ProbeKey(fsm.name) != null;
+            string states = probed ? fsm.ActiveStateName : null;
             if (fsm != null) fsm.SendEvent("ASSEMBLE");
+            if (probed) states += " -ASSEMBLE-> " + fsm.ActiveStateName;
             // Until it left the hand or its FSM is back to waiting for a part: some go through Wait states
             // (the bootlid, the rear seat and panels) for longer than a few frames. 3 s at most.
             float until = Time.realtimeSinceStartup + 3f;
             for (int i = 0; ; i++)
             {
                 yield return null;
+                if (probed && fsm != null && !states.EndsWith(fsm.ActiveStateName)) states += " -> " + fsm.ActiveStateName;
                 if (part == null || !part.IsChildOf(pivot) || fsm == null) break;
                 if (i >= 10 && (fsm.ActiveStateName == "Check for Part collision" || Time.realtimeSinceStartup >= until)) break;
             }
@@ -594,6 +643,7 @@ namespace PerkeleRim.Game
             }
             result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
             result.State = fsm != null ? fsm.ActiveStateName : null;
+            if (probed) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
             result.Part = part != null ? part : car != null && wanted != null ? FindActiveBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
             foreach (var c in colliders) if (c != null) c.enabled = true;
