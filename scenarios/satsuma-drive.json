@@ -26,9 +26,11 @@
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
     { "label": "MSC's prompt on the ignition", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    // A click turns the key on, then one long hold cranks (MSC's ignition: over 0.4 s held, then the starter's own
+    // wait; a press lands about 2 s late, and letting go and pressing again turns the key off).
     { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
-    { "cmd": "wait", "seconds": 1 },
-    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 4 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 6 },
     { "cmd": "wait", "seconds": 2 },
     { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "orbit pr.vehicle:satsuma yaw=160 distance=500 pitch=15" },
@@ -60,8 +62,8 @@
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.key", "key": 323, "seconds": 0.2 },
-    { "cmd": "wait", "seconds": 1 },
-    { "cmd": "pr.key", "key": 323, "seconds": 3 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 6 },
     { "cmd": "wait", "seconds": 2 },
     { "label": "without a battery it doesn't run", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
     { "cmd": "scene", "presets": "restore" }
