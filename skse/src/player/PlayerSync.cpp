@@ -986,7 +986,7 @@ namespace PerkeleRim::PlayerSync
                 const bool hasParts = hasVehicle[i] && link.ReadVehicleParts(i + 1, parts);
                 VehicleView::Update(i + 1, hasVehicle[i] ? &vehicles[i] : nullptr, hasParts ? &parts : nullptr, state.generation);
             }
-            static Protocol::PartSet partSet{};  // 10 KiB, kept off the stack
+            static Protocol::PartSet partSet{};  // 45 KB, kept off the stack
             if (link.ReadPartSet(partSet)) {     // a torn read keeps last frame's parts
                 VehicleView::UpdateParts(partSet, state.generation);
             }

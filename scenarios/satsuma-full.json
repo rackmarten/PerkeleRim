@@ -1,0 +1,50 @@
+// A whole stock Satsuma built and bolted by MSC's own assembly and bolts (msc/src/Game/SatsumaParts.cs, "satsuma full";
+// docs/PROTOCOL.md "The Satsuma"): brought in front of Kumpo on the grass south-east of the garage's ramps as the starter save
+// has it (a bare body), built pass after pass with every bolt of the fitted parts tightened in between, then checked
+// through MSC's own database (pr.part: the parts on the car and their bolts) and moved (summoned
+// again) to see MSC keeps every part on. Pictured from Kumpo's eyes in both games (MSC's view as PerkeleRim_shot_full.png
+// in MSC's folder) and from outside. MSC's log has each pass and the empty places with why (satsuma: full: ...).
+// Not yet: the engine into the car (MSC lowers it in on its hoist) and the wheels. The thresholds are a car built without
+// them (1 December 2026: 92 of MSC's 118 parts installed, 56 drawn on the car, the camshaft and the subframe each with a
+// bolt not all the way in).
+// Needs a fresh session: the Satsuma stays built. MSC is closed without saving.
+{
+  "name": "satsuma-full",
+  "steps": [
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+
+    { "label": "the Satsuma comes, as MSC has it", "cmd": "pr.satsuma", "what": "here", "expect": ["drawn == true"] },
+    { "label": "the whole stock car goes on and is bolted", "cmd": "pr.satsuma", "what": "full",
+      "expect": ["drawn == true", "attached > 50", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC's database: the parts on the car, bolted (all but two parts' every bolt all the way in)", "cmd": "pr.part",
+      "expect": ["installed > 85", "loose <= 2"] },
+    { "label": "the subframe bolted (the suspension hangs on it)", "cmd": "pr.part", "name": "subframe", "expect": ["installed == true", "bolted == true"] },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "MSC's view of it", "cmd": "pr.send", "line": "shot full" },
+    { "label": "Skyrim's view of it, the same moment", "cmd": "screenshot", "name": "full-kumpo" },
+    "pause",
+    { "cmd": "screenshot", "name": "full-side", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+    { "cmd": "screenshot", "name": "full-front", "camera": "orbit pr.vehicle:satsuma yaw=200 distance=500 pitch=15" },
+    "resume",
+
+    // Moved: summoned in front of Kumpo again. Bolted parts stay on (a loose one would drop off as MSC moves the body).
+    { "cmd": "console", "command": "player.setangle z 90" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "summoned again, it comes whole", "cmd": "pr.satsuma", "what": "here", "expect": ["drawn == true", "attached > 50", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "nothing came off on the way", "cmd": "pr.part", "expect": ["installed > 85", "loose <= 2"] },
+    { "label": "and Skyrim still draws it all", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["attached > 50", "allDrawn == true"] },
+    { "cmd": "screenshot", "name": "moved-kumpo" },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

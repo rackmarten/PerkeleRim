@@ -295,7 +295,9 @@ namespace PerkeleRim.Spike
         // "open <words>": the nearest active "Use" FSM whose path has every word put where the use key (F) over it leads,
         // its "Bool test" state: the spanner set's lid opens (Bool test flips Open, then Open shows the tools). A
         // scenario's stand-in for aiming at the lid exactly: lying on the floor, the set's own collider is hit first.
-        static void OpenUse(string text)
+        // An FSM without one (the Satsuma's bootlid handles, the passenger seat's back) goes to its own "Open ..." state
+        // ("Open hood", "Open door"), as a click on it does; "close <words>" to its "Close ..." state.
+        static void OpenUse(string text, bool close = false)
         {
             var player = GameObject.Find("PLAYER");
             var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -312,6 +314,14 @@ namespace PerkeleRim.Spike
                 if (d < bestDistance) { best = f; bestDistance = d; }
             }
             if (best == null) { SpikeLog.Write($"cmd: open: no Use FSM with '{text}' in its path"); return; }
+            var named = OpenCloseState(best, close ? "Close" : "Open");
+            if (close || (best.Fsm.GetState("Bool test") == null && named != null))
+            {
+                if (named == null || PerkeleRim.Game.SaveSync.SwitchState == null) { SpikeLog.Write($"cmd: {(close ? "close" : "open")}: {FullPath(best.transform)} has no such state"); return; }
+                PerkeleRim.Game.SaveSync.SwitchState.Invoke(best.Fsm, new object[] { named });
+                SpikeLog.Write($"cmd: {(close ? "close" : "open")}: {FullPath(best.transform)} to its {named.Name} state");
+                return;
+            }
             var open = best.FsmVariables.FindFsmBool("Open");
             // Bool test flips Open: without the bool there's no telling, and an open lid would be closed.
             if (open == null) { SpikeLog.Write($"cmd: open: {FullPath(best.transform)} has no Open bool, left as it is"); return; }
@@ -321,6 +331,14 @@ namespace PerkeleRim.Spike
             if (state == null || PerkeleRim.Game.SaveSync.SwitchState == null) { SpikeLog.Write($"cmd: open: {FullPath(best.transform)} has no Bool test state"); return; }
             PerkeleRim.Game.SaveSync.SwitchState.Invoke(best.Fsm, new object[] { state });
             SpikeLog.Write($"cmd: open: {FullPath(best.transform)} opened (its Bool test, as after the use key)");
+        }
+
+        // The FSM's first state named "<prefix> ..." ("Open hood", "Close door"), or null.
+        static HutongGames.PlayMaker.FsmState OpenCloseState(PlayMakerFSM fsm, string prefix)
+        {
+            foreach (var state in fsm.FsmStates)
+                if (state.Name.StartsWith(prefix + " ", StringComparison.Ordinal)) return state;
+            return null;
         }
 
         // "spanner <words>": the spanner in MSC's spanner set (ITEMS/spanner set(itemx), opened with a left click on its lid)
@@ -952,9 +970,9 @@ namespace PerkeleRim.Spike
                         Array.Copy(words, 1, kw, 0, kw.Length);
                         FsmDump.Run(kw);
                         break;
-                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off
+                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car
                         var satsumaLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
-                        if (satsumaLink != null) satsumaLink.SatsumaCommand(words.Length > 1 ? words[1].ToLower() : "");
+                        if (satsumaLink != null) satsumaLink.SatsumaCommand(string.Join(" ", words, 1, words.Length - 1).ToLower());
                         else SpikeLog.Write("cmd: no PlayerLink");
                         break;
                     case "garage":  // "garage restart": the Satsuma bay as after MSC restarted with parts in it
@@ -1153,6 +1171,9 @@ namespace PerkeleRim.Spike
                         break;
                     case "open":  // "open spanner set(itemx) top": that Use FSM sent MSC's USE, as the use key (F) over it does
                         OpenUse(lines[0].Trim().Substring(4).Trim());
+                        break;
+                    case "close":  // "close bootlid Handles": that Use FSM to its own "Close ..." state, as a click on it does
+                        OpenUse(lines[0].Trim().Substring(5).Trim(), true);
                         break;
                     case "spanner":  // "spanner door left(Clone)": the player at the spanner in the open spanner set that fits that part's bolts, looking at it
                         Spanner(lines[0].Trim().Substring(7).Trim());

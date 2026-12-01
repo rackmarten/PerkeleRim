@@ -172,7 +172,7 @@ namespace PerkeleRim::Garage
             return false;
         }
         RE::ImageSpaceModifierInstanceForm::Trigger(state.fade, 1.0f, nullptr);
-        SKSE::log::info("garage: waking up in the shack");
+        SKSE::log::info("garage: waking up by the bed");
         return true;
     }
 

@@ -40,6 +40,7 @@ sealed class Layout
         [JsonPropertyName("rot")] public float[] Rot { get; set; } = new float[3];
         [JsonPropertyName("scale")] public float? Scale { get; set; }
         [JsonPropertyName("radius")] public float? Radius { get; set; }
+        [JsonPropertyName("fade")] public float? Fade { get; set; }
     }
 
     static readonly JsonSerializerOptions Options = new()
@@ -54,7 +55,9 @@ sealed class Layout
         JsonSerializer.Deserialize<Layout>(File.ReadAllText(path), Options) ?? throw new InvalidDataException($"{path}: empty layout");
 
     // One piece per line keeps the file diffable: the arrays inline, two decimals.
-    public void Save(string path)
+    public void Save(string path) => File.WriteAllText(path, ToText());
+
+    public string ToText()
     {
         using var w = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
         w.WriteLine("{");
@@ -79,11 +82,12 @@ sealed class Layout
             parts.Add($"\"rot\": [{N(p.Rot[0])}, {N(p.Rot[1])}, {N(p.Rot[2])}]");
             if (p.Scale != null) parts.Add($"\"scale\": {N(p.Scale.Value)}");
             if (p.Radius != null) parts.Add($"\"radius\": {N(p.Radius.Value)}");
+            if (p.Fade != null) parts.Add($"\"fade\": {N(p.Fade.Value)}");
             w.WriteLine("    {" + string.Join(", ", parts) + "}" + (i + 1 < Pieces.Count ? "," : ""));
         }
         w.WriteLine("  ]");
         w.WriteLine("}");
-        File.WriteAllText(path, w.ToString());
+        return w.ToString();
     }
 
     static string Q(string s) => JsonSerializer.Serialize(s);
@@ -117,6 +121,7 @@ sealed class Layout
         Rot = new[] { Deg(p.Placement.Rotation.X), Deg(p.Placement.Rotation.Y), Deg(p.Placement.Rotation.Z) },
         Scale = p.Scale,
         Radius = p.Radius,
+        Fade = p.LightData?.FadeOffset,
     };
 
     // The references, with their form ids: a piece's own id when it has one, else the next free one in
@@ -125,13 +130,19 @@ sealed class Layout
     {
         var fixedIds = new HashSet<uint>(Pieces.Where(p => p.Id != null).Select(p => Convert.ToUInt32(p.Id, 16)));
         var names = new HashSet<string>();
+        var usedIds = new HashSet<uint>();
         var free = ranges.SelectMany(r => Enumerable.Range((int)r.From, (int)(r.To - r.From + 1)).Select(i => (uint)i)).Where(i => !fixedIds.Contains(i)).GetEnumerator();
         var result = new List<(Piece, PlacedObject)>();
         foreach (var p in Pieces)
         {
             if (!names.Add(p.Name)) throw new InvalidDataException($"layout: the name {p.Name} twice");
             uint id;
-            if (p.Id != null) id = Convert.ToUInt32(p.Id, 16);
+            if (p.Id != null)
+            {
+                id = Convert.ToUInt32(p.Id, 16);
+                if (!ranges.Any(r => id >= r.From && id <= r.To)) throw new InvalidDataException($"layout: {p.Name}'s id 0x{id:X3} outside the garage site's ranges");
+                if (!usedIds.Add(id)) throw new InvalidDataException($"layout: the id 0x{id:X3} twice");
+            }
             else if (free.MoveNext()) id = free.Current;
             else throw new InvalidDataException("layout: more pieces than form ids for them");
             var placed = new PlacedObject(new FormKey(self, id), SkyrimRelease.SkyrimSE)
@@ -146,6 +157,7 @@ sealed class Layout
             };
             if (p.Scale is float scale && scale != 1f) placed.Scale = scale;
             if (p.Radius is float radius) placed.Radius = radius;
+            if (p.Fade is float fade) placed.LightData = new LightData { FadeOffset = fade };
             if (p.Persistent == true) placed.MajorRecordFlagsRaw |= (int)PlacedObject.StaticMajorFlag.Persistent;
             result.Add((p, placed));
         }

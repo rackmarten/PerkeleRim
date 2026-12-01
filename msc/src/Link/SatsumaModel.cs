@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace PerkeleRim
 {
     // What makes up the Satsuma for Skyrim (Game/SatsumaParts): MSC's car is a body with parts on it,
@@ -26,6 +29,49 @@ namespace PerkeleRim
             return hasRemoval || name.EndsWith("(xxxxx)") || name.EndsWith("(Clone)");
         }
 
+        // Whether an object below one of the car's parts, not a part itself, is a moving piece of that
+        // part: something MSC moves on its own inside the part, so it is drawn as an entry of its own
+        // (PartSet, AttachedPart.parent) and moves in Skyrim too. What the player opens, folds or turns
+        // (a Use or Knob FSM on it: a seat's back `seattop`, the glovebox lid, a door's opener), and a
+        // bolt: a Screw FSM turns it in and out by moving its mesh (`<part>/Bolts/BoltPM/bolt1`), so the
+        // mesh is the piece, the meshed object with the Screw FSM or right below it (a filler cap's
+        // thread too). One with nothing drawn below it (a handle's trigger) draws nothing.
+        public static bool IsPiece(IEnumerable<string> fsmNames, IEnumerable<string> parentFsmNames, bool hasMesh)
+        {
+            if (Has(fsmNames, "Use") || Has(fsmNames, "Knob")) return true;
+            return hasMesh && (Has(fsmNames, "Screw") || Has(parentFsmNames, "Screw"));
+        }
+
+        static bool Has(IEnumerable<string> names, string name)
+        {
+            if (names == null) return false;
+            foreach (var n in names)
+                if (n == name) return true;
+            return false;
+        }
+
+        // The part at or above t below root (the car), or null for the body's own objects.
+        public static T PartOf<T>(T t, T root, Func<T, T> parent, Func<T, bool> isPart) where T : class
+        {
+            for (var p = t; p != null && p != root; p = parent(p))
+                if (isPart(p)) return p;
+            return null;
+        }
+
+        // Whose model draws t: the nearest moving piece at or above it when that is below a part (a
+        // bolt's mesh, the seat's back), else the nearest part, or null for the body (bolts on the body
+        // itself are the body's: its own model moves each of its objects).
+        public static T Owner<T>(T t, T root, Func<T, T> parent, Func<T, bool> isPart, Func<T, bool> isPiece) where T : class
+        {
+            T piece = null;
+            for (var p = t; p != null && p != root; p = parent(p))
+            {
+                if (isPart(p)) return piece ?? p;
+                if (piece == null && isPiece(p)) piece = p;
+            }
+            return null;
+        }
+
         // The triggers the spike command "satsuma half" puts parts on through, as a player would: the
         // body panels, the front seats, the dashboard and the radiator (half a car, seen from outside).
         public static readonly string[] HalfBuilt =
@@ -34,5 +80,25 @@ namespace PerkeleRim
             "trigger_bootlid", "trigger_bumper_front", "trigger_bumper_rear", "trigger_grille", "trigger_seat_driver",
             "trigger_seat_passenger", "trigger_dashboard", "trigger_radiator",
         };
+
+        // The aftermarket choices for a place that has a stock part of its own, by the trigger's name: rally and long
+        // coil springs, rally shocks, bucket seats, the racing and twin carburettors, racing headers, exhaust and
+        // muffler, the dual tip, the subwoofer panel (an extra without a stock part, the racing harness, goes on if the
+        // player has one). "satsuma full" builds a stock car, so it
+        // leaves these places to their stock trigger (trigger_coilspring_rl, trigger_seat_driver, trigger_carburator,
+        // trigger_steel, ...). A trigger taking one of two parts takes the stock one through its HandChild (the
+        // steering wheel, the radiator: the other is HandChild2).
+        static readonly string[] AftermarketWords = { "_rally", "long_coilspring", "bucket_seat", "racing", "carburator_su", "dual_tip", "panel_subwoofer" };
+
+        public static bool IsAftermarketChoice(string trigger)
+        {
+            if (trigger == null || trigger.IndexOf("harness", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            foreach (var w in AftermarketWords)
+                if (trigger.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        // Whether a Screw FSM's object is a bolt (BoltPM, a wheel's nut), not a filler cap's thread (OpenCap).
+        public static bool IsBolt(string name) => name != null && name.IndexOf("bolt", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 }
