@@ -563,6 +563,26 @@ namespace PerkeleRim.Game
             }
         }
 
+        // A place that switches on a copy of its part (ActivateThis, or "<part>(xxxxx)" below the car: the subframe, the
+        // trail arms) has a Removal FSM on that copy whose Detach can still be set from when the part last came off: the
+        // copy then goes straight to Remove part as it comes on (a new loose part spawned, the trigger on again, the copy
+        // off), all in one frame. Cleared before the part goes on, as MSC's own Remove part leaves it.
+        void ClearDetach(PlayMakerFSM place, string wanted)
+        {
+            var activate = place.FsmVariables.FindFsmGameObject("ActivateThis");
+            var copy = activate != null && activate.Value != null ? activate.Value.transform
+                     : car != null && wanted != null ? FindBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
+            if (copy == null) return;
+            foreach (var f in copy.GetComponents<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Removal") continue;
+                var detach = f.FsmVariables.FindFsmBool("Detach");
+                if (detach == null || !detach.Value) continue;
+                detach.Value = false;
+                log($"satsuma: {place.name}: its copy {copy.name} still had Detach set (MSC would take it straight off again), cleared");
+            }
+        }
+
         // The loose part a place wants: its HandChild, else the name its Find correct part asks the hand for (the
         // subframe's Assembly has "sub frame(Clone)" written into its GetChild). Null: neither.
         static string Wanted(PlayMakerFSM fsm)
@@ -617,6 +637,7 @@ namespace PerkeleRim.Game
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Wait for assembly");
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
+            ClearDetach(fsm, wanted);
             bool probed = ProbeKey(fsm.name) != null;
             string states = probed ? fsm.ActiveStateName : null;
             if (fsm != null) fsm.SendEvent("ASSEMBLE");
