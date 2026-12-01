@@ -1127,7 +1127,9 @@ namespace PerkeleRim::TestKit
                     return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) },
                         { "lights", static_cast<double>(lights.lights) }, { "lightShapes", static_cast<double>(lights.shapes) },
                         { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
-                        { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) } };
+                        { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
+                        { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },
+                        { "reattached", static_cast<double>(lights.attaches) - static_cast<double>(lights.registered) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.

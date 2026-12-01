@@ -53,6 +53,8 @@ namespace PerkeleRim::ModelView
         std::size_t shapes = 0;
         std::size_t duplicates = 0;
         std::size_t stale = 0;
+        std::size_t attaches = 0;    // AttachObject calls since the load
+        std::size_t registered = 0;  // nodes those were for (a node registered twice would make attaches the larger)
     };
     LightStats Lights();
 

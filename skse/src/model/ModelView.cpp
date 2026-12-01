@@ -513,6 +513,7 @@ namespace PerkeleRim::ModelView
         // once more (the lights' lists hold them until the light goes). Main thread only.
         std::unordered_set<RE::NiAVObject*> registered;
         std::uint32_t                       registeredEpoch = 0;
+        std::size_t                         attaches = 0;  // AttachObject calls this epoch, for the test kit
     }
 
     bool Lit(RE::NiAVObject* a_node)
@@ -524,12 +525,14 @@ namespace PerkeleRim::ModelView
         if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
             registered.clear();
             registeredEpoch = litEpoch;
+            attaches = 0;
         }
         if (!registered.insert(a_node).second) {
             return true;
         }
         const auto before = Lights().shapes;
         scene->AttachObject(a_node);
+        attaches++;
         static int logged = 0;
         if (logged < 20) {
             logged++;
@@ -552,6 +555,8 @@ namespace PerkeleRim::ModelView
     LightStats Lights()
     {
         LightStats stats;
+        stats.attaches = attaches;
+        stats.registered = registered.size();
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;
