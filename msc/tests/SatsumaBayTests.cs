@@ -53,6 +53,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheFourStockRimsTakeTheirFloorSlotsWhateverMscAppendsToTheirName()
+        {
+            var placed = SatsumaBay.Assign(Parts(new[] { "wheel_regula", "wheel_regula(xxxxx)", "wheel_regula", "wheel_regula" }));
+            Assert.That(placed.Select(p => p.Slot), Is.EquivalentTo(SatsumaBay.SlotsFor("wheel_regula")));
+            Assert.That(placed.All(p => SatsumaBay.Slots[p.Slot].Kind == SatsumaBay.Kind.Floor), Is.True);
+        }
+
+        [Test]
         public void TheSameAnswerForTheSameParts()
         {
             var a = SatsumaBay.Assign(Parts(FreshGame));
@@ -131,7 +139,7 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void FloorSlotsAndThePileStayOnTheFloorAndClearOfTheStandAndShelves()
+        public void FloorSlotsAndThePileStayOnTheFloorAndClearOfTheCarThePitAndTheShelves()
         {
             const float margin = 30f;  // about half a part
             var spots = SatsumaBay.Slots.Where(s => s.Kind == SatsumaBay.Kind.Floor).Select(s => (s.X, s.Y)).ToList();
@@ -145,15 +153,140 @@ namespace PerkeleRim.Tests
             spots.Add((SatsumaBay.ToolX, SatsumaBay.ToolY));
             foreach (var (x, y) in spots)
             {
-                Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorX.Max() + SatsumaBay.FloorHalf - margin));
-                Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.FloorHalf - margin));
+                Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorHalfX - margin));
+                Assert.That(x, Is.GreaterThanOrEqualTo(SatsumaBay.BackWallX + margin), $"({x}, {y}) against the back wall");
+                Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY - margin));
                 bool onBody = Math.Abs(x - SatsumaBay.BodyX) < SatsumaBay.BodyHalfLength + margin && Math.Abs(y - SatsumaBay.BodyY) < SatsumaBay.BodyHalfWidth + margin;
                 Assert.That(onBody, Is.False, $"({x}, {y}) under the body");
+                foreach (var pitY in SatsumaBay.PitY)
+                    Assert.That(InRoom(new[] { SatsumaBay.PitX0, pitY - SatsumaBay.PitHalfWidth, SatsumaBay.PitX1, pitY + SatsumaBay.PitHalfWidth }, x, y, margin), Is.False, $"({x}, {y}) over a pit");
+                Assert.That(InRoom(new[] { SatsumaBay.VanX - 165f, SatsumaBay.VanY - 67f, SatsumaBay.VanX + 165f, SatsumaBay.VanY + 67f }, x, y, margin), Is.False, $"({x}, {y}) under the van");
+                foreach (var stock in SatsumaBay.StockShelves)
+                    Assert.That(InShelf(new SatsumaBay.Shelf(stock.X, -SatsumaBay.ShelfY, 0f), x, y, margin), Is.False, $"({x}, {y}) in a stocked shelf");
+                Assert.That(InRoom(new[] { SatsumaBay.BedX - 90f, SatsumaBay.BedY - 90f, SatsumaBay.BedX + 90f, SatsumaBay.BedY + 90f }, x, y, margin), Is.False, $"({x}, {y}) on the bed");
                 foreach (var shelf in SatsumaBay.Shelves)
                     Assert.That(InShelf(shelf, x, y, margin), Is.False, $"({x}, {y}) in a shelf");
                 Assert.That(InShelf(new SatsumaBay.Shelf(SatsumaBay.TableX, SatsumaBay.TableY, 0f), x, y, margin), Is.False, $"({x}, {y}) on the board's table");
+                Assert.That(OnKerb(x, y, margin), Is.False, $"({x}, {y}) on the front kerb");
+            }
+            Assert.That(SatsumaBay.TableX + SatsumaBay.ShelfWidth / 2, Is.LessThanOrEqualTo(SatsumaBay.FrontKerbX), "the board's table on the front kerb");
+            // The floor jack's and the engine hoist's room stays free (the spanner set may lie at its edge).
+            spots.RemoveAt(spots.Count - 1);
+            foreach (var (x, y) in spots)
+            {
+                Assert.That(InRoom(SatsumaBay.JackRoom, x, y, margin), Is.False, $"({x}, {y}) in the floor jack's room");
+                Assert.That(InRoom(SatsumaBay.HoistRoom, x, y, margin), Is.False, $"({x}, {y}) in the engine hoist's room");
             }
         }
+
+        [Test]
+        public void TheCarStandsOnTheFloorBesideThePitAndItsWheelsMissIt()
+        {
+            Assert.That(SatsumaBay.BodyX - SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX0), "the ramp's end clear of the car");
+            Assert.That(SatsumaBay.BodyX + SatsumaBay.WheelX + 20f, Is.LessThanOrEqualTo(SatsumaBay.PitX1), "the pit under both axles");
+            Assert.That(SatsumaBay.BodyX + SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX1), "the nose past the pit's end, so its front is reached from the floor");
+            Assert.That(SatsumaBay.WheelY - 6f, Is.GreaterThan(SatsumaBay.PitHalfWidth), "a tyre's inner edge on the floor");
+            Assert.That(SatsumaBay.BodyHalfWidth, Is.GreaterThan(SatsumaBay.PitHalfWidth + 15f), "a bare body's sills on the floor");
+            Assert.That(SatsumaBay.PitX0 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
+            Assert.That(SatsumaBay.PitX1 % SatsumaBay.Tile, Is.EqualTo(0f), "the pit between tile lines");
+            Assert.That(SatsumaBay.PitY, Does.Contain(SatsumaBay.BodyY), "the Satsuma over a pit");
+            Assert.That(SatsumaBay.PitY, Does.Contain(SatsumaBay.VanY), "the van over a pit");
+            Assert.That(SatsumaBay.VanX - 165f, Is.GreaterThan(SatsumaBay.PitX0), "the van clear of its pit's ramp");
+            Assert.That(SatsumaBay.VanX + 165f, Is.LessThanOrEqualTo(SatsumaBay.PitX1 + 40f), "the van's front over the pit's end at most");
+        }
+
+        [Test]
+        public void ShelvesStandAgainstTheWallsOnTheFloorAndEverySectionHasShelvesAndASign()
+        {
+            foreach (var shelf in SatsumaBay.Shelves)
+                foreach (var (x, y) in Corners(shelf))
+                {
+                    Assert.That(Math.Abs(y), Is.LessThanOrEqualTo(SatsumaBay.WallY + 0.01f), $"shelf at ({shelf.X}, {shelf.Y}) through the wall");
+                    Assert.That(x, Is.GreaterThanOrEqualTo(SatsumaBay.BackWallX), $"shelf at ({shelf.X}, {shelf.Y}) through the back wall");
+                    Assert.That(Math.Abs(x), Is.LessThanOrEqualTo(SatsumaBay.FloorHalfX));
+                }
+            foreach (SatsumaBay.Section section in Enum.GetValues(typeof(SatsumaBay.Section)))
+            {
+                Assert.That(SatsumaBay.Shelves.Count(s => s.Section == section), Is.GreaterThan(0), $"{section} has no shelf");
+                Assert.That(SatsumaBay.Signs.Count(s => s.Section == section), Is.EqualTo(1), $"{section} has no sign");
+            }
+            // A sign hangs flat on a stretch of wall no shelf stands against, within the wall.
+            foreach (var sign in SatsumaBay.Signs)
+            {
+                bool back = sign.Wall == 0;
+                Assert.That(back ? Math.Abs(sign.At) + SatsumaBay.SignLength : Math.Max(Math.Abs(sign.At), Math.Abs(sign.At + SatsumaBay.SignLength)),
+                    Is.LessThanOrEqualTo(back ? SatsumaBay.WallY : SatsumaBay.FloorHalfX), $"{sign.Section}'s sign past its wall");
+                foreach (var shelf in SatsumaBay.Shelves.Where(s => back ? s.X == SatsumaBay.BackShelfX : s.X != SatsumaBay.BackShelfX && Math.Sign(s.Y) == sign.Wall))
+                {
+                    float mid = back ? shelf.Y : shelf.X;
+                    Assert.That(sign.At > mid + SatsumaBay.ShelfWidth / 2 || sign.At + SatsumaBay.SignLength < mid - SatsumaBay.ShelfWidth / 2, Is.True, $"{sign.Section}'s sign over a shelf");
+                }
+            }
+        }
+
+        [Test]
+        public void EverySectionsPartsLieOnItsShelves()
+        {
+            // The engine's parts on the engine's shelves, the electrics' on theirs, and so on: spot checks.
+            Assert.That(SectionOf("piston1(Clone)"), Is.EqualTo(SatsumaBay.Section.Engine));
+            Assert.That(SectionOf("radiator(Clone)"), Is.EqualTo(SatsumaBay.Section.Engine));
+            Assert.That(SectionOf("strut fl(Clone)"), Is.EqualTo(SatsumaBay.Section.Suspension));
+            Assert.That(SectionOf("steering rack(Clone)"), Is.EqualTo(SatsumaBay.Section.Suspension));
+            Assert.That(SectionOf("battery(Clone)"), Is.EqualTo(SatsumaBay.Section.Electrics));
+            Assert.That(SectionOf("headlight left(Clone)"), Is.EqualTo(SatsumaBay.Section.Electrics));
+            Assert.That(SectionOf("gear stick(Clone)"), Is.EqualTo(SatsumaBay.Section.Interior));
+            Assert.That(SectionOf("hubcap(Clone)"), Is.EqualTo(SatsumaBay.Section.Body));
+        }
+
+        [Test]
+        public void TheVehiclesSpotsAndTheScenariosGroundStayOffTheHallAndTheRamps()
+        {
+            var spots = SatsumaBay.VehicleSpots.Select((s, i) => (s[0], s[1], SatsumaBay.VehicleHalfLength[i], SatsumaBay.VehicleHalfWidth[i])).ToList();
+            spots.Add((SatsumaBay.OpenGround[0], SatsumaBay.OpenGround[1], 60f, 60f));
+            const float margin = 40f;
+            foreach (var (x, y, halfLength, halfWidth) in spots)
+            {
+                Assert.That(x - halfLength > SatsumaBay.FloorHalfX + margin || Math.Abs(y) - halfWidth > SatsumaBay.FloorHalfY + margin, Is.True, $"({x}, {y}) in the hall");
+                foreach (var lane in SatsumaBay.PitY)
+                    Assert.That(x + halfLength < SatsumaBay.FloorHalfX || Math.Abs(y - lane) - halfWidth > SatsumaBay.RampHalfWidth + margin, Is.True, $"({x}, {y}) on the ramp into the lane at {lane}");
+            }
+            for (int a = 0; a < spots.Count; a++)
+                for (int b = a + 1; b < spots.Count; b++)
+                {
+                    bool apartX = Math.Abs(spots[a].Item1 - spots[b].Item1) > spots[a].Item3 + spots[b].Item3 + margin;
+                    bool apartY = Math.Abs(spots[a].Item2 - spots[b].Item2) > spots[a].Item4 + spots[b].Item4 + margin;
+                    Assert.That(apartX || apartY, Is.True, $"spots {a} and {b} overlap");
+                }
+        }
+
+        [Test]
+        public void TheScenariosRunOnOpenGroundClearOfTheHallAndTheRamps()
+        {
+            for (int h = 0; h < SatsumaBay.ScenarioHeadings.Length; h++)
+            {
+                float heading = SatsumaBay.ScenarioHeadings[h];
+                // A Skyrim heading in the hall's frame: clockwise from its +X, so (cos, -sin).
+                double a = (heading - SatsumaBay.HallHeadingDegrees) * Math.PI / 180;
+                float dx = (float)Math.Cos(a), dy = (float)-Math.Sin(a);
+                for (float u = 0f; u <= SatsumaBay.ScenarioRuns[h]; u += 50f)
+                    for (float v = -SatsumaBay.ScenarioSides[h]; v <= SatsumaBay.ScenarioSides[h]; v += 50f)
+                    {
+                        float x = SatsumaBay.OpenGround[0] + dx * u - dy * v, y = SatsumaBay.OpenGround[1] + dy * u + dx * v;
+                        Assert.That(Math.Abs(x) < SatsumaBay.FloorHalfX + 100f && Math.Abs(y) < SatsumaBay.FloorHalfY + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) in the hall");
+                        foreach (var lane in SatsumaBay.PitY)
+                            Assert.That(x > SatsumaBay.FloorHalfX - 100f && Math.Abs(y - lane) < SatsumaBay.RampHalfWidth + 100f, Is.False, $"heading {heading}: ({x:0}, {y:0}) on the ramp into the lane at {lane}");
+                    }
+            }
+        }
+
+        static SatsumaBay.Section SectionOf(string part) => SatsumaBay.Shelves[SatsumaBay.Slots[SatsumaBay.SlotsFor(part)[0]].Shelf].Section;
+
+        // The front kerb lies along the open front everywhere but in the ramps' openings.
+        static bool OnKerb(float x, float y, float margin) =>
+            x > SatsumaBay.FrontKerbX - margin && SatsumaBay.PitY.All(lane => Math.Abs(y - lane) > SatsumaBay.RampHalfWidth);
+
+        static bool InRoom(float[] room, float x, float y, float margin) =>
+            x > room[0] - margin && x < room[2] + margin && y > room[1] - margin && y < room[3] + margin;
 
         [Test]
         public void ShelvesDontOverlapEachOtherOrTheBody()

@@ -728,7 +728,7 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.satsuma", "[what]",
                 "The Satsuma (MSC has it on foot): here brings it in front of Kumpo as MSC has it built, half puts half its parts on through "
-                "MSC's own assembly (body panels, front seats, dashboard, radiator), full every loose part MSC lets on without bolting (the suspension and steering stay off), bare takes every part with a Removal FSM off; answers once "
+                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a stock car (not yet its engine and wheels) from the parts at MSC's home or on the island, bare takes every part with a Removal FSM off; answers once "
                 "it is drawn and its parts have settled (every part on it drawn from its model, nothing changed for 2 s), as pr.vehicle satsuma",
                 [](Call& a_call) -> Step {
                     RequireMsc();
@@ -787,12 +787,12 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
-            SkseTestKit::AddCommand("pr.garage", "", "The Satsuma bay next to the garage: whether this save had the Satsuma's move, the bay requests sent since the load, and MSC's last answer (what it did, the body on its stand, parts on their slots, on the floor, off their slots, vehicles brought home)",
+            SkseTestKit::AddCommand("pr.garage", "", "The Satsuma bay next to the garage: whether this save had the Satsuma's move, the bay requests sent since the load, and MSC's last answer (what it did, the car over the pit, parts on their slots, on the floor, off their slots, vehicles brought home)",
                 [](Call&) -> Json { return DescribeBay(); });
 
             SkseTestKit::AddTask("pr.garage.ask", "<what>",
                 "Asks MSC for what the bay does (MSC has the player): move (the one-time move, again), parts (the garage board's bring loose car parts "
-                "home), vehicles (bring all vehicles home), check (count the parts on and off their slots), stand (the body back on its stand); "
+                "home), vehicles (bring all vehicles home), check (count the parts on and off their slots), stand (the car back over the pit); "
                 "answers with MSC's GarageDone, as pr.garage",
                 [](Call& a_call) -> Step {
                     RequireMsc();
@@ -1033,12 +1033,17 @@ namespace PerkeleRim::TestKit
             SkseTestKit::AddCommand("pr.part", "[name]",
                 "One of the Satsuma's parts as MSC's database has it, as Skyrim last got it (PartState): on the car, bolted, its bolts "
                 "(tight, stages 0..8 each added up) and where it is; any spelling of MSC's name (door_left, Door Left, radiator, wheelfl). "
-                "Without a name, how many parts MSC reported and how many are on the car",
+                "Without a name, how many parts MSC reported, how many are on the car and which of those have a bolt not all the way in (loose)",
                 [](Call& a_call) -> Json {
                     const auto name = a_call.Text("name");
                     if (name.empty()) {
                         const auto& table = PartTable::Get();
-                        return JsonObject{ { "parts", table.Size() }, { "installed", table.Installed() } };
+                        const auto  loose = table.Loose();
+                        std::string names;
+                        for (const auto& n : loose) {
+                            names += (names.empty() ? "" : ", ") + n;
+                        }
+                        return JsonObject{ { "parts", table.Size() }, { "installed", table.Installed() }, { "loose", loose.size() }, { "looseParts", names } };
                     }
                     return DescribePart(FindPart(name));
                 });
