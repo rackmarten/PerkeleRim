@@ -1,5 +1,5 @@
-// Writes the scratch plugin the Creation Kit edits (PerkeleRimLayout.esp, docs/DEV_SETUP.md "Authoring
-// buildings"): a layout's pieces as references in Tamriel's cells, each named by its layout name (its
+// Writes the scratch plugin the Creation Kit edits (PerkeleRimLayout.esp, docs/DEV_SETUP.md "Changing the
+// garage layout"): a layout's pieces as references in Tamriel's cells, each named by its layout name (its
 // editor id, which the CK keeps and export matches back), and the vanilla references the layout turns
 // off as overrides with "Initially Disabled". Only Skyrim.esm is its master.
 

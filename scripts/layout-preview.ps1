@@ -34,6 +34,7 @@ $layout = Get-Content -Raw (Join-Path $RepoRoot 'tools/esp-gen/layout/garage.jso
 $pieces = @{}
 foreach ($p in $layout.pieces) { $pieces[$p.name] = $p }
 $bay = $pieces['PerkeleRimSatsumaBayMarker']
+if (-not $bay) { throw "garage.json has no PerkeleRimSatsumaBayMarker: the cameras' {H} and {@x,y,z} are measured from it" }
 $heading = [double] $bay.rot[2]
 $sin = [Math]::Sin($heading * [Math]::PI / 180); $cos = [Math]::Cos($heading * [Math]::PI / 180)
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -57,6 +58,7 @@ $scenario = [regex]::Replace($template, "\{(H(?:[+-]\d+(?:\.\d+)?)?|@$num,$num,$
 })
 $file = Join-Path $RepoRoot 'out/layout-preview.scenario.json'
 New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+if ($scenario -match '\{[@A-Za-z][^{}"]*\}') { throw "scenarios/layout-preview.json: $($Matches[0]) isn't a token the script fills in ({Name}, {@x,y,z}, {H}, {H+N})" }
 [IO.File]::WriteAllText($file, $scenario)
 if ($PrepareOnly) { Write-Host "Cameras: $file"; exit 0 }
 

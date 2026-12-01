@@ -45,7 +45,7 @@ static class LayoutExport
         var names = layout.Pieces.Select(p => p.Name).ToHashSet();
         var byName = new Dictionary<string, PlacedPiece>();
         var fresh = new List<PlacedPiece>();
-        foreach (var p in read.Where(p => p.IsNew))
+        foreach (var p in read.Where(p => p.IsNew && !p.Deleted))  // the CK usually drops its own deleted ones outright
         {
             var name = NameOf(p);
             if (name != null && names.Contains(name) && byName.TryAdd(name, p)) continue;

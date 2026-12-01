@@ -1,5 +1,5 @@
-// esp-gen's subcommands for buildings authored in the Creation Kit (docs/DEV_SETUP.md, "Authoring
-// buildings"):
+// esp-gen's subcommands for buildings authored in the Creation Kit (docs/DEV_SETUP.md, "Changing the
+// garage layout"):
 //
 //   EspGen seed --data <Skyrim Data> --layout <layout.json> --plugin <PerkeleRimLayout.esp> [--force]
 //       writes the layout's pieces into the scratch plugin the CK edits
