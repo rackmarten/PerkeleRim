@@ -21,11 +21,13 @@ namespace PerkeleRim
         // along the walls, the bed in the back corner on the van's side, and a ramp from the road up into
         // the Satsuma's lane at the open front.
 
-        // The floor: light stone tiles (256 square, their top at their origin) in four rows along X, a strip
+        // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
+        // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
         // PitHalfWidth wide down the middle of each lane between them. Under the pits that strip is the pit;
         // elsewhere a row of tiles ChannelDrop lower fills it (a shallow channel), so no two tiles ever
         // overlap at one height.
-        public const string FloorPiece = "WRTempIntFloorMid01";
+        public const string FloorPiece = "RifRmBgKeepFloorStone01";
+        public const float FloorTileTop = 1f;
         public const float Tile = 256f;
         public const int TilesX = 6;
         public const float FloorHalfX = Tile * TilesX / 2f;      // 768

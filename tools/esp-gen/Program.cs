@@ -67,7 +67,7 @@ const float hallTurn = 15f * MathF.PI / 180f;  // clockwise
 // The road in front, a straight run between two of Skyrim.esm's road pieces (RoadCurveLong45R01 and
 // RoadStraight02), garage frame: the ramp ends on it.
 var road = (A: (X: 1161f, Y: -381f), B: (X: 878f, Y: 975f));
-const float roadMargin = -150f;  // the ramps' foot this far short of the road's middle: past it, on the road
+const float roadMargin = 160f;  // the ramps' foot this far short of the road's middle: at its edge, the road left clear
 
 const float grassClear = 90f;  // the floor, and the pits' floors, this far above the highest ground under them
 
@@ -219,9 +219,9 @@ for (int i = 0; i < SatsumaBay.TilesX; i++)
 {
     float x = -SatsumaBay.FloorHalfX + SatsumaBay.Tile * (i + 0.5f);
     foreach (float side in new[] { 1f, -1f })
-        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor, 0f));
+        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor - SatsumaBay.FloorTileTop, 0f));
     bool pit = x > SatsumaBay.PitX0 && x < SatsumaBay.PitX1;
-    pieces.Add(Place(floorTile, x, lane, pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop, 0f));
+    pieces.Add(Place(floorTile, x, lane, (pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop) - SatsumaBay.FloorTileTop, 0f));
 }
 foreach (var lane in SatsumaBay.PitY)
 {
@@ -328,8 +328,8 @@ foreach (var lane in SatsumaBay.PitY)
 //
 // From the road straight up into each lane: a solid deck of the floor's stone tiles (one 256 wide, for the
 // whole car with room to spare), end to end at one slope from the floor's front edge down onto the road
-// (the last tile pulled back over the one before it, 2 lower, so the deck ends there), its foot past the
-// road's middle so its lowest stretch, where grass would show through, lies on the road's bare dirt. A
+// (the last tile pulled back over the one before it, 2 lower, so the deck ends there), its foot at the
+// road's edge so the road stays clear (grass shows through the deck's lowest stretch, accepted). A
 // plank on edge along each side, 35 above the deck, keeps a wheel from dropping off; the rails stop short
 // of the road so they don't block it. Between and beside the ramps, a low stone kerb along the front edge.
 const float kerb = 35f;
@@ -362,7 +362,7 @@ foreach (var lane in SatsumaBay.PitY)
     {
         bool last = k == tiles - 1 && tiles > 1;
         float u = last ? length - SatsumaBay.Tile / 2f : SatsumaBay.Tile * (k + 0.5f);  // along the slope to this tile's middle
-        pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - (last ? 2f : 0f), 0f, pitch: -pitch));
+        pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - (last ? 2f : 0f) - SatsumaBay.FloorTileTop * c, 0f, pitch: -pitch));
     }
     float railsTo = length - 450f;  // short of the road
     int rails = (int)MathF.Ceiling(railsTo / plankLength);
