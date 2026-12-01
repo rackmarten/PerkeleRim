@@ -632,6 +632,21 @@ namespace PerkeleRim.Game
                     empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = wanted });
             }
             foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
+            // A stock part a place waited for that nothing loose matched: where objects of that name are, and why each isn't
+            // taken (only the stock car's own: the wheels, the engine's parts).
+            var missing = new HashSet<string>();
+            foreach (var e in empty)
+                if (build.WhyEmpty(e.Id) == SatsumaBuild.NoPart && (e.Trigger.StartsWith("TriggerWheel") || e.Trigger.StartsWith("Trigger_motor"))) missing.Add(e.Part);
+            if (missing.Count > 0)
+                foreach (Transform t in Resources.FindObjectsOfTypeAll(typeof(Transform)))
+                {
+                    if (!missing.Contains(t.name) || t.gameObject.hideFlags != HideFlags.None) continue;
+                    var mount = t.parent;
+                    while (mount != null && !mount.CompareTag("PART")) mount = mount.parent;
+                    log($"satsuma: full: {t.name} at {t.position} under {(t.parent != null ? ModelSender.PathBelow(t.root, t.parent) : "nothing")} ({t.root.name}): " +
+                        $"{(t.gameObject.activeInHierarchy ? "active" : "inactive")}, tag {t.tag}, {(t.GetComponent<Rigidbody>() != null ? "a body" : "no body")}, " +
+                        $"{(own(t.position) ? "the player's" : "not the player's")}{(mount != null ? ", mounted on " + mount.name : "")}{(t.IsChildOf(car) ? ", on the car" : "")}");
+                }
         }
 
         const int MaxEngineTries = 3;
