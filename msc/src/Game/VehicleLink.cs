@@ -42,6 +42,7 @@ namespace PerkeleRim.Game
 
         Transform car;
         Transform[] wheels;
+        Drivetrain drivetrain;  // its engine, for VehicleState's engine flags (v62); null without one
         float clearance = ParkClearance;
         readonly VehicleModel model = new VehicleModel();
         Rigidbody body;
@@ -102,6 +103,10 @@ namespace PerkeleRim.Game
         public bool EndlessFuel { get; set; }
         // Litres, for a tank whose Data has no MaxCapacity (the Gifu's); 0 reads it from the tank.
         public float TankSize { get; set; }
+        // The object whose Data FSM holds the tank's level, when it isn't the vehicle's own FuelTank child:
+        // the Satsuma's tank is a part, its level in MSC's database (Database/DatabaseMechanics/FuelTank).
+        public string TankPath { get; set; }
+        Transform tankObject;  // TankPath found
         float capLimit;  // Fuel.PourLimit read from the cap trigger, 0 = none
         bool capRead;    // read, or nothing to read
         float nextCapRead;
@@ -155,6 +160,8 @@ namespace PerkeleRim.Game
             Ground = ColliderBelow(car, out rest);
             clearance = Ground != null ? Mathf.Clamp(rest + RestMargin, ParkClearance, 3f) : ParkClearance;
             if (tune != null) tune.Attach(car, body);
+            drivetrain = go.GetComponent<Drivetrain>();
+            levelSent = null;
             wheels = new Transform[WheelModels.Length];
             int found = 0;
             for (int i = 0; i < wheels.Length; i++)
@@ -177,7 +184,7 @@ namespace PerkeleRim.Game
         // finds it by name) and poses its nodes from VehicleParts.
         public void SendModel(ModelSender models, Transform player)
         {
-            if (car == null) return;
+            if (car == null || (LeftAlone && !OnIsland)) return;  // the Satsuma at MSC's home: not read until it comes over
             var at = car;
             var exclude = Exclude;
             model.Id = models.IdForRead(driverName, () => model.Read(driverName, at, player, models, log, exclude));
@@ -187,7 +194,7 @@ namespace PerkeleRim.Game
         void FuelTank(out HutongGames.PlayMaker.FsmFloat level, out HutongGames.PlayMaker.FsmFloat capacity, System.Text.StringBuilder names)
         {
             level = capacity = null;
-            var tank = car != null ? car.Find("FuelTank") : null;
+            var tank = car == null ? null : TankPath == null ? car.Find("FuelTank") : TankObject();
             if (tank == null) return;
             foreach (var fsm in tank.GetComponents<PlayMakerFSM>())
             {
@@ -200,6 +207,17 @@ namespace PerkeleRim.Game
                 }
             }
         }
+
+        // TankPath's object, looked up once a second until found (GameObject.Find takes a path).
+        Transform TankObject()
+        {
+            if (tankObject != null || Time.realtimeSinceStartup < nextTankFind) return tankObject;
+            nextTankFind = Time.realtimeSinceStartup + 1f;
+            var go = GameObject.Find(TankPath);
+            if (go != null) tankObject = go.transform;
+            return tankObject;
+        }
+        float nextTankFind;
 
         // The tank's level and capacity in litres; false when the vehicle or its tank isn't found.
         public bool Tank(out float level, out float capacity)
@@ -969,6 +987,22 @@ namespace PerkeleRim.Game
             s.velocity[1] = sv.y;
             s.velocity[2] = sv.z;
             FillWheels(ref s);
+            if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.startEngine);
+            s.fuel = FuelLevel();
+        }
+
+        // The tank's level for VehicleState, its FSM float looked up once a second until found.
+        HutongGames.PlayMaker.FsmFloat levelSent;
+        float nextLevelFind;
+        float FuelLevel()
+        {
+            if (levelSent == null && Time.realtimeSinceStartup >= nextLevelFind)
+            {
+                nextLevelFind = Time.realtimeSinceStartup + 1f;
+                HutongGames.PlayMaker.FsmFloat capacity;
+                FuelTank(out levelSent, out capacity, null);
+            }
+            return levelSent != null ? levelSent.Value : float.NaN;
         }
 
         // How it rides (every 2 s while driven, every half second for a while after righting it):

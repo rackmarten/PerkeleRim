@@ -12,6 +12,8 @@ namespace PerkeleRim
     {
         public const string ObjectName = "SATSUMA(557kg, 248)";
         public const string Name = "Satsuma";  // its body's model and PlayerCurrentVehicle
+        // Its fuel tank is a part: the level is in MSC's database, this object's Data FSM (FuelLevel).
+        public const string TankPath = "Database/DatabaseMechanics/FuelTank";
 
         // The body shell itself (and its mass) is a copy like the parts' but always there: the body.
         static readonly string[] Body = { "car body(xxxxx)", "car body masse(xxxxx)" };

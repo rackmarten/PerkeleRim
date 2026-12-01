@@ -251,7 +251,11 @@ namespace PerkeleRim::TestKit
                                           a_state.velocity[2] * a_state.velocity[2]);
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
                 { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
-                { "drawn", VehicleView::Node(a_id) != nullptr } };
+                { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
+                { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 } };
+            if (!std::isnan(a_state.fuel)) {
+                out.Set("fuel", a_state.fuel);  // litres in its tank as MSC has it
+            }
             Protocol::VehicleState box{};
             Hitbox::Box            shape{};
             out.Set("solid", Hitbox::Where(a_id, box, shape));
@@ -609,15 +613,16 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddTask("pr.call", "[vehicle]",
-                "Calls a vehicle to Kumpo as its summon key does (van ], moped [; MSC has the player, on foot) and answers once it stands drawn "
-                "and solid in Skyrim's world, with where it is",
+                "Calls a vehicle to Kumpo as its summon key does (van ], moped [, satsuma backslash; MSC has the player, on foot) and answers once it "
+                "stands drawn and solid in Skyrim's world, with where it is",
                 [](Call& a_call) -> Step {
                     RequireMsc();
                     const auto id = VehicleId(a_call.Text("vehicle"));
-                    if (id != Protocol::kVehicleHayosiko && id != Protocol::kVehicleJonnez) {
-                        throw Error("only the van and the moped have a summon key");
+                    if (id != Protocol::kVehicleHayosiko && id != Protocol::kVehicleJonnez && id != Protocol::kVehicleSatsuma) {
+                        throw Error("only the van, the moped and the Satsuma are called here");
                     }
-                    const std::uint16_t key = id == Protocol::kVehicleHayosiko ? 93 : 91;
+                    // Unity KeyCodes: RightBracket, LeftBracket, Backslash.
+                    const std::uint16_t key = id == Protocol::kVehicleHayosiko ? 93 : id == Protocol::kVehicleJonnez ? 91 : 92;
                     PlayerSync::DebugHold(key, true);
                     a_call.DefaultTimeout(60.0);
                     auto still = std::make_shared<float>(0.0f);

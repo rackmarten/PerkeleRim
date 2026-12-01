@@ -20,8 +20,9 @@ namespace PerkeleRim.Game
     //    player's right, or at the spot the anchor names (the garage); the Jonnez moped ([), the
     //    Kekmet tractor (;) and the Gifu truck (') only once called, parked in front of the player,
     //    then left where they are (] calls the van the same way, to wherever the player stands); the
-    //    van, the Kekmet and the Gifu burn diesel, fill up at Skyrim's dwemer oil pumps for gold and,
-    //    called dry, are towed onto one (FuelLink);
+    //    Satsuma (\) stays in MSC's garage until its bay's move or a call; the van, the Kekmet, the Gifu
+    //    and the Satsuma burn their fuel, fill up at Skyrim's dwemer oil pumps for gold and, called dry,
+    //    are towed onto one (FuelLink);
     //  - puts what the player carries into Skyrim's inventory and uses it from there (Y, keys 3 to 8),
     //    and keeps MSC's cigarettes and Skyrim's the same (PocketLink);
     //  - reports the physics items around the player (ItemLink), whose models ModelSender sends;
@@ -83,8 +84,9 @@ namespace PerkeleRim.Game
         int watchKey = (int)KeyCode.U;  // MSC's Watch binding, likewise
         Action<string> log;
         VehicleLink van, moped, kekmet, gifu;
-        // The Satsuma: drawn, not driven yet. Not in vehicles (no fuel, calls, snapshots, tuning): it stays
-        // in MSC's garage with its parts until the Satsuma bay's move (GarageMover) brings it, or "satsuma here".
+        // The Satsuma: drawn from its parts (SatsumaParts) and driven like the others once MSC lets it run (its
+        // key, fuel, calls with \, snapshots). It stays in MSC's garage with its parts (LeftAlone) until the
+        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them.
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         VehicleLink[] vehicles;
@@ -182,9 +184,10 @@ namespace PerkeleRim.Game
             gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, log);
             gifu.ParkHalfSize = new Vector2(1.3f, 4.6f);
             gifu.TankSize = 300f;  // its tank has no MaxCapacity; its cap trigger reads MaxCapacity=300 once its FSM is up
-            vehicles = new[] { van, moped, kekmet, gifu };
-            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, null, null, island, ground, log);
+            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, log);
             satsuma.LeftAlone = true;
+            satsuma.TankPath = SatsumaModel.TankPath;
+            vehicles = new[] { van, moped, kekmet, gifu, satsuma };
             satsumaParts = new SatsumaParts(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
             beer = new BeerGift(log);
@@ -390,7 +393,6 @@ namespace PerkeleRim.Game
             FindPlayer();
             PassOutGuard.Update(link.IsUp, player, log);
             foreach (var v in vehicles) v.Find();
-            satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
             UseGround();
 
@@ -439,8 +441,6 @@ namespace PerkeleRim.Game
             SendGear(link, playing);
             foreach (var v in vehicles) v.Update(playing, player, player != null ? Feet() : Vector3.zero, viewCamera != null ? viewCamera.transform : null);
             foreach (var v in vehicles) v.SendModel(models, player);
-            satsuma.Update(playing, player, player != null ? Feet() : Vector3.zero, viewCamera != null ? viewCamera.transform : null);
-            if (satsuma.OnIsland) satsuma.SendModel(models, player);
             satsumaParts.Update(link, playing && satsuma.OnIsland, island.Generation, models, player);
             if (playing && Driven() == null && cInput.GetKeyDown("Push"))
                 foreach (var v in vehicles) if (v.RightIfRolled(player)) break;
@@ -450,6 +450,7 @@ namespace PerkeleRim.Game
                 if (InputShim.GetKeyDown(KeyCode.RightBracket)) fuel.Call(van, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Semicolon)) fuel.Call(kekmet, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Quote)) fuel.Call(gifu, player, Feet());
+                if (InputShim.GetKeyDown(KeyCode.Backslash)) fuel.Call(satsuma, player, Feet());
             }
             fuel.Update(link, playing, player != null ? Feet() : Vector3.zero, playing ? Driven() : null, vehicles);
             if (playing) beer.Update(player, Feet());  // where the player is in Skyrim, not left behind

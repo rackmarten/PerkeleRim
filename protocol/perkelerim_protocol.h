@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 58;
+    inline constexpr std::uint32_t kProtocolVersion = 62;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -167,6 +167,8 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kVehicleValid = 0x1;   // VehicleState.flags: the vehicle is on the current island
     inline constexpr std::uint32_t kVehicleDriven = 0x2;  // VehicleState.flags: the player sits in it
     inline constexpr std::uint32_t kVehicleSeat = 0x4;    // VehicleState.flags: seat holds MSC's camera (driven)
+    inline constexpr std::uint32_t kVehicleEngine = 0x8;     // VehicleState.flags (v62): MSC's engine runs
+    inline constexpr std::uint32_t kVehicleCranking = 0x10;  // VehicleState.flags (v62): its starter turns the engine
 
     inline constexpr std::uint32_t kVehicleHayosiko = 1;  // VehicleState.vehicle: the Hayosiko van
     inline constexpr std::uint32_t kVehicleJonnez = 2;    // VehicleState.vehicle: the Jonnez moped
@@ -195,7 +197,8 @@ namespace PerkeleRim::Protocol
         // driven vehicle around its camera by it, so leaning, the moped's head joint and a tilted
         // vehicle keep the controls where MSC has them.
         float         seat[3];
-        std::uint32_t reserved;
+        // v62: litres in its tank as MSC has it (the Satsuma's in its database); NaN without a tank found.
+        float         fuel;
     };
 
     struct VehicleSlot
