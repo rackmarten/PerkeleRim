@@ -494,9 +494,15 @@ namespace PerkeleRim::ModelView
     void Lit(RE::NiAVObject* a_node)
     {
         auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (a_node && scene) {
-            scene->AttachObject(a_node);
+        if (!a_node || !scene) {
+            return;
         }
+        for (const auto& lit : scene->GetRuntimeData().litGeometry) {
+            if (lit.get() == a_node) {
+                return;  // registered already (a pooled node attached again)
+            }
+        }
+        scene->AttachObject(a_node);
     }
 
     RE::NiSourceTexture* Wrap(REX::W32::ID3D11Texture2D* a_texture, REX::W32::ID3D11ShaderResourceView* a_view, std::uint32_t a_width,

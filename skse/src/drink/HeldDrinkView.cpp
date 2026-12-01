@@ -1,4 +1,5 @@
 #include "drink/HeldDrinkView.h"
+#include "model/ModelView.h"
 
 #include "held_drink.h"
 #include "Ini.h"
@@ -139,6 +140,9 @@ namespace PerkeleRim::HeldDrinkView
             }
             state.node->name = kNodeName;
             scene->AttachChild(state.node.get(), true);
+            if (state.world == 1) {
+                ModelView::Lit(state.node.get());  // in the world's scene, Skyrim's lights take it like the items
+            }
             SKSE::log::info("held drink: {:08X} hangs in {} ({}), scale {:.2f}", state.form, scene->name.c_str(),
                 state.world == 1 ? "the world's scene" : "the first-person 3D", local.scale);
         }

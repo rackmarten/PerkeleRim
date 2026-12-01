@@ -1,8 +1,9 @@
 // Skyrim's placed lights light MSC's models: at night in the Satsuma bay and the garage, a light placed beside the
 // Satsuma's body and one beside the van (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's `look` stood
 // him there: the bay has no lantern of its own yet) light them, as they light the floor. Each is an A/B pair of one paused frame (`ab`): the
-// lanterns on, then put out (`light off` every Skyrim light within reach of the vehicle, held until `light on`); a disc
-// on the vehicle's body has to go darker, and the floor beside it too (the lanterns are there to put out). Before the
+// light on, then put out (`light off` every Skyrim light within reach of the vehicle, held until `light on`); a disc
+// on the vehicle's body has to go darker, and the floor beside it too (the light is there to put out). The placed lights
+// stay for the session (nothing is saved): start a new session to run it again. Before the
 // fix (ModelView::Lit) the floor went dark and the cars didn't change. `probe lights` lists the lights near each
 // vehicle first, with how many shapes each lights (`litShapes`).
 // scripts/skytest.ps1 run scenarios/model-lighting.json in a running session (the session's handover has moved the

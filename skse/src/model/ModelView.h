@@ -26,8 +26,10 @@ namespace PerkeleRim::ModelView
     // Has Skyrim's placed lights (lanterns, torches, magic light) light a_node's geometry: hand-built
     // nodes hung straight into the scene graph get only the sun and ambient light, since the game
     // registers geometry with its lights (ShadowSceneNode::AttachObject) when a reference's 3D is
-    // attached, not when a node is. Call after attaching a_node under the scene, each time it is
-    // attached anew (a part's node from the pool, a vehicle under another cell's node).
+    // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
+    // world bound is where it is): when it is first drawn after being attached anew (a part's node
+    // from the pool, a vehicle under another cell's node). A node the scene already lists
+    // (ShadowSceneNode::litGeometry) isn't registered twice.
     void Lit(RE::NiAVObject* a_node);
 
     // The id of a received model by its name (ModelHeader.name), 0 when none has arrived. MSC sends
