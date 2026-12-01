@@ -10,11 +10,12 @@
 // again with a right click on MSC's disassemble icon. MSC's own state is checked at each step through the probe
 // (`pr.part`: MSC's database as Skyrim got it, and whether Skyrim draws the part on the car), and both games are
 // pictured: Skyrim with `screenshot`, MSC's own view with `pr.mscshot` (Documents/My Games/PerkeleRim/Screenshots).
-// The Satsuma stands in its bay on its stand (the session's handover moves it there, `pr.garage`), every part off
-// (`bare`), its body held still (`freeze`, again after each part, as MSC's own assembly lets the car go). A bare test car has no suspension under the
+// The Satsuma stands in its bay over the pit (the session's handover moves it there, `pr.garage`), every part off
+// (`bare`: the body rests on its sills either side of the pit), its body held still (`freeze`, again after each part,
+// as MSC's own assembly lets the car go). A bare test car has no suspension under the
 // front left corner, so the wheel's setup marks its disc brake fitted in MSC's database (`fsmvar`, the session never
 // saves). The wheel stays on: MSC takes one off only while it is off the ground (its Removal checks the wheel's
-// OnGroundDown), and on this stripped car, even resting free on the stand, MSC still has it touching the floor. The radiator's other three bolts sit too deep for the
+// OnGroundDown), and on this stripped car, resting on its sills on the floor, MSC has it touching the floor. The radiator's other three bolts sit too deep for the
 // scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Runs from a session's start (Kumpo standing).
 // scripts/skytest.ps1 run scenarios/satsuma-bolting.json in a running session; MSC's lines (`cmd: fetch:`, `cmd: offer:`,
 // `cmd: look:`, `cmd: wrench:`, `cmd: aim: a second on ...`) are in its PerkeleRim_spike.log, `parts:` in output_log.txt
@@ -24,11 +25,11 @@
   "steps": [
     {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"]},
     {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
-    {"label": "the Satsuma on its stand in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
-    {"label": "and MSC answered that its body is on the stand", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "and MSC answered that its body is over the pit", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
     {"cmd": "pr.garage", "expect": ["moved == true", "answers > 0", "last.body == true"]},
     {"label": "every part off it, so the scenario starts the same whatever MSC had on it", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
-    {"label": "the body held still on its stand", "cmd": "pr.send", "line": "freeze SATSUMA"},
+    {"label": "the body held still over the pit", "cmd": "pr.send", "line": "freeze SATSUMA"},
     {"label": "MSC's spanner set, by the car's nose, opened as the use key on its lid does", "cmd": "pr.send", "line": "open spanner set(itemx) top"},
     {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
     {"label": "the left door is off the car", "cmd": "pr.part", "name": "door_left", "expect": ["installed == false", "attached == false"]},
