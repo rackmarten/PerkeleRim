@@ -207,6 +207,26 @@ Then check, in this order:
 
 Anything that fails here is an SE vs AE difference in CommonLib (a vfunc index or a runtime-data layout). Note which check failed and the last lines of `PerkeleRim.log`.
 
+### Changing the garage layout
+
+Every piece at the garage site (the vanilla walls, ramps, shelves, lights and the markers the plugin uses) is a line in `tools/esp-gen/layout/garage.json`, by name, in world units and degrees ([its README](../tools/esp-gen/layout/README.md) has the format), and `scripts/build-esp.ps1` builds `PerkeleRim.esp` from it. To change the garage, edit that file, then look at the result:
+
+```powershell
+scripts/layout-preview.ps1               # build the ESP from the layout, take the pictures in a test session
+scripts/layout-preview.ps1 -Keep         # the same, leaving the session up for more: skytest.ps1 shot <name> -Camera '...'
+scripts/layout-preview.ps1 -PrepareOnly  # only fill the cameras in (out/layout-preview.scenario.json), no game
+```
+
+It writes one folder, `out/<time>-layout-preview/`, with a numbered picture per view on a clear day: `01-outside-front`, `02-outside-side`, `03-ramps-from-road`, `04-ramp-from-top`, `05-inside-from-door`, `06-satsuma-lane`, `07-van-lane`, `08-inside-from-back`, `09-top`, `10-top-no-roof`, `11-bay-top`, `12-pit-satsuma`, `13-pit-van`, `14-shelves-left-wall`, `15-shelves-right-wall`, `16-bed-corner`. The usual loop: look at the pictures, say what should change ("the ramp two metres further left", "the bed against the back wall"), an agent edits `garage.json`, and the preview runs again. It's a test session like any other ("Test sessions"): it waits for the games lock and closes nothing of yours.
+
+The cameras are in `scenarios/layout-preview.json`, a template the script fills in from the layout: `{PieceName}` is that piece's position, `{@x,y,z}` a point in the hall's own frame (from the Satsuma bay marker: x toward the open front, y toward the Satsuma's lane, as in `SatsumaBay.cs`) and `{H}` (or `{H+90}`) the garage's heading, so the views follow the pieces and the hall wherever they move. Renaming a piece a camera uses stops the script with its name; add a view by adding a line there.
+
+Two things esp-gen checks when it builds: every piece with an `id` is there (the plugin and old saves look those up by it), and a `CommonShelf01` stands at each shelf of the Satsuma's slot map (`msc/src/Link/SatsumaBay.cs`, `Shelves`, measured from the bay marker). Moving a Satsuma shelf or the bay marker means changing the slot map with it.
+
+#### Optional: arranging pieces in the Creation Kit
+
+esp-gen can also hand the layout to Bethesda's Creation Kit and take it back, for anyone who prefers placing things with the mouse. `scripts/layout.ps1 seed` writes `PerkeleRimLayout.esp` into Skyrim's `Data` folder (each piece's name as its Reference Editor ID; never enable it in the game). In the CK: **File > Data**, tick `Skyrim.esm`, `Update.esm` and `PerkeleRimLayout.esp`, **Set as Active File**; the garage is in Tamriel's cell 3, -4. Move and add pieces, turn vanilla things in the way off with **Initially Disabled** (never Delete), save. Then `scripts/layout.ps1 export` writes the layout back, changing only the lines of pieces that moved, and `scripts/layout.ps1 read` lists what the plugin has. Export also keeps `PerkeleRimLayout.esp.names` beside the plugin (which reference is which piece, for the next export); seed starts it over. Export lists what it couldn't take as warnings and ends with exit code 3: bases that aren't Skyrim.esm's, vanilla references moved rather than disabled, Persistent or light radius edits, references outside Tamriel, and Satsuma shelves that no longer match their slot map (with where they stand now). Quit the CK before a test session. If the CK hangs at start, [Creation Kit Platform Extended](https://www.nexusmods.com/skyrimspecialedition/mods/71371) is the usual fix.
+
 ## 5. Debugging and inspection tools (optional)
 
 - **Van NIF conversion** (`tools/convert-vehicle.ps1`, Blender, PyNifly, AssetStudioModCLI, texconv; see [tools/README.md](../tools/README.md)) writes the van as a NIF for NifSkope or Blender. Playing doesn't need it: the van comes from MSC's own model at runtime.
