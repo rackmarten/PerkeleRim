@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PerkeleRim
+{
+    // The bookkeeping of the spike command "satsuma full" (Game/SatsumaParts): which of the car's places (a trigger
+    // with an Assembly FSM, by its instance id) got its part, which didn't and why, so the build always ends and says
+    // what is missing. Unity-free, so the tests cover it.
+    //
+    // A place is tried once a pass while its part lies loose. One whose part went on and that is empty again later
+    // lost it (it clipped into something under the car and fell off, MSC took it back off): it gets one more try
+    // (what it hangs on may be bolted by now), and after a second fall none, or the build would put it on forever.
+    // One that didn't take its part (MSC dropped it: what it hangs on isn't on or
+    // bolted yet) is tried again next pass, after the bolts were tightened.
+    public sealed class SatsumaBuild
+    {
+        public enum Outcome
+        {
+            On,            // the part left the hand onto the car (or onto a loose block)
+            Dropped,       // out of the hand onto nothing: MSC's Requirements (what it hangs on isn't bolted)
+            StayedInHand,  // the FSM never took it (the detail says in which state it stayed)
+            Waiting,       // not tried: what it hangs on (the detail) isn't on and bolted yet
+        }
+
+        // A place still empty when the build ended: its trigger and the part it wants.
+        public struct Empty
+        {
+            public int Id;
+            public string Trigger;
+            public string Part;
+        }
+
+        public const string NoPart = "no part lies near the car";
+
+        sealed class Place
+        {
+            public int Ons;      // times its part went on
+            public bool FellOff;
+            public string Why;  // the last try's failure, null = never failed
+        }
+
+        readonly Dictionary<int, Place> places = new Dictionary<int, Place>();
+
+        public int PutOn { get; private set; }
+
+        // Whether to put a part on place id this pass (its part lies loose): once more after its part fell off, not
+        // after it fell off twice.
+        public bool ShouldTry(int id)
+        {
+            var p = Get(id);
+            if (p.Ons > 0) p.FellOff = true;
+            return p.Ons < 2;
+        }
+
+        public void Tried(int id, Outcome outcome, string detail = null)
+        {
+            var p = Get(id);
+            p.FellOff = false;  // the latest try says why it is empty
+            switch (outcome)
+            {
+                case Outcome.On:
+                    p.Ons++;
+                    p.Why = null;
+                    PutOn++;
+                    break;
+                case Outcome.Dropped:
+                    p.Why = "MSC dropped it (what it hangs on isn't on or bolted)";
+                    break;
+                case Outcome.Waiting:
+                    p.Why = $"waits for {detail} to be on and bolted";
+                    break;
+                default:
+                    p.Why = "it stayed in the hand" + (string.IsNullOrEmpty(detail) ? "" : $" ({detail})");
+                    break;
+            }
+        }
+
+        // Why an empty place is empty: it fell off (its part went on, wherever it went since), its last try failed,
+        // or its part never lay near the car.
+        public string WhyEmpty(int id)
+        {
+            Place p;
+            if (places.TryGetValue(id, out p))
+            {
+                if (p.FellOff || (p.Ons > 0 && p.Why == null)) return "fell off after going on";
+                if (p.Why != null) return p.Why;
+            }
+            return NoPart;
+        }
+
+        // One line per reason for the empty places, each naming its places; the parts nobody had last (a stock car
+        // leaves most aftermarket places empty), named with the part they want.
+        public List<string> Summary(IEnumerable<Empty> empty)
+        {
+            var byWhy = new Dictionary<string, List<string>>();
+            foreach (var e in empty)
+            {
+                var why = WhyEmpty(e.Id);
+                List<string> list;
+                if (!byWhy.TryGetValue(why, out list)) byWhy[why] = list = new List<string>();
+                list.Add(why == NoPart ? $"{e.Trigger} ({e.Part})" : e.Trigger);
+            }
+            return byWhy.OrderBy(kv => kv.Key == NoPart ? 1 : 0).ThenBy(kv => kv.Key, System.StringComparer.Ordinal)
+                .Select(kv => $"{kv.Value.Count} {kv.Key}: {string.Join(", ", kv.Value.ToArray())}").ToList();
+        }
+
+        Place Get(int id)
+        {
+            Place p;
+            if (!places.TryGetValue(id, out p)) places[id] = p = new Place();
+            return p;
+        }
+    }
+}
