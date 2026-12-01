@@ -108,6 +108,7 @@ namespace PerkeleRim.Game
                 return;
             }
             lastPlayer = player;
+            Watch();
             if (Time.realtimeSinceStartup >= nextScan)
             {
                 nextScan = Time.realtimeSinceStartup + ScanEvery;
@@ -317,6 +318,57 @@ namespace PerkeleRim.Game
         {
             public SatsumaBuild.Outcome Outcome = SatsumaBuild.Outcome.StayedInHand;
             public string State;
+            public Transform Part;  // the part as it is on (hung, or the copy MSC switched on), null = not found
+        }
+
+        // The probe of "satsuma full" (why fitted parts come off again): every place that took its part is watched each
+        // frame until its trigger comes back on, logged with how long after, the pass, whether bolts were turning, the
+        // part's Removal state and the body's speed; the body's speed once a second while building, too.
+        sealed class Fitted
+        {
+            public PlayMakerFSM Trigger;
+            public Transform Part;
+            public float At;
+            public int Pass;
+            public string Removal = "-";
+        }
+
+        const float WatchAfter = 60f;  // seconds the fitted parts stay watched after the build
+        readonly List<Fitted> fitted = new List<Fitted>();
+        int buildPass;
+        bool turning;
+        float nextBodyLog, watchUntil;
+
+        void Watch()
+        {
+            if (fitted.Count == 0) return;
+            float now = Time.realtimeSinceStartup;
+            if (car == null || (buildingAt < 0f && now > watchUntil)) { fitted.Clear(); return; }
+            var body = car.GetComponent<Rigidbody>();
+            string Motion() => body == null ? "no body" : $"body {body.velocity.magnitude:0.00} m/s, {body.angularVelocity.magnitude:0.00} rad/s{(body.isKinematic ? ", kinematic" : "")}, y {car.position.y:0.00}";
+            if (buildingAt > 0f && now >= nextBodyLog)
+            {
+                nextBodyLog = now + 1f;
+                log($"satsuma: watch: pass {buildPass}{(turning ? ", bolts turning" : "")}: {Motion()}");
+            }
+            for (int i = fitted.Count - 1; i >= 0; i--)
+            {
+                var f = fitted[i];
+                if (f.Trigger == null) { fitted.RemoveAt(i); continue; }
+                if (f.Part != null)
+                {
+                    var removal = Fsm(f.Part, "Removal");
+                    var state = removal != null ? (removal.enabled ? removal.ActiveStateName : "off") : "none";
+                    if (state != f.Removal && state.IndexOf("Remove", StringComparison.OrdinalIgnoreCase) >= 0)
+                        log($"satsuma: watch: {f.Trigger.name}: Removal {f.Removal} -> {state} {now - f.At:0.00} s after it went on");
+                    f.Removal = state;
+                }
+                if (!f.Trigger.gameObject.activeInHierarchy) continue;
+                log($"satsuma: watch: {f.Trigger.name} back on {now - f.At:0.00} s after its part went on (pass {f.Pass}, now pass {buildPass}" +
+                    $"{(turning ? ", bolts turning" : "")}), its part {(f.Part == null ? "gone" : f.Part.IsChildOf(car) ? "still on the car" : "off at " + f.Part.position)}" +
+                    $", its Removal last in {f.Removal}, {Motion()}");
+                fitted.RemoveAt(i);
+            }
         }
 
         IEnumerator AssembleAllSteps(bool leaveLoose)
@@ -328,9 +380,12 @@ namespace PerkeleRim.Game
             var carparts = GameObject.Find("CARPARTS");
             var own = GarageMover.PlayersOwn();
             var build = new SatsumaBuild();
+            fitted.Clear();
+            turning = false;
             int pass = 0, turned = 0;
             while (++pass <= MaxPasses && car != null)
             {
+                buildPass = pass;
                 var near = own;
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 int on = 0, tried = 0;
@@ -345,6 +400,8 @@ namespace PerkeleRim.Game
                     var t = new Try();
                     foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
                     build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
+                    if (t.Outcome == SatsumaBuild.Outcome.On)
+                        fitted.Add(new Fitted { Trigger = fsm, Part = t.Part, At = Time.realtimeSinceStartup, Pass = pass });
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
                 }
                 if (car == null) break;  // a load mid-pass
@@ -367,6 +424,7 @@ namespace PerkeleRim.Game
             if (car == null) yield break;
             var onCar = new List<Transform>();
             Find(onCar, lastPlayer);
+            watchUntil = Time.realtimeSinceStartup + WatchAfter;
             log($"satsuma: full: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened, {onCar.Count} parts on the car");
             var empty = new List<SatsumaBuild.Empty>();
             foreach (var fsm in Places(carparts, own))
@@ -442,6 +500,7 @@ namespace PerkeleRim.Game
             Predicate<Bolt> there = b => b.Screw == null || (tighten ? b.Stage.Value >= 8 : b.Stage.Value <= 0);
             var todo = bolts.FindAll(b => !there(b));
             int before = todo.Count;
+            turning = true;
             for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
             {
                 foreach (var b in todo) b.Screw.SendEvent(turn);
@@ -449,6 +508,7 @@ namespace PerkeleRim.Game
                 todo.RemoveAll(there);
             }
             counts[0] = before - todo.Count;
+            turning = false;
             counts[1] = todo.Count;
             if (todo.Count > 0 && car != null)
             {
@@ -526,6 +586,8 @@ namespace PerkeleRim.Game
             }
             result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
             result.State = fsm != null ? fsm.ActiveStateName : null;
+            // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
+            result.Part = part != null ? part : car != null && wanted != null ? FindActiveBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
             if (!went)
             {
                 part.SetParent(parent, true);
@@ -569,6 +631,13 @@ namespace PerkeleRim.Game
         {
             foreach (var f in t.GetComponents<PlayMakerFSM>())
                 if (f.FsmName == name) return f;
+            return null;
+        }
+
+        static Transform FindActiveBelow(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+                if (t.name == name) return t;
             return null;
         }
 
