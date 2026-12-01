@@ -248,7 +248,8 @@ namespace PerkeleRim.Game
 
         // Spike command "satsuma": "satsuma" lists its parts, "satsuma here" brings it in front of the
         // player as it is, "satsuma half" puts half its parts on, "satsuma full" builds and bolts a whole stock car
-        // ("satsuma full loose": its bolts turned out again at the end), "satsuma bare" takes them off.
+        // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
+        // lines), "satsuma bare" takes them off.
         public void SatsumaCommand(string what)
         {
             satsuma.Find();
@@ -262,6 +263,7 @@ namespace PerkeleRim.Game
                 case "half": StartCoroutine(satsumaParts.Assemble(SatsumaModel.HalfBuilt)); break;
                 case "full": StartCoroutine(satsumaParts.AssembleAll()); break;
                 case "full loose": StartCoroutine(satsumaParts.AssembleAll(true)); break;
+                case "full probe": StartCoroutine(satsumaParts.AssembleAll(false, true)); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
                 default: satsumaParts.Dump(); break;
             }

@@ -257,7 +257,11 @@ namespace PerkeleRim.Game
         // (ItemPivot), the FSM to its Find correct part state, then its ASSEMBLE event, one part a few
         // frames. MSC does the rest (its copy switched on or the part hung on its pivot, the loose one
         // gone). A part that didn't go on goes back where it lay.
-        public IEnumerator Assemble(string[] triggers) => Building(AssembleSteps(triggers));
+        public IEnumerator Assemble(string[] triggers)
+        {
+            probing = false;
+            return Building(AssembleSteps(triggers));
+        }
 
         // A spike command's steps with PartSetBuilding set meanwhile, however it ends.
         IEnumerator Building(IEnumerator steps)
@@ -312,7 +316,14 @@ namespace PerkeleRim.Game
         // The car stays where it is (on its stand or its wheels). A part that went on and fell off again isn't put
         // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
         // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
-        public IEnumerator AssembleAll(bool leaveLoose = false) => Building(AssembleAllSteps(leaveLoose));
+        // probe: the watch and probe lines below (costly each frame: for finding out why a part won't stay on).
+        public IEnumerator AssembleAll(bool leaveLoose = false, bool probe = false)
+        {
+            probing = probe;
+            return Building(AssembleAllSteps(leaveLoose));
+        }
+
+        bool probing;
 
         sealed class Try
         {
@@ -354,7 +365,7 @@ namespace PerkeleRim.Game
             sb.Append($"trigger {(trigger.gameObject.activeInHierarchy ? "on" : "off")} in {trigger.ActiveStateName}");
             if (wanted != null && car != null)
             {
-                var copy = FindBelow(car, wanted.Replace("(Clone)", "(xxxxx)"));
+                var copy = CopyOf(trigger, wanted, true);
                 sb.Append($", copy {(copy == null ? "none" : copy.gameObject.activeInHierarchy ? "on" : copy.gameObject.activeSelf ? "on but its parent off" : "off")}");
             }
             var db = GameObject.Find("Database");
@@ -440,14 +451,14 @@ namespace PerkeleRim.Game
                     var wanted = Wanted(fsm);
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
+                    if (!build.ShouldTry(id)) continue;
                     var waits = WaitsFor(fsm);
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
-                    if (!build.ShouldTry(id)) continue;
                     tried++;
                     var t = new Try();
                     foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
                     build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
-                    if (t.Outcome == SatsumaBuild.Outcome.On)
+                    if (t.Outcome == SatsumaBuild.Outcome.On && probing)
                         fitted.Add(new Fitted { Trigger = fsm, Part = t.Part, At = Time.realtimeSinceStartup, Pass = pass });
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
                 }
@@ -600,7 +611,7 @@ namespace PerkeleRim.Game
         {
             var activate = place.FsmVariables.FindFsmGameObject("ActivateThis");
             var copy = activate != null && activate.Value != null ? activate.Value.transform
-                     : car != null && wanted != null ? FindBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
+                     : CopyOf(place, wanted, true);
             if (copy == null) return;
             foreach (var f in copy.GetComponents<PlayMakerFSM>())
             {
@@ -667,7 +678,7 @@ namespace PerkeleRim.Game
             if (state != null && SaveSync.SwitchState != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
             yield return null;
             ClearDetach(fsm, wanted);
-            bool probed = ProbeKey(fsm.name) != null;
+            bool probed = probing && ProbeKey(fsm.name) != null;
             string states = probed ? fsm.ActiveStateName : null;
             if (fsm != null) fsm.SendEvent("ASSEMBLE");
             if (probed) states += " -ASSEMBLE-> " + fsm.ActiveStateName;
@@ -693,9 +704,9 @@ namespace PerkeleRim.Game
             }
             result.Outcome = went ? SatsumaBuild.Outcome.On : part.IsChildOf(pivot) ? SatsumaBuild.Outcome.StayedInHand : SatsumaBuild.Outcome.Dropped;
             result.State = fsm != null ? fsm.ActiveStateName : null;
-            if (probed) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
+            if (probed && fsm != null) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
-            result.Part = part != null ? part : car != null && wanted != null ? FindActiveBelow(car, wanted.Replace("(Clone)", "(xxxxx)")) : null;
+            result.Part = part != null ? part : fsm != null ? CopyOf(fsm, wanted, false) : null;
             foreach (var c in colliders) if (c != null) c.enabled = true;
             if (!went)
             {
@@ -741,6 +752,17 @@ namespace PerkeleRim.Game
             foreach (var f in t.GetComponents<PlayMakerFSM>())
                 if (f.FsmName == name) return f;
             return null;
+        }
+
+        // The copy MSC switches on for a place's part ("sub frame(Clone)" -> "sub frame(xxxxx)"): looked for next to the
+        // place first (the subframe's beside trigger_subframe), then on the whole car; null without a "(Clone)" name.
+        Transform CopyOf(PlayMakerFSM place, string wanted, bool inactiveToo)
+        {
+            if (car == null || wanted == null || !wanted.EndsWith("(Clone)")) return null;
+            var name = wanted.Substring(0, wanted.Length - "(Clone)".Length) + "(xxxxx)";
+            var near = place.transform.parent;
+            var copy = near != null ? (inactiveToo ? FindBelow(near, name) : FindActiveBelow(near, name)) : null;
+            return copy ?? (inactiveToo ? FindBelow(car, name) : FindActiveBelow(car, name));
         }
 
         static Transform FindActiveBelow(Transform root, string name)

@@ -7,7 +7,7 @@
     pictures in out/<time>-satsuma/, as msc-bare.png and msc-half.png beside bare-kumpo.png and half-kumpo.png. A session
     this script started is stopped at the end (-Keep leaves it up); MSC is closed without saving, so the parts put on
     never reach its save. Run it in a fresh session: a session's Satsuma stays half built.
-    -Full runs scenarios/satsuma-full.json instead (the whole stock car built and bolted, checked through MSC's database,
+    -Full runs scenarios/satsuma-full.json instead (the stock car built and bolted, not yet its engine and wheels, checked through MSC's database,
     then moved) into out/<time>-satsuma-full/, with MSC's view as msc-full.png.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
