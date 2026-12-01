@@ -1,8 +1,8 @@
-// Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), a light
-// placed beside the Satsuma on its stand in the bay and one beside the van on the garage's pit (Skyrim.esm's forge light,
-// `placeatme` at Kumpo's feet after MSC's `look` stood him there: the bay and the garage have no light of their own) is put
-// out in an A/B pair of one paused frame (`ab`, `light off` every Skyrim light within reach, held until `light on`): the
-// car's body has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
+// Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), the
+// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van on the
+// garage's pit beside a placed light (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's `look` stood him
+// there: the garage has none of its own); each light put out in an A/B pair of one paused frame (`ab`, `light off` every
+// Skyrim light within reach, held until `light on`), the car has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
 // the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the van's own lamps on) and a
 // save load leave no shape twice in a light's list (after the scene change the models are registered again for the cell,
 // `rehomed`, their shapes first taken out of the lights that lived through it), and after it a new light lights the van. No A/B
@@ -66,58 +66,61 @@
       "seconds": 2
     },
     {
-      "label": "Kumpo beside the Satsuma",
+      "label": "the Satsuma's body over the bay's pit (bay v2), held still",
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
       "cmd": "pr.send",
-      "line": "look SATSUMA(557kg, 248)"
+      "line": "freeze SATSUMA"
     },
     {
       "cmd": "wait",
       "seconds": 2
     },
     {
-      "label": "a lantern's light at his feet: Skyrim.esm's forge light (radius 439), as no lantern stands in the bay yet",
-      "cmd": "console",
-      "command": "player.placeatme 000B15EE"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 1
-    },
-    {
-      "label": "Skyrim's lights near the Satsuma",
-      "cmd": "probe",
-      "kind": "lights",
-      "at": "pr.vehicle:satsuma",
-      "radius": 400,
+      "label": "under the hall's roof, by the bay marker (14505, -15920), not parked outside",
+      "cmd": "pr.vehicle",
+      "vehicle": "satsuma",
       "expect": [
-        "count > 0"
+        "position.x ~ 14505 +- 400",
+        "position.y ~ -15920 +- 400"
       ]
     },
     {
-      "label": "the light lights the Satsuma: put out, its body goes darker",
+      "label": "the hall's own lanterns near it (SLightCandleStreet01)",
+      "cmd": "probe",
+      "kind": "lights",
+      "at": "pr.vehicle:satsuma",
+      "radius": 600,
+      "expect": [
+        "count >= 2"
+      ]
+    },
+    {
+      "label": "the bay's lanterns light the Satsuma: put out, its roof goes darker (seen from above, the hall's roof cut away)",
       "cmd": "ab",
-      "name": "satsuma-light",
-      "b": "light off pr.vehicle:satsuma radius=400",
+      "name": "satsuma-lanterns",
+      "b": "light off pr.vehicle:satsuma radius=600",
       "then": "light on",
-      "camera": "orbit pr.vehicle:satsuma yaw=0 distance=380 pitch=5",
+      "camera": "top pr.vehicle:satsuma distance=900 near=700",
       "regions": [
         {
-          "name": "body",
+          "name": "roof",
           "at": "pr.vehicle:satsuma",
-          "offset": "0,0,60",
-          "worldRadius": 70
+          "offset": "0,0,110",
+          "worldRadius": 60
         },
         {
           "name": "floor",
           "at": "pr.vehicle:satsuma",
-          "offset": "0,-150,-40",
-          "worldRadius": 60
+          "offset": "0,-170,-40",
+          "worldRadius": 50
         },
         "all"
       ],
       "expect": [
-        "regions.0.delta < -3",
-        "regions.1.delta < -2"
+        "regions.0.delta < -3"
       ]
     },
     {
