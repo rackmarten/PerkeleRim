@@ -21,7 +21,7 @@
     "wait frames=45",
     "pause",
     { "cmd": "screenshot", "name": "garage-front", "camera": "orbit pr.bay: yaw=180 distance=2000 pitch=15" },
-    { "label": "the ramp from the road (tools/esp-gen prints its foot and top)", "cmd": "screenshot", "name": "ramp-from-road", "camera": "free 16430,-13714,-4686 yaw=227 pitch=-5" },
+    { "label": "the Satsuma's ramp from the road (tools/esp-gen prints its foot and top)", "cmd": "screenshot", "name": "ramp-from-road", "camera": "free 16357,-13783,-4689 yaw=227 pitch=-5" },
     { "label": "the ramp from its top, down to the road", "cmd": "screenshot", "name": "ramp-top", "camera": "free 14795,-15254,-4421 yaw=47 pitch=12" },
     { "cmd": "screenshot", "name": "hall-from-front", "camera": "orbit pr.bay: yaw=180 distance=560 pitch=10" },
     { "cmd": "screenshot", "name": "hall-from-back", "camera": "orbit pr.bay: yaw=0 distance=600 pitch=10" },
