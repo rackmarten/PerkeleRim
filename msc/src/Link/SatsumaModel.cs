@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace PerkeleRim
 {
     // What makes up the Satsuma for Skyrim (Game/SatsumaParts): MSC's car is a body with parts on it,
@@ -24,6 +27,49 @@ namespace PerkeleRim
             foreach (var b in Body)
                 if (name == b) return false;
             return hasRemoval || name.EndsWith("(xxxxx)") || name.EndsWith("(Clone)");
+        }
+
+        // Whether an object below one of the car's parts, not a part itself, is a moving piece of that
+        // part: something MSC moves on its own inside the part, so it is drawn as an entry of its own
+        // (PartSet, AttachedPart.parent) and moves in Skyrim too. What the player opens, folds or turns
+        // (a Use or Knob FSM on it: a seat's back `seattop`, the glovebox lid, a door's opener), and a
+        // bolt: a Screw FSM turns it in and out by moving its mesh (`<part>/Bolts/BoltPM/bolt1`), so the
+        // mesh is the piece, the meshed object with the Screw FSM or right below it (a filler cap's
+        // thread too). One with nothing drawn below it (a handle's trigger) draws nothing.
+        public static bool IsPiece(IEnumerable<string> fsmNames, IEnumerable<string> parentFsmNames, bool hasMesh)
+        {
+            if (Has(fsmNames, "Use") || Has(fsmNames, "Knob")) return true;
+            return hasMesh && (Has(fsmNames, "Screw") || Has(parentFsmNames, "Screw"));
+        }
+
+        static bool Has(IEnumerable<string> names, string name)
+        {
+            if (names == null) return false;
+            foreach (var n in names)
+                if (n == name) return true;
+            return false;
+        }
+
+        // The part at or above t below root (the car), or null for the body's own objects.
+        public static T PartOf<T>(T t, T root, Func<T, T> parent, Func<T, bool> isPart) where T : class
+        {
+            for (var p = t; p != null && p != root; p = parent(p))
+                if (isPart(p)) return p;
+            return null;
+        }
+
+        // Whose model draws t: the nearest moving piece at or above it when that is below a part (a
+        // bolt's mesh, the seat's back), else the nearest part, or null for the body (bolts on the body
+        // itself are the body's: its own model moves each of its objects).
+        public static T Owner<T>(T t, T root, Func<T, T> parent, Func<T, bool> isPart, Func<T, bool> isPiece) where T : class
+        {
+            T piece = null;
+            for (var p = t; p != null && p != root; p = parent(p))
+            {
+                if (isPart(p)) return piece ?? p;
+                if (piece == null && isPiece(p)) piece = p;
+            }
+            return null;
         }
 
         // The triggers the spike command "satsuma half" puts parts on through, as a player would: the

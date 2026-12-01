@@ -445,7 +445,10 @@ namespace PerkeleRim.Game
             foreach (var v in vehicles) v.SendModel(models, player);
             satsuma.Update(playing, player, player != null ? Feet() : Vector3.zero, viewCamera != null ? viewCamera.transform : null);
             if (satsuma.OnIsland) satsuma.SendModel(models, player);
-            satsumaParts.Update(link, playing && satsuma.OnIsland, island.Generation, models, player);
+            // The bolt MSC's wrench is on: lit on its own node when it is one of the car's (SatsumaParts),
+            // else an item of its own (ItemLink: a bolt on a loose part).
+            var boltMesh = playing ? bolt.Mesh() : null;
+            satsumaParts.Update(link, playing && satsuma.OnIsland, island.Generation, models, player, boltMesh);
             if (playing && Driven() == null && cInput.GetKeyDown("Push"))
                 foreach (var v in vehicles) if (v.RightIfRolled(player)) break;
             if (playing && Driven() == null)
@@ -464,7 +467,7 @@ namespace PerkeleRim.Game
             junk.Update(link, playing, player);
             pocket.Update(link, playing, player != null);
             windUp.Update(charge, Time.realtimeSinceStartup);
-            items.Update(link, playing, player, player != null ? Feet() : Vector3.zero, playing ? bolt.Mesh() : null);
+            items.Update(link, playing, player, player != null ? Feet() : Vector3.zero, satsumaParts.DrawsLit(boltMesh) ? null : boltMesh);
             parts.Update(link, playing, player != null ? Feet() : Vector3.zero);
             particles.Update(link, playing, player, player != null ? Feet() : Vector3.zero);
             var driven = playing ? Driven() : null;

@@ -10,6 +10,7 @@
 #include "link/LinkService.h"
 #include "look_at.h"
 #include "model/ModelView.h"
+#include "part_set.h"
 #include "parts/PartTable.h"
 #include "player/PlayerSync.h"
 #include "shot/Shot.h"
@@ -82,7 +83,7 @@ namespace PerkeleRim::TestKit
             if (a_object == 0) {
                 return { false, false };
             }
-            auto set = std::make_unique<Protocol::PartSet>();  // 10 KB
+            auto set = std::make_unique<Protocol::PartSet>();  // 45 KB
             if (!LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
                 return { false, false };
             }
@@ -99,11 +100,85 @@ namespace PerkeleRim::TestKit
         Json DescribePart(const Parts::Part& a_part)
         {
             const auto [attached, drawn] = OnCar(a_part.object);
-            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
+            std::uint32_t pieces = 0;  // its moving pieces in the PartSet (its bolts on the car, a seat's back)
+            if (attached) {
+                auto set = std::make_unique<Protocol::PartSet>();
+                if (LinkService::Get().ReadPartSet(*set)) {
+                    for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
+                        pieces += set->parts[i].parent == a_part.object ? 1 : 0;
+                    }
+                }
+            }
+            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "pieces", pieces }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
                 { "damaged", (a_part.flags & Protocol::kPartDamaged) != 0 }, { "placed", a_part.Placed() }, { "bolts", a_part.bolts },
                 { "boltsTight", a_part.boltsTight }, { "stages", a_part.stages }, { "allTight", a_part.AllTight() },
                 { "boltsOut", a_part.BoltsOut() }, { "tightness", a_part.tightness }, { "tightnessFull", a_part.tightnessFull },
                 { "x", a_part.position[0] }, { "y", a_part.position[1] }, { "z", a_part.position[2] } };
+        }
+
+        // pr.pose's marks: each part's and piece's pose when last marked, by AttachedPart.part.
+        std::unordered_map<std::uint32_t, Protocol::AttachedPart> poseMarks;
+
+        // Whether Skyrim's node for an entry is where MSC has it (its pose relative to the body) and shown as MSC shows it.
+        bool NodeMatches(const RE::NiNode& a_node, const Protocol::AttachedPart& a_part)
+        {
+            float m[3][3];
+            Coords::ToMatrix({ a_part.rotation[0], a_part.rotation[1], a_part.rotation[2], a_part.rotation[3] }, m);
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) {
+                    if (std::fabs(a_node.local.rotate.entry[r][c] - m[r][c]) > 0.002f) {
+                        return false;
+                    }
+                }
+            }
+            const auto& t = a_node.local.translate;
+            if (std::fabs(t.x - a_part.translation[0]) > 0.05f || std::fabs(t.y - a_part.translation[1]) > 0.05f ||
+                std::fabs(t.z - a_part.translation[2]) > 0.05f) {
+                return false;
+            }
+            return a_node.GetAppCulled() == ((a_part.flags & Protocol::kPartVisible) == 0);
+        }
+
+        // The pose Skyrim's node for an entry was last given (VehicleView's applied PartSet), or null when Skyrim has no
+        // node for it: what the probe reports and measures, so a Skyrim that stopped posing pieces fails it.
+        const Protocol::AttachedPart* Applied(const Protocol::AttachedPart& a_part)
+        {
+            return VehicleView::EntryNode(a_part.part) ? VehicleView::EntryPose(a_part.part) : nullptr;
+        }
+
+        // One entry of the PartSet (a part or one of its pieces) as Skyrim draws it, and how far Skyrim's node moved
+        // since pr.pose marked it. matches: Skyrim's node is where MSC has it now (MSC's fresh pose, within the
+        // tolerance, or the one Skyrim applied is MSC's from the same frame or the one before).
+        JsonObject DescribePose(const Protocol::AttachedPart& a_part, bool& a_matches, PartSets::Moved& a_moved)
+        {
+            JsonObject  out{ { "id", static_cast<double>(a_part.part) }, { "model", static_cast<double>(a_part.model) } };
+            const auto* model = a_part.model ? ModelView::Get(a_part.model) : nullptr;
+            out.Set("object", model ? model->name : std::string{});
+            const auto* node = VehicleView::EntryNode(a_part.part);
+            const auto* applied = Applied(a_part);
+            const auto& pose = applied ? *applied : a_part;
+            out.Set("x", pose.translation[0]);
+            out.Set("y", pose.translation[1]);
+            out.Set("z", pose.translation[2]);
+            out.Set("qx", pose.rotation[0]);
+            out.Set("qy", pose.rotation[1]);
+            out.Set("qz", pose.rotation[2]);
+            out.Set("qw", pose.rotation[3]);
+            const bool visible = (a_part.flags & Protocol::kPartVisible) != 0;
+            const auto lag = applied ? PartSets::Between(*applied, a_part) : PartSets::Moved{};
+            // Skyrim's node against MSC's pose now: a piece moving that frame may be a frame behind (a bolt turns a
+            // stage in 0.28 s), so within a unit and 10 degrees; a node left behind for good fails.
+            a_matches = node ? applied && NodeMatches(*node, *applied) && lag.units < 1.0f && lag.degrees < 10.0f : !visible || a_part.model == 0;
+            out.Set("drawn", node != nullptr && !node->GetAppCulled());
+            out.Set("matches", a_matches);
+            out.Set("behindMsc", lag.units);
+            a_moved = {};
+            if (const auto it = poseMarks.find(a_part.part); it != poseMarks.end() && applied) {
+                a_moved = PartSets::Between(it->second, *applied);
+                out.Set("moved", a_moved.units);
+                out.Set("turned", a_moved.degrees);
+            }
+            return out;
         }
 
         const Parts::Part& FindPart(std::string_view a_name)
@@ -271,19 +346,29 @@ namespace PerkeleRim::TestKit
                 out.Set("highLevel", parts->highLevel);
             }
             if (a_id == Protocol::kVehicleSatsuma) {
-                auto set = std::make_unique<Protocol::PartSet>();  // 10 KB, like the parts above
+                auto set = std::make_unique<Protocol::PartSet>();  // 45 KB, like the parts above
                 if (LinkService::Get().ReadPartSet(*set) && set->vehicle == a_id) {
-                    std::uint32_t pending = 0, visible = 0;
+                    std::uint32_t pending = 0, visible = 0, pieces = 0, piecesVisible = 0;
                     for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
-                        pending += set->parts[i].model == 0 ? 1 : 0;
-                        visible += (set->parts[i].flags & Protocol::kPartVisible) != 0 ? 1 : 0;
+                        const auto& part = set->parts[i];
+                        const bool  shown = (part.flags & Protocol::kPartVisible) != 0;
+                        pending += part.model == 0 ? 1 : 0;
+                        if (PartSets::IsPiece(part)) {
+                            pieces++;
+                            piecesVisible += shown ? 1 : 0;
+                        } else {
+                            visible += shown ? 1 : 0;
+                        }
                     }
-                    out.Set("attached", static_cast<double>(set->count));
+                    out.Set("attached", static_cast<double>(set->count - pieces));  // parts; their moving pieces apart
+                    out.Set("pieces", static_cast<double>(pieces));
                     out.Set("unread", static_cast<double>(pending));
                     out.Set("waiting", static_cast<double>(VehicleView::PartsWaiting(a_id)));
-                    out.Set("allDrawn", pending == 0 && VehicleView::PartsDrawn(a_id) == visible);  // every part MSC shows
+                    // every part and piece MSC shows
+                    out.Set("allDrawn", pending == 0 && VehicleView::PartsDrawn(a_id) == visible && VehicleView::PiecesDrawn(a_id) == piecesVisible);
                 }
                 out.Set("partsDrawn", static_cast<double>(VehicleView::PartsDrawn(a_id)));
+                out.Set("piecesDrawn", static_cast<double>(VehicleView::PiecesDrawn(a_id)));
             }
             return out;
         }
@@ -679,7 +764,7 @@ namespace PerkeleRim::TestKit
                             seen->steadySince = -1.0;
                             return std::nullopt;
                         }
-                        const auto drawn = VehicleView::PartsDrawn(Protocol::kVehicleSatsuma);
+                        const auto drawn = VehicleView::PartsDrawn(Protocol::kVehicleSatsuma) + VehicleView::PiecesDrawn(Protocol::kVehicleSatsuma);
                         bool       unread = false;
                         for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
                             unread = unread || set->parts[i].model == 0;
@@ -794,7 +879,7 @@ namespace PerkeleRim::TestKit
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 
-            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, its lights; the Satsuma's parts on it (attached, unread: no model yet) and drawn (partsDrawn)",
+            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
                 [](Call& a_call) -> Json {
                     const auto             id = VehicleId(a_call.Text("vehicle"));
                     Protocol::VehicleState state{};
@@ -971,6 +1056,61 @@ namespace PerkeleRim::TestKit
                     }
                     return SkseTestKit::Place{ .x = part.position[0], .y = part.position[1], .z = part.position[2], .heading = 0.0f,
                         .details = DescribePart(part) };
+                });
+
+            SkseTestKit::AddCommand("pr.pose", "<name> [mark=1]",
+                "One of the Satsuma's parts on the car and its moving pieces (its bolts, a seat's back) as MSC sends them and Skyrim "
+                "draws them: each one's pose relative to the body (Skyrim units), whether Skyrim's node is there (matches), and "
+                "with mark=1 remembered, so later calls say how far each moved (units) and turned (degrees) since: movedMax, "
+                "turnedMax over the pieces, partMoved and partTurned for the part itself (a hood opening)",
+                [](Call& a_call) -> Json {
+                    const auto& part = FindPart(a_call.Text("name"));
+                    auto        set = std::make_unique<Protocol::PartSet>();
+                    if (part.object == 0 || !LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
+                        throw Error(std::format("{} isn't on the car MSC sends", part.name));
+                    }
+                    const bool  mark = a_call.Flag("mark");
+                    JsonObject  out{ { "name", part.name } };
+                    JsonArray   pieces;
+                    bool        attached = false, allMatch = true;
+                    float       movedMax = 0.0f, turnedMax = 0.0f;
+                    std::size_t drawn = 0;
+                    for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
+                        const auto& entry = set->parts[i];
+                        if (entry.part != part.object && entry.parent != part.object) {
+                            continue;
+                        }
+                        bool            matches = false;
+                        PartSets::Moved moved;
+                        auto            pose = DescribePose(entry, matches, moved);
+                        allMatch = allMatch && matches;
+                        if (entry.part == part.object) {
+                            attached = true;
+                            out.Set("part", std::move(pose));
+                            out.Set("partMoved", moved.units);
+                            out.Set("partTurned", moved.degrees);
+                        } else {
+                            const auto* node = VehicleView::EntryNode(entry.part);
+                            drawn += node && !node->GetAppCulled() ? 1 : 0;
+                            movedMax = (std::max)(movedMax, moved.units);
+                            turnedMax = (std::max)(turnedMax, moved.degrees);
+                            pieces.emplace_back(std::move(pose));
+                        }
+                        if (mark) {
+                            if (const auto* applied = Applied(entry)) {
+                                poseMarks[entry.part] = *applied;  // Skyrim's node, so later moves are Skyrim's
+                            }
+                        }
+                    }
+                    out.Set("attached", attached);
+                    out.Set("piecesCount", static_cast<double>(pieces.size()));
+                    out.Set("piecesDrawn", static_cast<double>(drawn));
+                    out.Set("pieces", std::move(pieces));
+                    out.Set("allMatch", allMatch);
+                    out.Set("movedMax", movedMax);
+                    out.Set("turnedMax", turnedMax);
+                    out.Set("marked", mark);
+                    return out;
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.
