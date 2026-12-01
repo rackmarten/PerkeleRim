@@ -155,7 +155,10 @@ namespace PerkeleRim::TestKit
             out.Set("qw", a_part.rotation[3]);
             const auto* node = VehicleView::EntryNode(a_part.part);
             const bool  visible = (a_part.flags & Protocol::kPartVisible) != 0;
-            a_matches = node ? NodeMatches(*node, a_part) : !visible || a_part.model == 0;
+            // Against the pose VehicleView last applied: a fresh read may already be a frame on, and a moving piece
+            // (a bolt turning) would then be off by more than the tolerance.
+            const auto* applied = VehicleView::EntryPose(a_part.part);
+            a_matches = node ? applied && NodeMatches(*node, *applied) : !visible || a_part.model == 0;
             out.Set("drawn", node != nullptr && !node->GetAppCulled());
             out.Set("matches", a_matches);
             a_moved = {};

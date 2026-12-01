@@ -18,7 +18,7 @@
     {"label": "the Satsuma on its stand in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
     {"cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
     {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
-    {"label": "half built: the doors, front seats, hood, bootlid and dashboard on, each drawn with its moving pieces", "cmd": "pr.satsuma", "what": "half",
+    {"label": "half built: the doors, front seats, bootlid and dashboard on, each drawn with its moving pieces", "cmd": "pr.satsuma", "what": "half",
      "expect": ["drawn == true", "attached > 8", "pieces > 20", "allDrawn == true"]},
     {"label": "the body held still on its stand", "cmd": "pr.send", "line": "freeze SATSUMA"},
 

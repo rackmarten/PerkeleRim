@@ -436,7 +436,7 @@ namespace PerkeleRim::VehicleView
             }
             parts.built.erase(id);
         }
-        std::uint32_t built = 0, waiting = 0;
+        std::uint32_t built = 0, waiting = 0, swaps = 0;  // swaps: a piece's other look (a bolt lit or no longer), not logged
         for (const auto index : changes.build) {
             const auto& in = a_set.parts[index];
             if (built == kPartBuildsPerFrame) {
@@ -456,6 +456,7 @@ namespace PerkeleRim::VehicleView
             }
             if (auto it = parts.nodes.find(in.part); it != parts.nodes.end()) {  // another look: the old node goes back
                 PutBack(parts, it->second);
+                swaps += PartSets::IsPiece(in) ? 1 : 0;
             }
             view.node->AttachChild(node.get(), true);
             parts.nodes[in.part] = PartNode{ node, in.model };
@@ -489,7 +490,7 @@ namespace PerkeleRim::VehicleView
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
         }
-        if (!changes.gone.empty() || built > 0 || waiting != parts.waiting) {
+        if (!changes.gone.empty() || built > swaps || waiting != parts.waiting) {
             SKSE::log::info("vehicle view: Satsuma parts: {} attached and {} moving pieces, {} and {} drawn, {} built, {} taken down, {} waiting for their model",
                 a_set.count - pieces, pieces, drawn, piecesDrawn, built, changes.gone.size(), waiting);
         }
@@ -506,6 +507,12 @@ namespace PerkeleRim::VehicleView
     std::uint32_t PiecesDrawn(std::uint32_t a_vehicle)
     {
         return a_vehicle == Protocol::kVehicleSatsuma && views[a_vehicle - 1].shown ? satsumaParts.piecesDrawn : 0;
+    }
+
+    const Protocol::AttachedPart* EntryPose(std::uint32_t a_part)
+    {
+        const auto it = satsumaParts.nodes.find(a_part);
+        return it != satsumaParts.nodes.end() && !it->second.fresh ? &it->second.posed : nullptr;
     }
 
     RE::NiNode* EntryNode(std::uint32_t a_part)

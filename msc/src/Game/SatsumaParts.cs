@@ -44,12 +44,17 @@ namespace PerkeleRim.Game
         readonly Dictionary<Transform, bool> isPiece = new Dictionary<Transform, bool>();  // by its FSMs (SatsumaModel.IsPiece), likewise
         // The moving pieces on the car (in parts too) and the part each belongs to, as of the last scan.
         readonly Dictionary<Transform, uint> pieceOf = new Dictionary<Transform, uint>();
-        // With MSC's highlight. Its own key: ItemLink's lit bolt is read from the bolt's mesh, this one from its BoltPM,
-        // and a content key holds no offset below the root, so the two mustn't share an id.
+        // With MSC's highlight. Its own key, apart from ItemLink's lit bolt: the two read from different roots (a
+        // piece's root, ItemLink's the highlighted mesh itself), and a content key holds no offset below the root.
         static readonly ModelSender.Look LitBolt = new ModelSender.Look { Key = "litpiece", Lit = true };
         Transform litPiece;  // the bolt piece MSC's wrench is on, and its lit model
         uint litModel;
-        bool litSent;        // this frame's set carried the lit model
+        bool litSent;        // this frame's set carried the lit model, already sent to Skyrim
+        int litIndex;        // its entry's index this frame
+        Transform litPieceAsked;  // the piece litModel was asked for
+        // A piece whose lit read came out with nothing: not asked again before then (each ask would queue the read
+        // anew, every other frame while the wrench stays on it).
+        readonly Dictionary<Transform, float> litRetry = new Dictionary<Transform, float>();
         static readonly Func<Transform, Transform> Parent = t => t.parent;
         // A part's looks so far (models it had) and when it may be asked again.
         sealed class Looks
@@ -128,6 +133,7 @@ namespace PerkeleRim.Game
             isPart.Clear();
             isPiece.Clear();
             pieceOf.Clear();
+            litRetry.Clear();
             litPiece = null;
             litModel = 0;
             looks.Clear();
@@ -190,7 +196,9 @@ namespace PerkeleRim.Game
                 var p = Coords.UnityToSkyrim(new Vec3(c.x, c.y, c.z));
                 uint parent;
                 pieceOf.TryGetValue(t, out parent);
-                bool lit = litModel != 0 && model != 0 && t == litPiece;
+                // Only once the lit model is in Skyrim: until then the plain bolt stays (and ItemLink lights it).
+                bool lit = litModel != 0 && model != 0 && t == litPiece && sender.Sent(litModel);
+                if (lit) litIndex = entries.Count;
                 litSent |= lit;
                 entries.Add(new AttachedParts.Entry
                 {
@@ -204,6 +212,7 @@ namespace PerkeleRim.Game
                 });
             }
             int left = AttachedParts.Encode(entries, Wire.VehicleSatsuma, generation, (uint)Time.frameCount, ref set);
+            if (litSent && litIndex >= set.count) litSent = false;  // left out past the capacity: nothing lit drawn
             if (Time.realtimeSinceStartup - buildingAt < 1f) set.flags |= Wire.PartSetBuilding;
             link.WritePartSet(ref set);
             if (!AttachedParts.SameSet(entries, lastEntries))
@@ -275,9 +284,23 @@ namespace PerkeleRim.Game
                 litModel = 0;
                 return;
             }
-            if (piece != litPiece || litModel == 0 || sender.NeedsAsking(litModel)) litModel = sender.IdFor(piece, include, LitBolt);
             litPiece = piece;
-            if (sender.Dropped(litModel)) litModel = 0;  // its read found nothing: the plain bolt
+            float now = Time.realtimeSinceStartup, retry;
+            if (litRetry.TryGetValue(piece, out retry) && now < retry)
+            {
+                litModel = 0;  // its last lit read found nothing: the plain bolt until then
+                return;
+            }
+            if (litModel == 0 || sender.NeedsAsking(litModel) || piece != litPieceAsked)
+            {
+                litModel = sender.IdFor(piece, include, LitBolt);
+                litPieceAsked = piece;
+            }
+            if (sender.Dropped(litModel))
+            {
+                litRetry[piece] = now + RekeyEvery;
+                litModel = 0;
+            }
         }
 
         // A few content keys a frame: parts without a model first, then each in turn.
