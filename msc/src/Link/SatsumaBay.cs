@@ -241,7 +241,7 @@ namespace PerkeleRim
         {
             // the body's panels between the lanes, in front, two rows, long side along X
             new[] { 150f, 40f, 0f }, new[] { 250f, 40f, 0f }, new[] { 350f, 40f, 0f }, new[] { 450f, 40f, 0f }, new[] { 550f, 40f, 0f },
-            new[] { 160f, -70f, 0f }, new[] { 280f, -70f, 0f }, new[] { 400f, -70f, 0f }, new[] { 520f, -70f, 0f }, new[] { 640f, -70f, 0f },
+            new[] { 160f, -70f, 0f }, new[] { 280f, -70f, 0f }, new[] { 400f, -70f, 0f }, new[] { 520f, -70f, 0f }, new[] { 660f, 40f, 0f },
             // the engine's heavy pieces in front of its shelves
             new[] { 160f, 430f, 0f }, new[] { 290f, 430f, 0f }, new[] { 420f, 430f, 0f },
             // the interior: seats, the rear seat, the dashboard and the subwoofer panel in front of its shelf
