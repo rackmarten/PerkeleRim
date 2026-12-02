@@ -27,6 +27,11 @@
     { "cmd": "wait", "seconds": 8 },
     { "label": "the Satsuma before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10", "allDrawn == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    // Set down over the pit again by the bay, on its four wheels, as its board's "Bring all vehicles home" does (the
+    // build shoves it about: it sat rolled 10 degrees with its front right and rear left wheels off the floor, and a
+    // front wheel in the air takes all the drive).
+    { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 3 },
 
     // In, the key, and crank.
     // Into the driver's seat the way Return takes him there (MSC's DriveTrigger, its Key DOWN), sent by the spike the moment
