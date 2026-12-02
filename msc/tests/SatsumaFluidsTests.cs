@@ -86,6 +86,23 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ALevelSetFromOutsideScalesWhatsInTheTank()
+        {
+            var fluids = new[] { 0f, 0f, 36f, 0f, 0f };  // coolant, diesel, gasoline, oil, urine
+            SatsumaFluids.ScaleFluids(fluids, 36f, 18f, 2);
+            Assert.That(fluids[2], Is.EqualTo(18f), "half the level, half the gasoline (the fuel the money didn't cover taken back)");
+            fluids = new[] { 0f, 10f, 30f, 0f, 0f };
+            SatsumaFluids.ScaleFluids(fluids, 40f, 20f, 2);
+            Assert.That(fluids, Is.EqualTo(new[] { 0f, 5f, 15f, 0f, 0f }), "a mix keeps its share");
+            fluids = new[] { 0f, 0f, 0f, 0f, 0f };
+            SatsumaFluids.ScaleFluids(fluids, 0f, 30f, 2);
+            Assert.That(fluids[2], Is.EqualTo(30f), "an empty tank given a level (a save's snapshot): gasoline, not a tank of nothing");
+            fluids = new[] { 0f, 0f, 36f, 0f, 0f };
+            SatsumaFluids.ScaleFluids(fluids, 36f, 0f, 2);
+            Assert.That(fluids[2], Is.EqualTo(0f));
+        }
+
+        [Test]
         public void TheCarburettorsAirScrewTurnsTowardSixteen()
         {
             Assert.That(SatsumaFluids.CarburettorTurn(20.47f), Is.EqualTo("TIGHTEN"), "the starter save's: super rich");

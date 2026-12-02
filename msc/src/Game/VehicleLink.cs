@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PerkeleRim.Protocol;
 using UnityEngine;
 
@@ -235,7 +236,35 @@ namespace PerkeleRim.Game
         {
             HutongGames.PlayMaker.FsmFloat l, c;
             FuelTank(out l, out c, null);
-            if (l != null) l.Value = level;
+            SetLevel(l, level);
+        }
+
+        // The tank's level set, and for a database tank (TankPath: the Satsuma's) what's in it scaled with it
+        // (SatsumaFluids.ScaleFluids), so MSC's level and its fluids agree: a tank of nothing, or free fuel, otherwise.
+        void SetLevel(HutongGames.PlayMaker.FsmFloat level, float value)
+        {
+            if (level == null) return;
+            float from = level.Value;
+            level.Value = value;
+            if (TankPath == null) return;
+            var tank = TankObject();
+            if (tank == null) return;
+            foreach (var fsm in tank.GetComponents<PlayMakerFSM>())
+            {
+                if (fsm.FsmName != "Data") continue;
+                var floats = new List<HutongGames.PlayMaker.FsmFloat>();
+                int gasoline = -1;
+                foreach (var f in fsm.FsmVariables.FloatVariables)
+                {
+                    if (!f.Name.StartsWith("Fluid", StringComparison.Ordinal)) continue;
+                    if (f.Name == "FluidGasoline") gasoline = floats.Count;
+                    floats.Add(f);
+                }
+                var amounts = new float[floats.Count];
+                for (int i = 0; i < amounts.Length; i++) amounts[i] = floats[i].Value;
+                SatsumaFluids.ScaleFluids(amounts, from, value, gasoline);
+                for (int i = 0; i < amounts.Length; i++) floats[i].Value = amounts[i];
+            }
         }
 
         // Which side the fuel filler is on (+1 right, -1 left) and how far ahead of the vehicle's
@@ -412,6 +441,10 @@ namespace PerkeleRim.Game
 
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
+
+        // Whether Skyrim has had it this session (a save's snapshot restored it, or it was placed, called or driven):
+        // false only while it stands where MSC's own save left it.
+        public bool HasHome => home != null;
 
         // The player calls the vehicle: it is parked in front of the player wherever it was (another
         // worldspace, put away, far behind). Not while the player sits in it.
@@ -613,7 +646,7 @@ namespace PerkeleRim.Game
             restoring = true;
             HutongGames.PlayMaker.FsmFloat level, capacity;
             FuelTank(out level, out capacity, null);
-            if (level != null && !float.IsNaN(b.Fuel)) level.Value = b.Fuel;
+            if (level != null && !float.IsNaN(b.Fuel)) SetLevel(level, b.Fuel);
             log($"vehicle: the {driverName} is back at ({b.Position.x:0},{b.Position.y:0},{b.Position.z:0}) at {velocity.magnitude * 3.6f:0} km/h" +
                 (level != null && !float.IsNaN(b.Fuel) ? $", fuel {b.Fuel:0.#}" : ""));
         }
@@ -788,7 +821,8 @@ namespace PerkeleRim.Game
         public void Update(bool playing, Transform player, Vector3 playerFeet, Transform view)
         {
             var link = LinkHost.Current;
-            var state = new VehicleState { vehicle = wireId, generation = island.Generation };
+            // fuel NaN until a tank is read (PROTOCOL: NaN without one), as the state goes out away or not playing too.
+            var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
             if (car == null || !playing)
             {

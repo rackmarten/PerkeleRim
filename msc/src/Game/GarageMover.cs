@@ -156,7 +156,17 @@ namespace PerkeleRim.Game
             // The body goes back over the pit while this session hasn't placed it (or seen it there).
             bool stand = (r.What & Wire.BayStand) != 0;
             bool restarted = stand && !laidOut;
-            if ((r.What & (Wire.BayMoveSatsuma | Wire.BayVehiclesHome)) != 0 || (stand && !bodyPlaced))
+            // Only a body still where MSC's own save left it: one Skyrim already had this session (a save's snapshot put
+            // it on the road in Whiterun, or Kumpo drove it to the ramp's foot) stays where it is; the stand comes at
+            // every new anchor near the bay, and it would snap it back over the pit.
+            bool standDown = stand && !bodyPlaced;
+            if (standDown && car != null && car.HasHome)
+            {
+                standDown = false;
+                bodyPlaced = true;
+                log("garage: the Satsuma stands where Skyrim left it, not set down over the pit");
+            }
+            if ((r.What & (Wire.BayMoveSatsuma | Wire.BayVehiclesHome)) != 0 || standDown)
                 body = SetBodyDown(car, r);
             if (!body && car != null && car.Car != null && OverPit(car.Car, r))
             {

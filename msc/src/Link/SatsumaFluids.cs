@@ -7,8 +7,8 @@ namespace PerkeleRim
     // fuel and its battery's charge, each an FSM float on an object of MSC's (its database entry under
     // Database/, or the part on the car), and which wire ends still wait to be connected. The names and the
     // amounts are MSC's (its Data FSMs clamp oil to 3, coolant to 5.4, brake fluid to 1 a circuit, clutch fluid to
-    // 0.5; the tank holds MaxCapacity, 36 L, of gasoline; the Starter cranks only with the battery's database
-    // Charge over 80, of about 130). Unity-free, so the tests cover it.
+    // 0.5; the tank holds MaxCapacity, 36 L, of gasoline; the battery's database Charge, of about 130, has to be over
+    // 97 for the Electrics to switch on and over 80 for the Starter to keep cranking). Unity-free, so the tests cover it.
     public static class SatsumaFluids
     {
         public struct Fill
@@ -34,7 +34,7 @@ namespace PerkeleRim
 
         // MSC's Electrics FSM (ElectricsPath :: Electrics): what it checks before the key powers anything, each a
         // GameObject variable naming a database object and the bool of its Data FSM. Its starter cranks only once
-        // ElectricsOK is true (and the battery's charge is over 97).
+        // ElectricsOK is true (its charge over 97 for that; the Starter then cranks while it stays over 80).
         public const string ElectricsPath = "CarSimulation/Car/Electrics";
         public struct ElectricsCheck
         {
@@ -99,6 +99,25 @@ namespace PerkeleRim
         // stall on the climb; at 16 it reads about 15 cold with the choke in, 12 with it out a third.
         public const float CarburettorAir = 16f;
         public const int CarburettorTurns = 80;
+
+        // A database tank (the Satsuma's FuelTank :: Data) keeps its level and what's in it (FluidGasoline, FluidDiesel,
+        // ...): a level set from outside (a save's snapshot, the fuel the money didn't cover taken back) scales what's in it
+        // with it, so the two still agree. An empty tank's new level goes in as gasoline (the Satsuma's 98). fluids: the
+        // Fluid* amounts, in place; gasoline: the index of FluidGasoline in it, or -1.
+        public static void ScaleFluids(float[] fluids, float from, float to, int gasoline)
+        {
+            if (fluids == null || fluids.Length == 0) return;
+            to = Math.Max(0f, to);
+            float sum = 0f;
+            foreach (var f in fluids) sum += Math.Max(0f, f);
+            if (from > 0f && sum > 0f)
+            {
+                for (int i = 0; i < fluids.Length; i++) fluids[i] = Math.Max(0f, fluids[i]) * to / sum;
+                return;
+            }
+            for (int i = 0; i < fluids.Length; i++) fluids[i] = 0f;
+            if (gasoline >= 0 && gasoline < fluids.Length) fluids[gasoline] = to;
+        }
 
         // The turn toward CarburettorAir from air, or null within a step of it.
         public static string CarburettorTurn(float air) =>
