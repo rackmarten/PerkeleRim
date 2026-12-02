@@ -1114,6 +1114,14 @@ namespace PerkeleRim.Game
                     }
             }
             catch (Exception) { }  // actions not loaded: as no name
+            // A place that takes one of several (Part1..Part4: the steering wheel's GT, rally, sport and stock): the
+            // stock one, the car's own (the GT one was asked for, and none lay at home).
+            for (int i = 1; i <= 9; i++)
+            {
+                var choice = fsm.FsmVariables.FindFsmGameObject("Part" + i);
+                if (choice == null) break;
+                if (choice.Value != null && choice.Value.name.StartsWith("stock ", StringComparison.Ordinal)) return choice.Value.name;
+            }
             // A place whose Find correct part takes whatever PART is in the hand and compares it with its Part1 (the
             // stock one) and Part2 (the flywheel on the crankshaft): the stock part's name.
             var part1 = fsm.FsmVariables.FindFsmGameObject("Part1");
@@ -1302,9 +1310,9 @@ namespace PerkeleRim.Game
         }
 
         // Parts the stock car has that don't start at the player's home, taken from where they lie when none of the player's
-        // own does: the stock rims (wheel_regula) lie in MSC's map away from home in the starter save (CARPARTS/PartsCar);
+        // own does: the stock rims (wheel_regula) and the stock steering wheel lie in MSC's map away from home in the starter save (CARPARTS/PartsCar);
         // never the junkyard's (PartsGT). Only these, so nothing else for sale anywhere is fitted.
-        static readonly string[] StockAway = { "wheel_regula" };
+        static readonly string[] StockAway = { "wheel_regula", "stock steering wheel(Clone)" };
 
         Dictionary<string, List<Transform>> awayStock;  // looked up once a build
         readonly HashSet<string> loggedAway = new HashSet<string>();
