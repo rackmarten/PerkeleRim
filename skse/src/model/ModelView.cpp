@@ -726,6 +726,49 @@ namespace PerkeleRim::ModelView
         followed++;
     }
 
+    std::size_t Relight(const RE::NiPoint3& a_at, float a_radius)
+    {
+        auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!shadow) {
+            return 0;
+        }
+        struct Again
+        {
+            RE::NiPointer<RE::NiLight>                   light;
+            RE::ShadowSceneNode::LIGHT_CREATE_PARAMS     params{};
+        };
+        std::vector<Again> again;
+        auto&              data = shadow->GetRuntimeData();
+        const auto take = [&](RE::BSLight* a_light) {
+            auto* light = a_light ? a_light->light.get() : nullptr;
+            if (!light || light->world.translate.GetDistance(a_at) > a_radius + light->GetLightRuntimeData().radius.x) {
+                return;
+            }
+            Again a{ RE::NiPointer<RE::NiLight>(light) };
+            a.params.dynamic = a_light->dynamic;
+            a.params.shadowLight = a_light->IsShadowLight();
+            a.params.portalStrict = a_light->portalStrict;
+            a.params.affectLand = a_light->affectLand;
+            a.params.affectWater = a_light->affectWater;
+            a.params.neverFades = !a_light->lodFade;
+            a.params.sceneGraphIndex = data.sceneGraphIndex;
+            a.params.lensFlareData = a_light->lensFlareData;
+            again.push_back(a);
+        };
+        for (const auto& light : data.activeLights) {
+            take(light.get());
+        }
+        for (const auto& light : data.activeShadowLights) {
+            take(light.get());
+        }
+        for (auto& a : again) {  // gathered first: removing changes the lists walked above
+            shadow->RemoveLight(a.light.get());
+            shadow->AddLight(a.light.get(), a.params);
+        }
+        SKSE::log::info("model view: relit {} lights within {:.0f} of ({:.0f},{:.0f},{:.0f})", again.size(), a_radius, a_at.x, a_at.y, a_at.z);
+        return again.size();
+    }
+
     void Covered(RE::NiAVObject* a_node)
     {
         auto*       player = RE::PlayerCharacter::GetSingleton();

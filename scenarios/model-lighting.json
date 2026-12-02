@@ -10,6 +10,7 @@
 // The placed lights stay for the session (nothing is saved): run it in a fresh session (`scripts/skytest.ps1 session`).
 {
   "name": "model-lighting",
+  "continueOnFail": true,
   "steps": [
     {
       "label": "MSC has Kumpo",
@@ -142,9 +143,51 @@
       ]
     },
     {
-      "label": "the garage's own lights light the van towed in under them: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)",
+      "label": "record only: the garage's own lights on the van towed in (lights existing then don't take it by themselves)",
       "cmd": "ab",
       "name": "van-light",
+      "b": "light off pr.vehicle:van radius=400",
+      "then": "light on",
+      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
+      "regions": [
+        {
+          "name": "near side",
+          "at": "pr.vehicle:van",
+          "offset": "0,-110,70",
+          "worldRadius": 60
+        },
+        {
+          "name": "far side",
+          "at": "pr.vehicle:van",
+          "offset": "0,110,70",
+          "worldRadius": 60
+        },
+        "all"
+      ]
+    },
+    {
+      "label": "experiment: the lights reaching the van removed and added again (they gather the geometry in their reach anew)",
+      "cmd": "pr.relight",
+      "at": "pr.vehicle:van",
+      "radius": 400,
+      "expect": [
+        "relit >= 1"
+      ]
+    },
+    {
+      "label": "the very next frame, for a flicker",
+      "cmd": "screenshot",
+      "name": "van-relit-frame",
+      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 1
+    },
+    {
+      "label": "after re-adding them the garage's lights light the van: put out, its near side goes darker",
+      "cmd": "ab",
+      "name": "van-light-relit",
       "b": "light off pr.vehicle:van radius=400",
       "then": "light on",
       "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",

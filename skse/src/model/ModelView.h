@@ -47,6 +47,11 @@ namespace PerkeleRim::ModelView
     // Its parts and pieces below it come along. Main thread only.
     void Follow(RE::NiAVObject* a_node);
 
+    // Experiment (test kit pr.relight): every active and shadow light reaching a_radius around a_at
+    // removed and added again with its own settings, so it gathers the geometry in its reach anew
+    // (a light takes geometry only when it is added). Returns how many.
+    std::size_t Relight(const RE::NiPoint3& a_at, float a_radius);
+
     // a_node (shown, below a node whose Lit just registered it) came along with that registration:
     // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
     void Covered(RE::NiAVObject* a_node);

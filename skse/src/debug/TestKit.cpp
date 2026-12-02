@@ -1140,6 +1140,16 @@ namespace PerkeleRim::TestKit
                         { "leakedBytes", static_cast<double>(lights.leakedBytes) } };
                 });
 
+            SkseTestKit::AddCommand("pr.relight", "<at> [radius=400]",
+                "Experiment: every Skyrim light reaching radius around at removed and added again with its own settings "
+                "(ShadowSceneNode::RemoveLight, AddLight), so it gathers the geometry in its reach anew; how many",
+                [](Call& a_call) -> Json {
+                    const auto place = SkseTestKit::Locate(a_call.Text("at"));
+                    const auto count = ModelView::Relight(RE::NiPoint3(static_cast<float>(place.x), static_cast<float>(place.y), static_cast<float>(place.z)),
+                        static_cast<float>(a_call.Number("radius", 400.0)));
+                    return JsonObject{ { "relit", static_cast<double>(count) } };
+                });
+
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.
             SkseTestKit::AddTarget("pr.teimo", "", "Teimo at his stall: his feet, facing the way he looks, MSC's Teimo inside",
                 [](std::string_view) {
