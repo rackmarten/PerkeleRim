@@ -7,7 +7,8 @@ using UnityEngine;
 namespace PerkeleRim.Game
 {
     // Spike "autodrive x y [x y ...] [kmh=15] [reach=8]" (Skyrim world units; reach: meters from a waypoint that count as
-    // passing it): the vehicle Kumpo sits in driven through
+    // passing it; the last one stops it 8 m short whatever reach says, Autopilot.Reached, so a stop lands where a
+    // scenario planned it): the vehicle Kumpo sits in driven through
     // those waypoints by MSC's own driving keys (Autopilot has the rules), for the test kit's drive out of the
     // garage; "autodrive ahead 40" one waypoint 40 m straight ahead of where it faces. "autodrive off" lets go. It stops itself at the last waypoint (brake and handbrake held) and when
     // Kumpo leaves the vehicle; the keys it holds replace the player's driving keys meanwhile.
@@ -48,6 +49,7 @@ namespace PerkeleRim.Game
             released = false;
             spotLogs = 0;
             reach = Autopilot.Reached;
+            speed = 15f;  // each drive's own kmh=, not the last one's
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {

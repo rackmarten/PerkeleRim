@@ -58,7 +58,7 @@ namespace PerkeleRim
             float distance = (float)Math.Sqrt(dx * dx + dy * dy);
             bool lugging = s.Rpm > 0f && s.Rpm < StallRpm && !s.InNeutral;
             bool dying = lugging && s.Rpm < ClutchRpm;
-            if (last && distance <= Reached)
+            if (last && distance <= Reached)  // the stop: always Reached short of the last point (reach= is for passing them)
             {
                 keys.Add(Brake);
                 keys.Add(Handbrake);
