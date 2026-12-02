@@ -143,18 +143,30 @@ namespace PerkeleRim.Game
         }
 
         // The cylinders firing as MSC's Combustion counted them last (Cylinders :: Power, 0..4; a misfiring plug takes
-        // one off), for a car that has them.
+        // one off) and its mixture, for a car that has them.
         static string Cylinders(Transform car)
         {
+            var text = "";
             var combustion = car.Find("CarSimulation/Engine/Combustion");
-            if (combustion == null) return "";
-            foreach (var f in combustion.GetComponents<PlayMakerFSM>())
-                if (f.FsmName == "Cylinders")
-                {
-                    var power = f.FsmVariables.FindFsmInt("Power");
-                    return power != null ? $", cylinders {power.Value}/4" : "";
-                }
-            return "";
+            if (combustion != null)
+                foreach (var f in combustion.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Cylinders")
+                    {
+                        var power = f.FsmVariables.FindFsmInt("Power");
+                        if (power != null) text += $", cylinders {power.Value}/4";
+                    }
+            // MSC's mixture (Fuel :: Mixture: air-fuel 12.7 to 14 rich, under 12.7 super rich) and the engine's heat.
+            var fuel = car.Find("CarSimulation/Engine/Fuel");
+            if (fuel != null)
+                foreach (var f in fuel.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Mixture")
+                    {
+                        var afr = f.FsmVariables.FindFsmFloat("AirFuelMixture");
+                        var temp = f.FsmVariables.FindFsmFloat("EngineTemp");
+                        if (afr != null) text += $", air-fuel {afr.Value:0.0}";
+                        if (temp != null) text += $", engine {temp.Value:0} C";
+                    }
+            return text;
         }
 
         static string Path(Transform t, Transform root)
