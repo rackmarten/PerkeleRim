@@ -180,6 +180,32 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheToolsAreFoundByNameAndTheJackAndHoistStandInTheirRooms()
+        {
+            Assert.That(SatsumaBay.ToolIndex("spanner set(itemx)"), Is.EqualTo(0));
+            Assert.That(SatsumaBay.ToolIndex("floor jack(itemx)"), Is.GreaterThan(0));
+            Assert.That(SatsumaBay.ToolIndex("motor hoist(itemx)"), Is.GreaterThan(0));
+            Assert.That(SatsumaBay.ToolIndex("car jack(itemx)"), Is.EqualTo(-1), "the boot's scissor jack stays with MSC");
+            Assert.That(SatsumaBay.Tools[0].Upright, Is.False, "the spanner set lies flat");
+            Assert.That(SatsumaBay.Tools[0].X, Is.EqualTo(SatsumaBay.ToolX));
+            // Each standing tool, from its spot to as far as it reaches the way it points (units: the jack's handle 0.4 m
+            // out from its middle, the hoist's hook 1.3 m out along its arm), lies in the room the layout keeps for it.
+            var tools = new (string Name, float[] Room, float Back, float Reach)[]
+            {
+                ("floor jack(itemx)", SatsumaBay.JackRoom, 20f, 30f),
+                ("motor hoist(itemx)", SatsumaBay.HoistRoom, 0f, 95f),
+            };
+            foreach (var (name, room, back, reach) in tools)
+            {
+                var tool = SatsumaBay.Tools[SatsumaBay.ToolIndex(name)];
+                Assert.That(tool.Upright, Is.True, name);
+                float dx = (float)Math.Cos(tool.Along), dy = -(float)Math.Sin(tool.Along);  // clockwise from +X, +Y to the left
+                foreach (var d in new[] { -back, 0f, reach })
+                    Assert.That(InRoom(room, tool.X + dx * d, tool.Y + dy * d, -5f), Is.True, $"{name}: ({tool.X + dx * d}, {tool.Y + dy * d}) outside its room");
+            }
+        }
+
+        [Test]
         public void TheCarStandsOnTheFloorBesideThePitAndItsWheelsMissIt()
         {
             Assert.That(SatsumaBay.BodyX - SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX0), "the ramp's end clear of the car");
