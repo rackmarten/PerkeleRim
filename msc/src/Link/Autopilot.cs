@@ -14,7 +14,9 @@ namespace PerkeleRim
         public const int Throttle = 119, Brake = 115, Left = 97, Right = 100, Clutch = 120, ShiftUp = 103, Handbrake = 32;
 
         public const float Reached = 8f * 70f;   // Skyrim units (8 m) from a waypoint that count as there
-        public const float SteerDeadband = 4f;   // degrees of heading error left alone
+        // Degrees of heading error left alone. At 4 the built Satsuma left its pit at 50 against the lane's 46.7, drifted
+        // about 0.3 m sideways and caught a wheel on the pit's edge.
+        public const float SteerDeadband = 1.5f;
         public const float SlowFor = 25f * 70f;  // Skyrim units before the last waypoint it slows down from
         public const float Crawl = 8f;           // km/h near the last waypoint
         public const float ClutchOutSeconds = 1.2f;
