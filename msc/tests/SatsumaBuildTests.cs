@@ -95,5 +95,14 @@ namespace PerkeleRim.Tests
             }));
             Assert.That(build.Summary(Enumerable.Empty<SatsumaBuild.Empty>()), Is.Empty);
         }
+
+        [Test]
+        public void APlaceWithItsPartInIsntEmptyWhateverItsTriggerShows()
+        {
+            Assert.That(SatsumaBuild.AlreadyOn(true, false), Is.True, "its database entry installed");
+            Assert.That(SatsumaBuild.AlreadyOn(null, true), Is.True, "the battery: no db_ThisPart, but its Part hangs on the car with the trigger still active");
+            Assert.That(SatsumaBuild.AlreadyOn(false, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(null, false), Is.False);
+        }
     }
 }

@@ -591,7 +591,7 @@ namespace PerkeleRim.Game
                     var wanted = Wanted(fsm);
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
-                    if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
+                    if (!build.ShouldTry(id) || stuck.Contains(id) || HasItsPart(fsm)) continue;
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
@@ -640,7 +640,7 @@ namespace PerkeleRim.Game
             foreach (var fsm in Places(carparts, own))
             {
                 var wanted = Wanted(fsm);
-                if (fsm.gameObject.activeInHierarchy && wanted != null)
+                if (fsm.gameObject.activeInHierarchy && wanted != null && !HasItsPart(fsm))
                     empty.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = wanted });
             }
             foreach (var line in build.Summary(empty)) log($"satsuma: full: empty, {line}");
@@ -867,6 +867,23 @@ namespace PerkeleRim.Game
             return held;
         }
 
+        // Whether a place already has its part (SatsumaBuild.AlreadyOn): its database entry installed, or the part its
+        // Part/Part1 names on the car. The battery's trigger stays active with the battery in; reset to its start state
+        // ("Check Assembly") it writes the battery out of MSC's database.
+        bool HasItsPart(PlayMakerFSM place)
+        {
+            var own = ThisPart(place);
+            var data = own != null ? Fsm(own.transform, "Data") : null;
+            var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+            bool onCar = false;
+            foreach (var name in new[] { "Part", "Part1" })
+            {
+                var v = place.FsmVariables.FindFsmGameObject(name);
+                if (v != null && v.Value != null && v.Value.activeInHierarchy && car != null && v.Value.transform.IsChildOf(car)) onCar = true;
+            }
+            return SatsumaBuild.AlreadyOn(installed != null ? installed.Value : (bool?)null, onCar);
+        }
+
         // The database object of the part a place puts on (db_ThisPart, or db_ThisPart1 where it takes a choice).
         static GameObject ThisPart(PlayMakerFSM place)
         {
@@ -1061,7 +1078,7 @@ namespace PerkeleRim.Game
             if (!went) Restore();
             // A place left in its Assemble (an action of it failed) waits there for good: back to its start, so the part
             // can still go on later by hand.
-            if (!went && fsm != null && fsm.ActiveStateName != null && fsm.ActiveStateName.StartsWith("Assemble") && SaveSync.SwitchState != null)
+            if (!went && fsm != null && fsm.ActiveStateName != null && fsm.ActiveStateName.StartsWith("Assemble") && SaveSync.SwitchState != null && !HasItsPart(fsm))
             {
                 var start = fsm.Fsm.GetState(fsm.Fsm.StartState);
                 if (start != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { start });

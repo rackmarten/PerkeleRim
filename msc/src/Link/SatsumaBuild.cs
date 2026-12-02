@@ -45,6 +45,11 @@ namespace PerkeleRim
 
         // Whether to put a part on place id this pass (its part lies loose): once more after its part fell off, not
         // after it fell off twice.
+        // Whether a place already has its part, whatever its trigger shows: its part's database entry reads installed, or
+        // the part it names (Part, Part1) hangs on the car. MSC leaves some triggers active with their part in (the
+        // battery's), so an active trigger alone isn't an empty place; such a place is neither tried again nor reset.
+        public static bool AlreadyOn(bool? installed, bool partOnCar) => installed == true || partOnCar;
+
         public bool ShouldTry(int id)
         {
             var p = Get(id);
