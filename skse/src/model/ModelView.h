@@ -37,7 +37,7 @@ namespace PerkeleRim::ModelView
     // so a registered node is never freed. Main thread only, as are the scene's lists.
     // a_attached (optional): whether this call registered it (not already registered since the load).
     bool Lit(RE::NiAVObject* a_node, bool* a_attached = nullptr);
-    // a_node (shown, below a node whose Lit just registered it) came along with that registration:
+    // a_node (below a node whose Lit just registered it, shown or not) came along with that registration:
     // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
     void Covered(RE::NiAVObject* a_node);
     // Counts game loads and new games (starts at 1): a load may rebuild the game's light lists, so a

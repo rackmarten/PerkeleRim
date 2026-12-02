@@ -355,6 +355,7 @@ namespace PerkeleRim::VehicleView
             a_view.nodes = std::move(nodes);
             a_view.mismatchLogged = false;
             a_view.shown = false;
+            a_view.lit = 0;  // a new body (MSC restarted): registered with Skyrim's lights once shown
             SKSE::log::info("vehicle view: {} model {:08X} from MSC, {} nodes", a_name, model, a_view.nodes.size());
             return true;
         }
@@ -418,9 +419,11 @@ namespace PerkeleRim::VehicleView
             bool attached = false;
             if (ModelView::Lit(view.node.get(), &attached)) {
                 view.lit = ModelView::LitEpoch();
-                if (attached && a_vehicle == Protocol::kVehicleSatsuma) {  // its part nodes already under it and shown came along
+                // Its part nodes already under it came along, hidden ones too (counted as registered either way: a part
+                // registered again later would be listed twice by the lights added after).
+                if (attached && a_vehicle == Protocol::kVehicleSatsuma) {
                     for (auto& [id, part] : satsumaParts.nodes) {
-                        if (part.node->parent == view.node.get() && !part.node->GetAppCulled()) {
+                        if (part.node->parent == view.node.get()) {
                             ModelView::Covered(part.node.get());
                             part.lit = view.lit;
                         }
