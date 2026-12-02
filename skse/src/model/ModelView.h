@@ -27,8 +27,7 @@ namespace PerkeleRim::ModelView
     // nodes hung straight into the scene graph get only the sun and ambient light, since the game
     // registers geometry with its lights (ShadowSceneNode::AttachObject) when a reference's 3D is
     // attached, not when a node is. Call once a_node hangs under the scene, shown and updated (its
-    // world bound is where it is): when it is first drawn after being attached anew (a part's node
-    // from the pool, a vehicle under another cell's node). The game takes the shapes under a_node at
+    // world bound is where it is), the first time since the load. The game takes the shapes under a_node at
     // that moment, but only lights added after it (placed later, a cell's lights as it loads) take
     // it: the lights that exist already don't, nor do they take a registered node that moves into
     // their reach later (a car towed under a lantern stays unlit until the lantern is added again).
@@ -60,8 +59,6 @@ namespace PerkeleRim::ModelView
     };
     LightStats Lights();
 
-    // How many entries the scene's litGeometry has (stays 0: the game doesn't fill it for these).
-    std::size_t LitCount();
 
     // The id of a received model by its name (ModelHeader.name), 0 when none has arrived. MSC sends
     // its few one-off models (the death overlay) under fixed names.

@@ -367,10 +367,6 @@ namespace PerkeleRim::VehicleView
                     a_view.node->parent->DetachChild(a_view.node.get());
                 }
                 scene->AttachChild(a_view.node.get(), true);
-                a_view.lit = 0;  // registered again with the lights there (Lit sees the new cell node)
-                for (auto& [id, part] : satsumaParts.nodes) {
-                    part.lit = 0;
-                }
                 SKSE::log::info("vehicle view: {} attached under {}", a_name, scene->name.c_str());
             }
         }
@@ -563,7 +559,9 @@ namespace PerkeleRim::VehicleView
             node.SetAppCulled(!visible);
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
-            if (visible && part.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it
+            // Shown and placed, and only once the body is registered this epoch (its registration takes the parts already
+            // under it; a part registered before it would be taken twice).
+            if (visible && part.lit != ModelView::LitEpoch() && view.lit == ModelView::LitEpoch()) {
                 if (ModelView::Lit(part.node.get())) {
                     part.lit = ModelView::LitEpoch();
                 }

@@ -1,6 +1,7 @@
+#include "model/ModelView.h"
+
 #include <unordered_map>
 #include <unordered_set>
-#include "model/ModelView.h"
 
 #include <DirectXPackedVector.h>
 
@@ -613,11 +614,6 @@ namespace PerkeleRim::ModelView
         return stats;
     }
 
-    std::size_t LitCount()
-    {
-        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        return scene ? scene->GetRuntimeData().litGeometry.size() : 0;
-    }
 
     RE::NiSourceTexture* Wrap(REX::W32::ID3D11Texture2D* a_texture, REX::W32::ID3D11ShaderResourceView* a_view, std::uint32_t a_width,
         std::uint32_t a_height, std::uint32_t a_mips, const std::string& a_name)

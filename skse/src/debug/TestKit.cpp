@@ -368,7 +368,6 @@ namespace PerkeleRim::TestKit
                     out.Set("allDrawn", pending == 0 && VehicleView::PartsDrawn(a_id) == visible && VehicleView::PiecesDrawn(a_id) == piecesVisible);
                 }
                 out.Set("partsDrawn", static_cast<double>(VehicleView::PartsDrawn(a_id)));
-                out.Set("litGeometry", static_cast<double>(ModelView::LitCount()));  // Skyrim's lit geometry list, all of it
                 out.Set("piecesDrawn", static_cast<double>(VehicleView::PiecesDrawn(a_id)));
             }
             return out;
@@ -1115,22 +1114,17 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddCommand("pr.lit", "[mark=1]",
-                "Skyrim's placed lights' own shape lists (active and shadow lights, all together): lights, lightShapes, duplicates (a shape a light lists twice), stale (shapes no longer in the scene), litGeometry's size (count, stays 0); with "
-                "mark=1 remembered, so later calls say how much they grew since (lightShapesGrown, grown): MSC's models are registered once per load, "
-                "not again when a pooled node comes back, so round trips through the pool don't grow them",
+                "Skyrim's placed lights' own shape lists (active and shadow lights, all together): lights, lightShapes, duplicates (a shape a light "
+                "lists twice: a model registered twice shows up in a light added after it), stale (shapes no longer in the scene); attaches, registered "
+                "and covered (MSC's models registered since the load); with mark=1 remembered, so later calls say how much the lists grew since "
+                "(lightShapesGrown)",
                 [](Call& a_call) -> Json {
-                    static std::size_t mark = 0;
-                    const auto         count = ModelView::LitCount();
-                    if (a_call.Flag("mark")) {
-                        mark = count;
-                    }
                     static std::size_t shapesMark = 0;
                     const auto         lights = ModelView::Lights();
                     if (a_call.Flag("mark")) {
                         shapesMark = lights.shapes;
                     }
-                    return JsonObject{ { "count", static_cast<double>(count) }, { "grown", static_cast<double>(count) - static_cast<double>(mark) },
-                        { "lights", static_cast<double>(lights.lights) }, { "lightShapes", static_cast<double>(lights.shapes) },
+                    return JsonObject{ { "lights", static_cast<double>(lights.lights) }, { "lightShapes", static_cast<double>(lights.shapes) },
                         { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
                         { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
                         { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },

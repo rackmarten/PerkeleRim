@@ -269,7 +269,24 @@
       "seconds": 2
     },
     {
-      "label": "no shape twice in a light's list after three round trips through the pool (a node back from its pool isn't registered again)",
+      "label": "a light added after the three round trips (it takes the registered models now): Kumpo beside the Satsuma, the light at his feet",
+      "cmd": "pr.send",
+      "line": "look SATSUMA(557kg, 248)"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "cmd": "console",
+      "command": "player.placeatme 000B15EE"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 1
+    },
+    {
+      "label": "it lists no shape twice: no part registered twice through the pool",
       "cmd": "pr.lit",
       "expect": [
         "duplicates == 0"
@@ -492,6 +509,49 @@
       "cmd": "pr.lit",
       "expect": [
         "duplicates == 0"
+      ]
+    },
+    {
+      "label": "after the load, the Satsuma over the pit again and held",
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "scene",
+      "presets": "23 clear"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "the bay's lanterns still light it after the load (registered after they were added)",
+      "cmd": "ab",
+      "name": "satsuma-lanterns-after-load",
+      "b": "light off pr.vehicle:satsuma radius=600",
+      "then": "light on",
+      "camera": "top pr.vehicle:satsuma distance=900 near=700",
+      "regions": [
+        {
+          "name": "roof",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,0,110",
+          "worldRadius": 60
+        },
+        {
+          "name": "floor",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,-170,-40",
+          "worldRadius": 50
+        },
+        "all"
+      ],
+      "expect": [
+        "regions.0.delta < -3"
       ]
     },
     {
