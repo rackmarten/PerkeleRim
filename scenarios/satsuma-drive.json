@@ -24,6 +24,8 @@
     { "cmd": "pr.send", "line": "watch 300 battery(Clone) trigger_battery" },
     { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
     { "label": "the parts on it before the drive (MSC's database)", "cmd": "pr.part", "expect": ["installed > 85"] },
+    // MSC seats nobody without a driver's seat (DriveTrigger's Check seat); a build whose seat fell off stops here.
+    { "label": "a driver's seat on it", "cmd": "pr.part", "name": "Seat_Driver", "expect": ["installed == true"] },
     { "cmd": "wait", "seconds": 8 },
     { "label": "the Satsuma before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10", "allDrawn == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
