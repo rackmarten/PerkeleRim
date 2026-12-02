@@ -36,11 +36,13 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void TheBatterysBoltsAreItsOwnAndTheTerminals()
+        public void TheElectricalBoltsAreTheBatterysAndEveryWiringPartsOwn()
         {
-            Assert.That(SatsumaFluids.BatteryBolt("MiscParts/pivot_battery/battery(Clone)/Bolts/BoltPM"));
-            Assert.That(SatsumaFluids.BatteryBolt("Wiring/battery_terminal_plus(xxxxx)/Bolts/BoltPM"));
-            Assert.That(SatsumaFluids.BatteryBolt("MiscParts/radiator(xxxxx)/Bolts/BoltPM"), Is.False);
+            Assert.That(SatsumaFluids.ElectricalBolt("MiscParts/pivot_battery/battery(Clone)/Bolts/BoltPM"));
+            Assert.That(SatsumaFluids.ElectricalBolt("Wiring/Parts/battery_terminal_plus(xxxxx)/Bolts/BoltPM"));
+            Assert.That(SatsumaFluids.ElectricalBolt("Wiring/Parts/wiring_starter(xxxxx)/BoltPM"), "the starter cable's nut: the starter wants WiringStarter bolted");
+            Assert.That(SatsumaFluids.ElectricalBolt("MiscParts/radiator(xxxxx)/Bolts/BoltPM"), Is.False);
+            Assert.That(SatsumaFluids.ElectricalBolt("Wiring/Triggers/StarterBattery/BoltPM"), Is.False, "a wire end's trigger isn't a part");
         }
 
         [Test]

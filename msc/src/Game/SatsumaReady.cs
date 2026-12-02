@@ -82,12 +82,13 @@ namespace PerkeleRim.Game
             log($"satsuma ready: {wired} wire ends connected, {left.Count} still open{(left.Count > 0 ? ": " + string.Join(", ", left.ToArray()) : "")}");
         }
 
-        // The battery's bolts and its cables' clamps' turned all the way in by MSC's TIGHTEN, a stage every 0.35 s.
+        // The battery's bolts and every wiring part's (SatsumaFluids.ElectricalBolt) turned all the way in by MSC's
+        // TIGHTEN, a stage every 0.35 s.
         IEnumerator Tighten(Transform root)
         {
             var bolts = new List<PlayMakerFSM>();
             foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
-                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.BatteryBolt(Path(fsm.transform, root))) bolts.Add(fsm);
+                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.ElectricalBolt(Path(fsm.transform, root))) bolts.Add(fsm);
             for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
             {
                 foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
@@ -95,7 +96,7 @@ namespace PerkeleRim.Game
             }
             var names = new List<string>();
             foreach (var b in bolts) if (b != null) names.Add(b.transform.parent != null && b.transform.parent.parent != null ? b.transform.parent.parent.name : b.name);
-            log($"satsuma ready: {bolts.Count} battery and clamp bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
+            log($"satsuma ready: {bolts.Count} battery and wiring bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
         }
 
         // What MSC's Electrics FSM checks before the key powers anything (SatsumaFluids.ElectricsChecks), as its

@@ -26,8 +26,11 @@ namespace PerkeleRim
         // own bolts and the terminals' (battery_terminal_plus/minus(xxxxx), BoltCheck) want turning in.
         public const string Battery = "battery(Clone)";
         public const string BatteryTrigger = "trigger_battery";
-        public static bool BatteryBolt(string pathBelowCar) =>
-            pathBelowCar != null && (pathBelowCar.IndexOf(Battery + "/", StringComparison.Ordinal) >= 0 || pathBelowCar.IndexOf("battery_terminal", StringComparison.Ordinal) >= 0);
+        // The battery's own bolts and every wiring part's (Wiring/Parts: the battery cables' clamps, the starter cable's
+        // nut): MSC's electrics want both battery cables bolted, its starter the starter cable (WiringStarter Bolted).
+        // They only exist once wired, after "satsuma full" has turned its bolts.
+        public static bool ElectricalBolt(string pathBelowCar) =>
+            pathBelowCar != null && (pathBelowCar.IndexOf(Battery + "/", StringComparison.Ordinal) >= 0 || pathBelowCar.StartsWith("Wiring/Parts/", StringComparison.Ordinal));
 
         // MSC's Electrics FSM (ElectricsPath :: Electrics): what it checks before the key powers anything, each a
         // GameObject variable naming a database object and the bool of its Data FSM. Its starter cranks only once
