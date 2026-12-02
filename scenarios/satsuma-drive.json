@@ -71,8 +71,9 @@
     { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 20 },
     { "cmd": "wait", "seconds": 2 },
     // What the Starter, the fuel line and the battery read at the end of the crank, into MSC's PerkeleRim_fsm_GAME_detail.txt
-    // (its FuelOK, ElectricsOK, CombustionOK; the battery's Removal Bolted1/2), so a car that won't start says why.
-    { "cmd": "pr.send", "line": "dump Car/Starter Engine/Fuel Engine/Combustion pivot_battery Car/Electrics" },
+    // (its FuelOK, ElectricsOK, CombustionOK; the battery's Removal Bolted1/2; the camshaft gear's Angle, the rocker shaft's
+    // wear), so a car that won't start, or stalls, says why. MSC's log has "satsuma ready: camshaft gear at ..." from before.
+    { "cmd": "pr.send", "line": "dump Car/Starter Engine/Fuel Engine/Combustion pivot_battery Car/Electrics DatabaseMotor/CamshaftGear MechanicalWear" },
     { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },

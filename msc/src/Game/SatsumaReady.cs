@@ -56,6 +56,32 @@ namespace PerkeleRim.Game
             log($"satsuma ready: at the end, {BatteryState(root)}");
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
+            log($"satsuma ready: {Camshaft(root)}");
+        }
+
+        // The camshaft gear's angle as MSC's Combustion reads it (its database entry's Data Angle; SatsumaBuild.CamshaftTimed):
+        // logged last, before the scenario cranks, so an untimed engine shows before it starts and stalls.
+        static string Camshaft(Transform root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+            {
+                if (t.name != "camshaft gear(Clone)") continue;
+                foreach (var f in t.GetComponents<PlayMakerFSM>())
+                {
+                    if (f.FsmName != "BoltCheck") continue;
+                    var entry = f.FsmVariables.FindFsmGameObject("db_ThisPart");
+                    if (entry == null || entry.Value == null) break;
+                    foreach (var d in entry.Value.GetComponents<PlayMakerFSM>())
+                    {
+                        if (d.FsmName != "Data") continue;
+                        var angle = d.FsmVariables.FindFsmFloat("Angle");
+                        if (angle == null) break;
+                        return $"camshaft gear at {angle.Value} ({(SatsumaBuild.CamshaftTimed(angle.Value) ? "timed" : "NOT timed, MSC wants 0")})";
+                    }
+                }
+                return "camshaft gear on, its angle not read";
+            }
+            return "no camshaft gear on the car";
         }
 
         // The parts a player buys at Teimo's that the car still lacks (SatsumaFluids.ShopParts), made the way the shop
