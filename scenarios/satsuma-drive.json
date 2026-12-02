@@ -94,6 +94,9 @@
     { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
 
     // Down onto the road, east to the signpost, north toward Whiterun.
+    // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
+    // 17550 -13300): a point on rocks shows here.
+    { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
     // Two points along the left-hand curve to the signpost: autodrive heads for the next point 8 m before it reaches one
     // (Autopilot.Reached), and from 17350 -13820 straight to 17550 -13300 it cut the inside of the curve onto the rocks.
     { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17213 -10941 16259 -8852 15936 -6976 kmh=25" },
