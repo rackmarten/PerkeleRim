@@ -159,6 +159,9 @@ namespace PerkeleRim::HeldDrinkView
         state.node->local.scale = world.scale / sceneScale;
         RE::NiUpdateData update{};
         state.node->Update(update);
+        if (state.world == 1) {
+            ModelView::Follow(state.node.get());  // carried in Kumpo's hand past the lights
+        }
         if (state.world == 1 && state.lit != ModelView::LitEpoch()) {  // in the world's scene, placed: Skyrim's lights take it like the items
             if (ModelView::Lit(state.node.get())) {
                 state.lit = ModelView::LitEpoch();

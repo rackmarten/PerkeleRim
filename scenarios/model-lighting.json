@@ -1,8 +1,8 @@
 // Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), the
-// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van on the
-// garage's pit beside a placed light (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's `look` stood him
-// there: the garage has none of its own); each light put out in an A/B pair of one paused frame (`ab`, `light off` every
-// Skyrim light within reach, held until `light on`), the car has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
+// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van towed
+// onto the garage's pit by the board under the garage's own lights (registered at the handover out of their reach, so the
+// lights only take it through ModelView::Follow); each light put out in an A/B pair of one paused frame (`ab`, `light off`
+// every Skyrim light within reach, held until `light on`), the car has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
 // the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the van's own lamps on) and a
 // save load leave no shape twice in a light's list (after the scene change the models are registered again for the cell,
 // `rehomed`, their shapes first taken out of the lights that lived through it), and after it a new light lights the van. No A/B
@@ -124,35 +124,25 @@
       ]
     },
     {
-      "label": "Kumpo beside the van",
-      "cmd": "pr.send",
-      "line": "look HAYOSIKO"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 2
-    },
-    {
-      "label": "the same light at his feet",
-      "cmd": "console",
-      "command": "player.placeatme 000B15EE"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 1
-    },
-    {
-      "label": "Skyrim's lights near the van",
+      "label": "the garage's own lights by the van, there before the board towed it in",
       "cmd": "probe",
       "kind": "lights",
       "at": "pr.vehicle:van",
       "radius": 400,
       "expect": [
-        "count > 0"
+        "count >= 1"
       ]
     },
     {
-      "label": "the light lights the van: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)",
+      "label": "the van, registered at the handover out of their reach, was registered again once towed into it (Follow), no shape twice",
+      "cmd": "pr.lit",
+      "expect": [
+        "followed > 0",
+        "duplicates == 0"
+      ]
+    },
+    {
+      "label": "the garage's own lights light the van towed in under them: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)",
       "cmd": "ab",
       "name": "van-light",
       "b": "light off pr.vehicle:van radius=400",

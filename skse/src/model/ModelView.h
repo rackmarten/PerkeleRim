@@ -39,6 +39,14 @@ namespace PerkeleRim::ModelView
     // the update hook, as are the lights' lists.
     // a_attached (optional): whether this call registered it (not already registered since the load).
     bool Lit(RE::NiAVObject* a_node, bool* a_attached = nullptr);
+    // For a node that moves on its own (a vehicle's body, Teimo, an item, the held drink in the world),
+    // every frame it is shown and placed: at most every 0.5 s, when the lights whose radius reaches its
+    // bound changed (driven or towed under a lantern, out of one), its shapes are taken out of every
+    // light's list and it is registered again, so the lights in reach now take it and none lists it
+    // twice. Existing lights don't take a registered node that moves into their reach by themselves.
+    // Its parts and pieces below it come along. Main thread only.
+    void Follow(RE::NiAVObject* a_node);
+
     // a_node (shown, below a node whose Lit just registered it) came along with that registration:
     // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
     void Covered(RE::NiAVObject* a_node);
@@ -62,6 +70,8 @@ namespace PerkeleRim::ModelView
                                      // (attaches == registered - covered + rehomed)
         std::size_t stripped = 0;    // shapes taken out of lights' lists before those
         std::size_t kept = 0;        // shapes left in because a list's fence points at them
+        std::size_t followed = 0;    // re-registrations of a mover whose lights changed (counted in attaches)
+        std::size_t freedBytes = 0;  // list items Strip freed, all together (none leaked)
     };
     LightStats Lights();
 
