@@ -29,13 +29,17 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void LuggingInGearItHoldsTheClutchAndGivesGas()
+        public void LuggingInGearItGivesGasAndClutchesOnlyAboutToStall()
         {
             var s = Rolling(0f, 9f);
             s.Rpm = 740f;
             var keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
-            Assert.That(keys, Does.Contain(Autopilot.Clutch), "the built Satsuma stalled on a bump leaving the bay");
-            Assert.That(keys, Does.Contain(Autopilot.Throttle), "gas even above the speed asked for");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle), "gas even above the speed asked for: the built Satsuma stalled on a bump leaving the bay");
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "clutching at 900 it drove in pulses at a walk");
+            s.Rpm = 500f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "about to stall");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
             s.Rpm = 2000f;
             keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
             Assert.That(keys, Does.Not.Contain(Autopilot.Clutch));

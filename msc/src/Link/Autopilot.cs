@@ -18,9 +18,12 @@ namespace PerkeleRim
         public const float SlowFor = 25f * 70f;  // Skyrim units before the last waypoint it slows down from
         public const float Crawl = 8f;           // km/h near the last waypoint
         public const float ClutchOutSeconds = 1.2f;
-        // Engine revs below which, in gear, it holds the clutch down as it gives gas, as a player keeps it from stalling
-        // (the built Satsuma idles at about 1000 and stalled on a bump leaving the bay, the throttle off above the speed).
+        // Engine revs below which, in gear, it gives gas whatever the speed (the built Satsuma idles at about 1000 and
+        // stalled on a bump leaving the bay, the throttle off above the speed asked for), and below which it also holds
+        // the clutch down, about to stall. Clutching at the higher one too, it drove only in pulses at 1 to 2 km/h (at a
+        // walk first gear turns the engine slower than its idle).
         public const float StallRpm = 900f;
+        public const float ClutchRpm = 600f;
 
         public struct Step
         {
@@ -52,11 +55,12 @@ namespace PerkeleRim
             float dx = tx - s.X, dy = ty - s.Y;
             float distance = (float)Math.Sqrt(dx * dx + dy * dy);
             bool lugging = s.Rpm > 0f && s.Rpm < StallRpm && !s.InNeutral;
+            bool dying = lugging && s.Rpm < ClutchRpm;
             if (last && distance <= Reached)
             {
                 keys.Add(Brake);
                 keys.Add(Handbrake);
-                if (lugging) keys.Add(Clutch);  // stopped in gear, the clutch down, so it keeps running
+                if (lugging) keys.Add(Clutch);  // stopping in gear, the clutch down, so it keeps running
                 return keys;
             }
             float turn = Turn(Bearing(s.X, s.Y, tx, ty), s.Heading);
@@ -71,7 +75,7 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            if (s.SinceShift < ClutchOutSeconds || lugging) keys.Add(Clutch);  // let out a moment after the shift; down when lugging
+            if (s.SinceShift < ClutchOutSeconds || dying) keys.Add(Clutch);  // let out a moment after the shift; down about to stall
             if (s.Speed < want || lugging) keys.Add(Throttle);
             else if (s.Speed > want + 5f) keys.Add(Brake);
             return keys;
