@@ -1113,6 +1113,24 @@ namespace PerkeleRim::TestKit
                     return out;
                 });
 
+            SkseTestKit::AddCommand("pr.lit", "[mark=1]",
+                "Skyrim's placed lights' own shape lists (active and shadow lights, all together): lights, lightShapes, duplicates (a shape a light "
+                "lists twice: a model registered twice shows up in a light added after it), stale (shapes no longer in the scene); attaches, registered "
+                "and covered (MSC's models registered since the load); with mark=1 remembered, so later calls say how much the lists grew since "
+                "(lightShapesGrown)",
+                [](Call& a_call) -> Json {
+                    static std::size_t shapesMark = 0;
+                    const auto         lights = ModelView::Lights();
+                    if (a_call.Flag("mark")) {
+                        shapesMark = lights.shapes;
+                    }
+                    return JsonObject{ { "lights", static_cast<double>(lights.lights) }, { "lightShapes", static_cast<double>(lights.shapes) },
+                        { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
+                        { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
+                        { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },
+                        { "covered", static_cast<double>(lights.covered) } };
+                });
+
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.
             SkseTestKit::AddTarget("pr.teimo", "", "Teimo at his stall: his feet, facing the way he looks, MSC's Teimo inside",
                 [](std::string_view) {

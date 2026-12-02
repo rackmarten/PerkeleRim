@@ -20,12 +20,15 @@ namespace PerkeleRim::Teimo
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
 
+        std::vector<RE::NiPointer<RE::NiNode>> retired;  // his nodes replaced (MSC restarted): kept so they are never freed
+
         struct State
         {
             RE::FormID                id = 0;  // his reference, 0 without the ESP
             RE::NiPointer<RE::NiNode> node;
             std::uint32_t             model = 0;
             bool                      shown = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
             RE::NiAVObject*           hiddenRoot = nullptr;  // the 3D his body was hidden in
             std::vector<RE::NiPointer<RE::NiAVObject>> culled;  // the shapes of it we culled (others the game culled stay so)
             float                     hideIn = 0.0f;
@@ -157,7 +160,11 @@ namespace PerkeleRim::Teimo
             if (state.node && state.node->parent) {
                 state.node->parent->DetachChild(state.node.get());
             }
+            if (state.node) {
+                retired.push_back(state.node);  // kept, never freed: hand-built geometry
+            }
             state.node = node;
+            state.lit = 0;
             state.model = model;
             state.shown = false;
             SKSE::log::info("teimo: MSC's Teimo arrived (model {:08X})", model);
@@ -289,6 +296,7 @@ namespace PerkeleRim::Teimo
                 state.node->parent->DetachChild(state.node.get());
             }
             scene->AttachChild(state.node.get(), true);
+            state.lit = 0;
         }
         // His body hidden once his model is up, and again now and then (a head or gear loading late).
         state.hideIn -= a_delta;
@@ -317,6 +325,11 @@ namespace PerkeleRim::Teimo
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
+        if (state.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take him
+            if (ModelView::Lit(state.node.get())) {
+                state.lit = ModelView::LitEpoch();
+            }
+        }
         if (!state.shown) {
             state.shown = true;
             SKSE::log::info("teimo: drawn as MSC's Teimo at ({:.0f},{:.0f},{:.0f}), his Skyrim body hidden", at.x, at.y, at.z);

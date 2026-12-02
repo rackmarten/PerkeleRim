@@ -27,6 +27,7 @@ namespace PerkeleRim::VehicleView
             std::vector<RE::NiNode*>  nodes;      // its ModelNodes, VehicleParts.parts order
             bool                      mismatchLogged = false;
             bool                      shown = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since last attached (ModelView::Lit)
             Lamp                      lamps[(Protocol::kLightBeacon + 1) * 2];  // by kLight* role x 2 (the second for the right headlight), see UpdateLamps
         };
         std::array<View, Protocol::kVehicleCount> views;
@@ -41,6 +42,7 @@ namespace PerkeleRim::VehicleView
             std::uint32_t             model = 0;
             Protocol::AttachedPart    posed{};        // the pose it was last given (PartSets::SamePose)
             bool                      fresh = true;   // built since: posed whatever it says
+            std::uint32_t lit = 0;    // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
         };
         struct Parts
         {
@@ -58,6 +60,7 @@ namespace PerkeleRim::VehicleView
             std::size_t                                                               pooled = 0;  // nodes in pool
         };
         Parts satsumaParts;
+        std::vector<RE::NiPointer<RE::NiNode>> retired;  // vehicle nodes replaced (MSC restarted): kept so they are never freed
 
         // Part nodes built a frame at most: a fully built car arriving at once (a link-up) spreads
         // over a few frames, the rest counting as waiting.
@@ -325,7 +328,7 @@ namespace PerkeleRim::VehicleView
         }
 
         // Built once the vehicle's model has arrived, and again when MSC sent a different one (MSC
-        // restarted: new ids). Nodes are never destroyed (ModelView), an old one is only detached.
+        // restarted: new ids). Nodes are never destroyed (ModelView): an old one is detached and kept (retired).
         bool Load(View& a_view, std::string_view a_name)
         {
             const auto model = ModelView::Find(a_name);
@@ -344,11 +347,15 @@ namespace PerkeleRim::VehicleView
             for (auto& lamp : a_view.lamps) {
                 lamp = Lamp{};
             }
+            if (a_view.node) {
+                retired.push_back(a_view.node);  // kept, never freed: hand-built geometry
+            }
             a_view.node = node;
             a_view.model = model;
             a_view.nodes = std::move(nodes);
             a_view.mismatchLogged = false;
             a_view.shown = false;
+            a_view.lit = 0;  // a new body (MSC restarted): registered with Skyrim's lights once shown
             SKSE::log::info("vehicle view: {} model {:08X} from MSC, {} nodes", a_name, model, a_view.nodes.size());
             return true;
         }
@@ -408,6 +415,22 @@ namespace PerkeleRim::VehicleView
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
+        if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
+            bool attached = false;
+            if (ModelView::Lit(view.node.get(), &attached)) {
+                view.lit = ModelView::LitEpoch();
+                // Its part nodes already under it came along, hidden ones too (counted as registered either way: a part
+                // registered again later would be listed twice by the lights added after).
+                if (attached && a_vehicle == Protocol::kVehicleSatsuma) {
+                    for (auto& [id, part] : satsumaParts.nodes) {
+                        if (part.node->parent == view.node.get()) {
+                            ModelView::Covered(part.node.get());
+                            part.lit = view.lit;
+                        }
+                    }
+                }
+            }
+        }
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
         if (!view.shown) {
@@ -446,6 +469,7 @@ namespace PerkeleRim::VehicleView
                     part.node->parent->DetachChild(part.node.get());
                 }
                 view.node->AttachChild(part.node.get(), true);
+                part.lit = 0;
                 part.fresh = true;  // the new body was updated without it: posed (and updated) below
             }
             parts.under = view.node.get();
@@ -538,6 +562,13 @@ namespace PerkeleRim::VehicleView
             node.SetAppCulled(!visible);
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
+            // Shown and placed, and only once the body is registered this epoch (its registration takes the parts already
+            // under it; a part registered before it would be taken twice).
+            if (visible && part.lit != ModelView::LitEpoch() && view.lit == ModelView::LitEpoch()) {
+                if (ModelView::Lit(part.node.get())) {
+                    part.lit = ModelView::LitEpoch();
+                }
+            }
         }
         if (!changes.gone.empty() || built > swaps || waiting != parts.waiting) {
             SKSE::log::info("vehicle view: Satsuma parts: {} attached and {} moving pieces, {} and {} drawn, {} built, {} taken down, {} waiting for their model, {} nodes pooled, {} set aside",
