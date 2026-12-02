@@ -114,8 +114,8 @@
     // onto the rocks; on longer legs it cut the road north of it too (rocks along its west edge). The northern points are read off a shot
     // from straight above (the road's middle, 17331 -11305 to 16242 -8982).
     { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=25 reach=3" },
-    { "cmd": "wait", "seconds": 15 },
-    // The mixture, the cylinders and the engine's power on the road, into MSC's PerkeleRim_fsm_GAME_detail.txt.
+    { "cmd": "wait", "seconds": 25 },
+    // The mixture, the cylinders and the engine's power on the road (past the curve, on the straight north of it), into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
     { "cmd": "wait", "seconds": 30 },
@@ -128,9 +128,12 @@
     // east of the road (16729 -9175), behind it to the right, so it turns round to the right at a crawl, across the
     // road and that dirt (a rock face beyond it; read off a shot from above), then down the road's middle.
     { "cmd": "pr.send", "line": "autodrive 16729 -9175 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25 reach=3" },
-    { "cmd": "wait", "seconds": 50 },
+    { "cmd": "wait", "seconds": 60 },
     { "cmd": "pr.send", "line": "autodrive off" },
-    { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "fuel > 0", "allDrawn == true"] },
+    // At the ramp's foot (autodrive stops 8 m short of 16201 -13929), still running; the fuel it burned is this fuel
+    // against the one before the drive.
+    { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["engine == true", "fuel > 0", "allDrawn == true", "position.x ~ 16201 +- 800", "position.y ~ -13929 +- 800"] },
     { "label": "back at the ramp", "cmd": "screenshot", "name": "back", "camera": "orbit pr.vehicle:satsuma yaw=180 distance=600 pitch=15" },
     { "label": "the parts on it after the drive (none shaken off)", "cmd": "pr.part", "expect": ["installed > 85"] },
     // The key off (a click on the running ignition is MSC's Motor OFF), then out.
