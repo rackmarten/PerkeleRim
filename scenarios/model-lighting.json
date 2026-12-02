@@ -1,16 +1,14 @@
 // Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), the
-// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van towed
-// onto the garage's pit by the board under the garage's own lights (registered at the handover out of their reach, so the
-// lights only take it through ModelView::Follow); each light put out in an A/B pair of one paused frame (`ab`, `light off`
-// every Skyrim light within reach, held until `light on`), the car has to go darker. `pr.lit` then counts the active and shadow lights' own shape lists: three round trips of
-// the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the van's own lamps on) and a
-// save load leave no shape twice in a light's list (after the scene change the models are registered again for the cell,
-// `rehomed`, their shapes first taken out of the lights that lived through it), and after it a new light lights the van. No A/B
-// after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo, so no camera finds the car the same way twice.
-// The placed lights stay for the session (nothing is saved): run it in a fresh session (`scripts/skytest.ps1 session`).
+// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van on the
+// garage's pit by a light placed after its registration (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's
+// `look` stood him there); each light put out in an A/B pair of one paused frame (`ab`, `light off` every Skyrim light
+// within reach, held until `light on`), the car has to go darker. `pr.lit` counts the active and shadow lights' own shape
+// lists: three round trips of the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the
+// van's own lamps on) and a save load leave no shape twice in a light's list, and after the scene change a light placed by
+// the van lights it. No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Not covered (and not
+// lit): a model moved into the reach of a light that exists already. Run it in a fresh session: the placed lights stay.
 {
   "name": "model-lighting",
-  "continueOnFail": true,
   "steps": [
     {
       "label": "MSC has Kumpo",
@@ -125,69 +123,26 @@
       ]
     },
     {
-      "label": "the garage's own lights by the van, there before the board towed it in",
-      "cmd": "probe",
-      "kind": "lights",
-      "at": "pr.vehicle:van",
-      "radius": 400,
-      "expect": [
-        "count >= 1"
-      ]
+      "label": "Kumpo beside the van, a light at his feet (a light added after the van's registration takes it)",
+      "cmd": "pr.send",
+      "line": "look HAYOSIKO"
     },
     {
-      "label": "the van, registered at the handover out of their reach, was registered again once towed into it (Follow), no shape twice",
-      "cmd": "pr.lit",
-      "expect": [
-        "followed > 0",
-        "duplicates == 0"
-      ]
+      "cmd": "wait",
+      "seconds": 2
     },
     {
-      "label": "record only: the garage's own lights on the van towed in (lights existing then don't take it by themselves)",
-      "cmd": "ab",
-      "name": "van-light",
-      "b": "light off pr.vehicle:van radius=400",
-      "then": "light on",
-      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
-      "regions": [
-        {
-          "name": "near side",
-          "at": "pr.vehicle:van",
-          "offset": "0,-110,70",
-          "worldRadius": 60
-        },
-        {
-          "name": "far side",
-          "at": "pr.vehicle:van",
-          "offset": "0,110,70",
-          "worldRadius": 60
-        },
-        "all"
-      ]
-    },
-    {
-      "label": "experiment: the lights reaching the van removed and added again (they gather the geometry in their reach anew)",
-      "cmd": "pr.relight",
-      "at": "pr.vehicle:van",
-      "radius": 400,
-      "expect": [
-        "relit >= 1"
-      ]
-    },
-    {
-      "label": "the very next frame, for a flicker",
-      "cmd": "screenshot",
-      "name": "van-relit-frame",
-      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330"
+      "cmd": "console",
+      "command": "player.placeatme 000B15EE"
     },
     {
       "cmd": "wait",
       "seconds": 1
     },
     {
-      "label": "after re-adding them the garage's lights light the van: put out, its near side goes darker",
+      "label": "a light placed by the van on the garage's pit lights it: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)",
       "cmd": "ab",
-      "name": "van-light-relit",
+      "name": "van-light",
       "b": "light off pr.vehicle:van radius=400",
       "then": "light on",
       "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
@@ -208,34 +163,6 @@
       ],
       "expect": [
         "regions.0.delta < -3"
-      ]
-    },
-    {
-      "label": "the van called away to Kumpo (out of the garage's lights)",
-      "cmd": "pr.call",
-      "vehicle": "van",
-      "expect": [
-        "drawn == true"
-      ]
-    },
-    {
-      "cmd": "wait",
-      "seconds": 3
-    },
-    {
-      "label": "and towed onto the pit again: followed a second time",
-      "cmd": "pr.garage.board",
-      "what": "vehicles"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 3
-    },
-    {
-      "cmd": "pr.lit",
-      "expect": [
-        "followed >= 2",
-        "duplicates == 0"
       ]
     },
     {
@@ -342,7 +269,7 @@
       "seconds": 2
     },
     {
-      "label": "no shape twice in a light's list: every AttachObject was for a node never registered before (attaches == registered - covered); the lists grow only by nodes built new, as half puts on a different set each time",
+      "label": "no shape twice in a light's list after three round trips through the pool (a node back from its pool isn't registered again)",
       "cmd": "pr.lit",
       "expect": [
         "duplicates == 0"
@@ -446,10 +373,9 @@
       ]
     },
     {
-      "label": "after the scene change the models were registered again for the cell's lights (rehomed), their shapes first taken out of the lights that lived through it (the van's own lamps), so no shape twice in a light's list",
+      "label": "after the scene change no shape twice in a light's list (nothing registered again: the cell's lights, added as it loaded, took the models)",
       "cmd": "pr.lit",
       "expect": [
-        "rehomed > 0",
         "duplicates == 0"
       ]
     },

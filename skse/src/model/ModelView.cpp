@@ -1,8 +1,6 @@
-#include <chrono>
 #include <unordered_map>
 #include <unordered_set>
 #include "model/ModelView.h"
-#include "Ini.h"
 
 #include <DirectXPackedVector.h>
 
@@ -509,149 +507,31 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // Each node Lit registered this epoch (since the last load), with the cell the player was in then. Measured in
-        // game: AttachObject leaves ShadowSceneNode::litGeometry empty and gives the lights the shapes under the node at
-        // that moment, and a light placed later still lights them. A node back from its pool in the same cell isn't
-        // registered again (that would add its shapes once more to every light that has them; the lights' lists hold
-        // them until the light goes). After the player's cell changed (a door, an interior), it is registered again for
-        // that cell's lights, its shapes first taken out of every light's list (Strip), so the lights that live through
-        // the change (the vehicle's own lamps, a torch) don't list them twice. The cell is a form, so a freed cell 3D whose
-        // address comes back isn't taken for the same place. The entry holds the node, and a load moves the held nodes to
-        // a graveyard that is never emptied, so a registered node is never freed (the game's destructors expect geometry
-        // it built itself), nor its address taken by a new node. Main thread only.
-        struct Entry
-        {
-            RE::NiPointer<RE::NiAVObject> node;
-            const RE::TESObjectCELL*      cell = nullptr;
-            std::uint64_t                 lights = 0;   // the lights covering it when registered (LightsKey)
-            double                        next = 0.0;   // Follow looks again from then (seconds, steady clock)
-        };
-        std::unordered_map<RE::NiAVObject*, Entry>  registered;
-        std::vector<RE::NiPointer<RE::NiAVObject>> graveyard;  // held by an earlier epoch: never freed
-        std::uint32_t                              registeredEpoch = 0;
-        std::size_t                                attaches = 0;  // AttachObject calls this epoch
-        std::size_t                                covered = 0;   // nodes counted with a parent's call
-        std::size_t                                rehomed = 0;   // attaches for a node registered before, in another cell
-        std::size_t                                stripped = 0;  // shapes taken out of lights' lists before those
-        std::size_t                                kept = 0;      // shapes left in because a list's fence points at them
-        std::size_t                                followed = 0;  // re-registrations of a mover whose lights changed
-        std::size_t                                freedBytes = 0;   // list items Strip freed (FreeLightListItems=1 only)
-        std::size_t                                leakedBytes = 0;  // list items Strip unlinked and left allocated
-        // How the lights' lists allocate their items isn't settled: CommonLib's NiTPointerAllocator calls NiMalloc, but
-        // declares an AllocNode { next, data, element }, the free-list node of Gamebryo's block pool, not the list's item
-        // { next, prev, element }, so the game's own allocator is likely that pool, and NiFree on one of its items would
-        // corrupt the heap. So Strip leaves unlinked items allocated (24 bytes each), capped: past kLeakCap Follow stops
-        // (a model keeps the lights it had), logged once. PerkeleRim.ini FreeLightListItems=1 frees them with NiFree
-        // instead, for an experiment in a test session only.
-        constexpr std::size_t kLeakCap = 8 * 1024 * 1024;  // about 350,000 items: a built Satsuma under 5 lights is about 500 a follow
-        bool                  capLogged = false;
-
-        bool FreeItems()
-        {
-            static const bool free = Ini::Value("FreeLightListItems") == "1";
-            return free;
-        }
-
-        double Now()
-        {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
-
-        // Which lights' radius reaches a_node's bound right now, as one number (the same set gives the same number, in
-        // any order): the active and shadow lights whose sphere touches the node's world bound.
-        std::uint64_t LightsKey(RE::ShadowSceneNode& a_scene, const RE::NiAVObject& a_node)
-        {
-            const auto&   bound = a_node.worldBound;
-            std::uint64_t key = 0;
-            const auto    add = [&](RE::BSLight* a_light) {
-                auto* light = a_light ? a_light->light.get() : nullptr;
-                if (!light) {
-                    return;
-                }
-                const float reach = light->GetLightRuntimeData().radius.x + bound.radius;
-                if (light->world.translate.GetSquaredDistance(bound.center) > reach * reach) {
-                    return;
-                }
-                auto h = reinterpret_cast<std::uint64_t>(a_light) + 0x9E3779B97F4A7C15ull;  // splitmix64
-                h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
-                h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
-                key += h ^ (h >> 31);
-            };
-            auto& data = a_scene.GetRuntimeData();
-            for (const auto& light : data.activeLights) {
-                add(light.get());
-            }
-            for (const auto& light : data.activeShadowLights) {
-                add(light.get());
-            }
-            return key;
-        }
-
-        // A light's shape list as laid out (NiTPointerList: head, tail, the allocator's count; NodeListT's fence after),
-        // for taking an item out by hand: CommonLib keeps head and tail protected and wraps no removal.
-        struct RawList
-        {
-            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* head;
-            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* tail;
-            std::uint32_t                                    size;  // the allocator's count (its base is empty)
-            std::uint32_t                                    pad;
-            RE::NiTListItem<RE::NiPointer<RE::BSTriShape>>* fence;
-        };
-        static_assert(sizeof(RE::BSLight::NodeListT<RE::NiPointer<RE::BSTriShape>>) == 0x20);
-        static_assert(offsetof(RawList, size) == 0x10 && offsetof(RawList, fence) == 0x18);
-
-        // Takes every shape below a_node out of every active and shadow light's list. The item is unlinked and left
-        // allocated (see kLeakCap; freed with FreeLightListItems=1); one a fence points at is left in (counted in kept).
-        // Only from the update hook on the main thread, where the game itself changes these lists, never while a frame
-        // renders.
-        void Strip(RE::ShadowSceneNode& a_scene, RE::NiAVObject* a_node)
-        {
-            const auto strip = [&](RE::BSLight* a_light) {
-                if (!a_light) {
-                    return;
-                }
-                auto& list = *reinterpret_cast<RawList*>(&a_light->geomList);
-                for (auto* item = list.head; item;) {
-                    auto* next = item->next;
-                    if (item->element && Below(item->element.get(), a_node)) {
-                        if (item == list.fence || item == a_light->geomListFence) {
-                            kept++;
-                        } else {
-                            (item->prev ? item->prev->next : list.head) = item->next;
-                            (item->next ? item->next->prev : list.tail) = item->prev;
-                            item->next = item->prev = nullptr;
-                            item->element.reset();
-                            if (FreeItems()) {
-                                RE::NiFree(item);
-                                freedBytes += sizeof(*item);
-                            } else {
-                                leakedBytes += sizeof(*item);  // see kLeakCap
-                            }
-                            list.size--;
-                            stripped++;
-                        }
-                    }
-                    item = next;
-                }
-            };
-            auto& data = a_scene.GetRuntimeData();
-            for (const auto& light : data.activeLights) {
-                strip(light.get());
-            }
-            for (const auto& light : data.activeShadowLights) {
-                strip(light.get());
-            }
-        }
+        // Each node Lit registered this epoch (since the last load). Measured in game: AttachObject leaves
+        // ShadowSceneNode::litGeometry empty and doesn't give a node to the lights that exist already; a light takes the
+        // registered geometry in its reach when it is added itself (a light placed later, a cell's lights as the cell
+        // loads, a lantern's when it comes back). So a node needs it once per load, also across a cell change, and calling
+        // it again would only add its shapes once more to lights added since. Not covered: a light that exists already
+        // doesn't take a registered model that moves into its reach later (a car driven or towed under a lantern stays
+        // unlit until that lantern is added again); the lights' lists are the engine's, so nothing here edits them. The
+        // entry holds the node, and a load moves the held nodes to a graveyard that is never emptied, so a registered node
+        // is never freed (the game's destructors expect geometry it built itself), nor its address taken by a new node.
+        // Main thread only.
+        std::unordered_map<RE::NiAVObject*, RE::NiPointer<RE::NiAVObject>> registered;
+        std::vector<RE::NiPointer<RE::NiAVObject>>                        graveyard;  // held by an earlier epoch: never freed
+        std::uint32_t                                                     registeredEpoch = 0;
+        std::size_t                                                       attaches = 0;  // AttachObject calls this epoch
+        std::size_t                                                       covered = 0;   // nodes counted with a parent's call
 
         void NewEpoch()
         {
             if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
-                for (auto& [node, entry] : registered) {
-                    graveyard.push_back(std::move(entry.node));
+                for (auto& [node, held] : registered) {
+                    graveyard.push_back(std::move(held));
                 }
                 registered.clear();
                 registeredEpoch = litEpoch;
-                attaches = covered = rehomed = stripped = kept = followed = 0;
+                attaches = covered = 0;
             }
         }
     }
@@ -664,27 +544,18 @@ namespace PerkeleRim::ModelView
         auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* root = player ? player->Get3D() : nullptr;
-        const auto* cell = player ? player->GetParentCell() : nullptr;
-        if (!a_node || !shadow || !root || !root->parent || !cell || !Below(a_node, root->parent)) {
-            return false;  // not under the node the player's 3D hangs in, or no cell yet: asked again
+        if (!a_node || !shadow || !root || !root->parent || !Below(a_node, root->parent)) {
+            return false;  // not under the node the player's 3D hangs in (yet): asked again
         }
         NewEpoch();
-        auto [it, added] = registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), cell });
-        if (!added) {
-            if (it->second.cell == cell) {
-                return true;
-            }
-            it->second.cell = cell;
-            Strip(*shadow, a_node);  // the lights that live through the change mustn't list them twice
-            rehomed++;
+        if (!registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+            return true;
         }
         static int logged = 0;
         const bool log = logged < 20;
         const auto before = log ? Lights().shapes : 0;
         shadow->AttachObject(a_node);
         attaches++;
-        it->second.lights = LightsKey(*shadow, *a_node);
-        it->second.next = Now() + 0.5;
         if (a_attached) {
             *a_attached = true;
         }
@@ -695,85 +566,9 @@ namespace PerkeleRim::ModelView
         return true;
     }
 
-    void Follow(RE::NiAVObject* a_node)
-    {
-        auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (!a_node || !shadow || registeredEpoch != litEpoch) {
-            return;
-        }
-        const auto it = registered.find(a_node);
-        const auto now = Now();
-        if (it == registered.end() || now < it->second.next) {
-            return;
-        }
-        it->second.next = now + 0.5;
-        const auto key = LightsKey(*shadow, *a_node);
-        if (key == it->second.lights) {
-            return;
-        }
-        if (!FreeItems() && leakedBytes >= kLeakCap) {
-            if (!capLogged) {
-                capLogged = true;
-                SKSE::log::warn("model view: {} bytes of light list items left allocated: models no longer follow the lights", leakedBytes);
-            }
-            return;
-        }
-        // Moved into (or out of) a light's reach: the lights take the shapes as they are now, none twice.
-        Strip(*shadow, a_node);
-        shadow->AttachObject(a_node);
-        it->second.lights = key;
-        attaches++;
-        followed++;
-    }
-
-    std::size_t Relight(const RE::NiPoint3& a_at, float a_radius)
-    {
-        auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        if (!shadow) {
-            return 0;
-        }
-        struct Again
-        {
-            RE::NiPointer<RE::NiLight>                   light;
-            RE::ShadowSceneNode::LIGHT_CREATE_PARAMS     params{};
-        };
-        std::vector<Again> again;
-        auto&              data = shadow->GetRuntimeData();
-        const auto take = [&](RE::BSLight* a_light) {
-            auto* light = a_light ? a_light->light.get() : nullptr;
-            if (!light || light->world.translate.GetDistance(a_at) > a_radius + light->GetLightRuntimeData().radius.x) {
-                return;
-            }
-            Again a{ RE::NiPointer<RE::NiLight>(light) };
-            a.params.dynamic = a_light->dynamic;
-            a.params.shadowLight = a_light->IsShadowLight();
-            a.params.portalStrict = a_light->portalStrict;
-            a.params.affectLand = a_light->affectLand;
-            a.params.affectWater = a_light->affectWater;
-            a.params.neverFades = !a_light->lodFade;
-            a.params.sceneGraphIndex = data.sceneGraphIndex;
-            a.params.lensFlareData = a_light->lensFlareData;
-            again.push_back(a);
-        };
-        for (const auto& light : data.activeLights) {
-            take(light.get());
-        }
-        for (const auto& light : data.activeShadowLights) {
-            take(light.get());
-        }
-        for (auto& a : again) {  // gathered first: removing changes the lists walked above
-            shadow->RemoveLight(a.light.get());
-            shadow->AddLight(a.light.get(), a.params);
-        }
-        SKSE::log::info("model view: relit {} lights within {:.0f} of ({:.0f},{:.0f},{:.0f})", again.size(), a_radius, a_at.x, a_at.y, a_at.z);
-        return again.size();
-    }
-
     void Covered(RE::NiAVObject* a_node)
     {
-        auto*       player = RE::PlayerCharacter::GetSingleton();
-        const auto* cell = player ? player->GetParentCell() : nullptr;
-        if (a_node && registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), cell }).second) {
+        if (a_node && registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
             covered++;
         }
     }
@@ -788,12 +583,6 @@ namespace PerkeleRim::ModelView
         stats.attaches = attaches;
         stats.registered = registered.size();
         stats.covered = covered;
-        stats.rehomed = rehomed;
-        stats.stripped = stripped;
-        stats.kept = kept;
-        stats.followed = followed;
-        stats.freedBytes = freedBytes;
-        stats.leakedBytes = leakedBytes;
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;

@@ -325,7 +325,6 @@ namespace PerkeleRim::Teimo
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
-        ModelView::Follow(state.node.get());  // a cell's lights coming and going around him
         if (state.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take him
             if (ModelView::Lit(state.node.get())) {
                 state.lit = ModelView::LitEpoch();

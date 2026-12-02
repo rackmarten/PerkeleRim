@@ -432,7 +432,6 @@ namespace PerkeleRim::VehicleView
                 }
             }
         }
-        ModelView::Follow(view.node.get());  // driven or towed into a light's reach: its parts come along
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
         if (!view.shown) {

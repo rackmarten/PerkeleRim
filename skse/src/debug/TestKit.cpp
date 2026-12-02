@@ -1134,20 +1134,7 @@ namespace PerkeleRim::TestKit
                         { "lightShapesGrown", static_cast<double>(lights.shapes) - static_cast<double>(shapesMark) },
                         { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
                         { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },
-                        { "covered", static_cast<double>(lights.covered) }, { "rehomed", static_cast<double>(lights.rehomed) },
-                        { "stripped", static_cast<double>(lights.stripped) }, { "kept", static_cast<double>(lights.kept) },
-                        { "followed", static_cast<double>(lights.followed) }, { "freedBytes", static_cast<double>(lights.freedBytes) },
-                        { "leakedBytes", static_cast<double>(lights.leakedBytes) } };
-                });
-
-            SkseTestKit::AddCommand("pr.relight", "<at> [radius=400]",
-                "Experiment: every Skyrim light reaching radius around at removed and added again with its own settings "
-                "(ShadowSceneNode::RemoveLight, AddLight), so it gathers the geometry in its reach anew; how many",
-                [](Call& a_call) -> Json {
-                    const auto place = SkseTestKit::Locate(a_call.Text("at"));
-                    const auto count = ModelView::Relight(RE::NiPoint3(static_cast<float>(place.x), static_cast<float>(place.y), static_cast<float>(place.z)),
-                        static_cast<float>(a_call.Number("radius", 400.0)));
-                    return JsonObject{ { "relit", static_cast<double>(count) } };
+                        { "covered", static_cast<double>(lights.covered) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.
