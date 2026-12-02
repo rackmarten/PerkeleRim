@@ -1,5 +1,8 @@
 #include "model/ModelView.h"
 
+#include <unordered_map>
+#include <unordered_set>
+
 #include <DirectXPackedVector.h>
 
 #include "coords.h"
@@ -490,6 +493,127 @@ namespace PerkeleRim::ModelView
             MarkBuild();
         }
     }
+
+    // Whether a_object is a_root or hangs below it.
+    bool Below(const RE::NiAVObject* a_object, const RE::NiAVObject* a_root)
+    {
+        for (auto* p = a_object; p; p = p->parent) {
+            if (p == a_root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    namespace
+    {
+        std::uint32_t litEpoch = 1;
+        // Each node Lit registered this epoch (since the last load). Measured in game: AttachObject leaves
+        // ShadowSceneNode::litGeometry empty and doesn't give a node to the lights that exist already; a light takes the
+        // registered geometry in its reach when it is added itself (a light placed later, a cell's lights as the cell
+        // loads, a lantern's when it comes back). So a node needs it once per load, also across a cell change, and calling
+        // it again would only add its shapes once more to lights added since. Not covered: a light that exists already
+        // doesn't take a registered model that moves into its reach later (a car driven or towed under a lantern stays
+        // unlit until that lantern is added again); the lights' lists are the engine's, so nothing here edits them. The
+        // entry holds the node, and a load moves the held nodes to a graveyard that is never emptied, so a registered node
+        // is never freed (the game's destructors expect geometry it built itself), nor its address taken by a new node.
+        // Main thread only.
+        std::unordered_map<RE::NiAVObject*, RE::NiPointer<RE::NiAVObject>> registered;
+        std::vector<RE::NiPointer<RE::NiAVObject>>                        graveyard;  // held by an earlier epoch: never freed
+        std::uint32_t                                                     registeredEpoch = 0;
+        std::size_t                                                       attaches = 0;  // AttachObject calls this epoch
+        std::size_t                                                       covered = 0;   // nodes counted with a parent's call
+
+        void NewEpoch()
+        {
+            if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
+                for (auto& [node, held] : registered) {
+                    graveyard.push_back(std::move(held));
+                }
+                registered.clear();
+                registeredEpoch = litEpoch;
+                attaches = covered = 0;
+            }
+        }
+    }
+
+    bool Lit(RE::NiAVObject* a_node, bool* a_attached)
+    {
+        if (a_attached) {
+            *a_attached = false;
+        }
+        auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* root = player ? player->Get3D() : nullptr;
+        if (!a_node || !shadow || !root || !root->parent || !Below(a_node, root->parent)) {
+            return false;  // not under the node the player's 3D hangs in (yet): asked again
+        }
+        NewEpoch();
+        if (!registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+            return true;
+        }
+        static int logged = 0;
+        const bool log = logged < 20;
+        const auto before = log ? Lights().shapes : 0;
+        shadow->AttachObject(a_node);
+        attaches++;
+        if (a_attached) {
+            *a_attached = true;
+        }
+        if (log) {
+            logged++;
+            SKSE::log::info("model view: lit {} ({}), the lights' shapes {} -> {}", a_node->name.c_str(), static_cast<const void*>(a_node), before, Lights().shapes);
+        }
+        return true;
+    }
+
+    void Covered(RE::NiAVObject* a_node)
+    {
+        if (a_node && registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+            covered++;
+        }
+    }
+
+    std::uint32_t LitEpoch() { return litEpoch; }
+
+    void OnGameLoaded() { litEpoch++; }
+
+    LightStats Lights()
+    {
+        LightStats stats;
+        stats.attaches = attaches;
+        stats.registered = registered.size();
+        stats.covered = covered;
+        auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!scene) {
+            return stats;
+        }
+        auto&      data = scene->GetRuntimeData();
+        const auto count = [&](RE::BSLight* a_light) {
+            if (!a_light) {
+                return;
+            }
+            stats.lights++;
+            std::unordered_set<const RE::BSTriShape*> seen;
+            for (const auto& shape : a_light->geomList) {
+                stats.shapes++;
+                if (!seen.insert(shape.get()).second) {
+                    stats.duplicates++;
+                }
+                if (!Below(shape.get(), scene)) {
+                    stats.stale++;  // not in the scene: detached, its parent chain stops short
+                }
+            }
+        };
+        for (const auto& light : data.activeLights) {
+            count(light.get());
+        }
+        for (const auto& light : data.activeShadowLights) {
+            count(light.get());
+        }
+        return stats;
+    }
+
 
     RE::NiSourceTexture* Wrap(REX::W32::ID3D11Texture2D* a_texture, REX::W32::ID3D11ShaderResourceView* a_view, std::uint32_t a_width,
         std::uint32_t a_height, std::uint32_t a_mips, const std::string& a_name)
