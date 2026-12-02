@@ -64,9 +64,9 @@ namespace PerkeleRim.Spike
             else OverTarget(text, hoist, load);
         }
 
-        // "hoist aside": rolled 2.2 m to the Satsuma's left, off its lane, as a player pushes it aside to drive out. The bay
-        // stands it in front of the nose with its legs toward the car (SatsumaBay.HoistX), and MSC's hoist weighs 9999 kg: the
-        // car drove into its legs leaving the pit and stalled or crawled past.
+        // "hoist aside": rolled 2.2 m to the Satsuma's left, as a player pushes it out of the way (MSC's hoist weighs 9999 kg:
+        // a car drives into its legs, not through them). The bay stands it beside the lane (SatsumaBay.HoistX), so a drive
+        // out doesn't need this.
         static void Aside(GameObject hoist)
         {
             var car = GameObject.Find(Satsuma);
