@@ -129,6 +129,10 @@ namespace PerkeleRim.Game
         static string Spot(Transform car)
         {
             var parts = new List<string>();
+            var body = car.GetComponent<Rigidbody>();
+            if (body != null)
+                parts.Add($"body {(body.isKinematic ? "kinematic" : "dynamic")}, constraints {body.constraints}, {(body.IsSleeping() ? "asleep" : "awake")}, " +
+                    $"roll {car.eulerAngles.z:0}, pitch {car.eulerAngles.x:0}");
             foreach (var c in car.GetComponents<Component>())
                 if (c != null && (c.GetType().Name == "Drivetrain" || c.GetType().Name.EndsWith("CarController")))
                     parts.Add(c.GetType().Name + " " + Fields(c));
