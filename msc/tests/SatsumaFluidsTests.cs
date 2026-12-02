@@ -74,5 +74,17 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaFluids.ElectricsMissing(new bool?[] { true, true, true, null, true }), Is.EqualTo("the ignition wire (not read)"));
             Assert.That(SatsumaFluids.ElectricsMissing(null), Does.StartWith("the battery in (not read)"));
         }
+
+        [Test]
+        public void TheStarterWantsItsCableBoltedTheGroundAndItself()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var c in SatsumaFluids.StarterChecks) names.Add(c.Object + ":" + c.Bool);
+            Assert.That(names, Is.EqualTo(new[] { "db_Required5:Bolted", "db_Required7:Bolted", "db_Required8:Installed", "db_Required3:Installed" }),
+                "as MSC's Starter FSM reads them in its Wiring state (WiringStarter, WiringBatteryMinus, WiringGround1, Starter)");
+            Assert.That(SatsumaFluids.StarterMissing(new bool?[] { false, true, true, true }), Is.EqualTo("the starter cable bolted"),
+                "the third in-game try: its nut never turned in");
+            Assert.That(SatsumaFluids.StarterMissing(new bool?[] { true, true, true, true }), Is.Empty);
+        }
     }
 }

@@ -61,6 +61,7 @@ namespace PerkeleRim.Protocol
         public const uint VehicleEngine = 0x8;
         public const uint VehicleCranking = 0x10;
         public const uint VehicleElectrics = 0x20;
+        public const uint VehicleStarterWired = 0x40;
         public const uint VehicleHayosiko = 1;
         public const uint VehicleJonnez = 2;
         public const uint VehicleKekmet = 3;

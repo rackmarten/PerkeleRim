@@ -99,16 +99,25 @@ namespace PerkeleRim.Game
             log($"satsuma ready: {bolts.Count} battery and wiring bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
         }
 
-        // What MSC's Electrics FSM checks before the key powers anything (SatsumaFluids.ElectricsChecks), as its
-        // database objects have it now; for the log. The FSM itself only runs with the key on (the ignition's Test
-        // state switches it on), so its ElectricsOK isn't read here.
+        // What MSC's Electrics FSM checks before the key powers anything and its Starter before it cranks
+        // (SatsumaFluids.ElectricsChecks, StarterChecks), as their database objects have it now; for the log. The
+        // Electrics FSM itself only runs with the key on (the ignition's Test state switches it on).
         static string Electrics(Transform root)
         {
-            var t = root.Find(SatsumaFluids.ElectricsPath);
+            var electrics = Read(root, SatsumaFluids.ElectricsPath, "Electrics", SatsumaFluids.ElectricsChecks);
+            var starter = Read(root, SatsumaFluids.StarterPath, "Starter", SatsumaFluids.StarterChecks);
+            var e = electrics == null ? "no Electrics FSM" : SatsumaFluids.ElectricsMissing(electrics);
+            var st = starter == null ? "no Starter FSM" : SatsumaFluids.StarterMissing(starter);
+            return $"{(e.Length == 0 ? "everything it checks there" : "missing " + e)}; starter wiring {(st.Length == 0 ? "all there" : "missing " + st)}";
+        }
+
+        // Those checks' bools as the FSM at path (below the car) names their database objects; null without that FSM.
+        public static bool?[] Read(Transform root, string path, string fsmName, SatsumaFluids.ElectricsCheck[] checks)
+        {
+            var t = root != null ? root.Find(path) : null;
             PlayMakerFSM fsm = null;
-            if (t != null) foreach (var f in t.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Electrics") fsm = f;
-            if (fsm == null) return "nothing (no Electrics FSM)";
-            var checks = SatsumaFluids.ElectricsChecks;
+            if (t != null) foreach (var f in t.GetComponents<PlayMakerFSM>()) if (f.FsmName == fsmName) fsm = f;
+            if (fsm == null) return null;
             var values = new bool?[checks.Length];
             for (int i = 0; i < checks.Length; i++)
             {
@@ -121,8 +130,7 @@ namespace PerkeleRim.Game
                         if (v != null) values[i] = v.Value;
                     }
             }
-            var missing = SatsumaFluids.ElectricsMissing(values);
-            return missing.Length == 0 ? "everything it checks there" : "missing " + missing;
+            return values;
         }
 
         // The wire ends MSC offers now: an active trigger under SATSUMA/Wiring/Triggers whose Assemble FSM

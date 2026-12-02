@@ -1024,6 +1024,7 @@ namespace PerkeleRim.Game
             FillWheels(ref s);
             if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.enabled, Starting());
             if (ElectricsOk()) s.flags |= Wire.VehicleElectrics;
+            if (StarterWired()) s.flags |= Wire.VehicleStarterWired;
             s.fuel = FuelLevel();
         }
 
@@ -1068,6 +1069,21 @@ namespace PerkeleRim.Game
             if (electrics == null || !electrics.gameObject.activeInHierarchy) return false;
             var ok = electrics.FsmVariables.FindFsmBool("ElectricsOK");
             return ok != null && ok.Value;
+        }
+
+        // Everything MSC's Starter checks before it cranks (SatsumaFluids.StarterChecks) met, read once a second;
+        // false for a vehicle without that Starter (all but the Satsuma).
+        bool starterWired;
+        float nextStarterWiredRead;
+        bool StarterWired()
+        {
+            if (car != null && Time.realtimeSinceStartup >= nextStarterWiredRead)
+            {
+                nextStarterWiredRead = Time.realtimeSinceStartup + 1f;
+                var values = SatsumaReady.Read(car, SatsumaFluids.StarterPath, "Starter", SatsumaFluids.StarterChecks);
+                starterWired = values != null && SatsumaFluids.StarterMissing(values).Length == 0;
+            }
+            return starterWired;
         }
 
         // The tank's level for VehicleState, its FSM float looked up once a second until found.

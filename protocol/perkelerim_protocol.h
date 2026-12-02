@@ -170,6 +170,7 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kVehicleEngine = 0x8;     // VehicleState.flags (v62): MSC's engine runs
     inline constexpr std::uint32_t kVehicleCranking = 0x10;  // VehicleState.flags (v62): its starter turns the engine
     inline constexpr std::uint32_t kVehicleElectrics = 0x20;  // VehicleState.flags (v62): MSC's electrics are OK (the Satsuma's)
+    inline constexpr std::uint32_t kVehicleStarterWired = 0x40;  // VehicleState.flags (v62): all its Starter checks before cranking met
 
     inline constexpr std::uint32_t kVehicleHayosiko = 1;  // VehicleState.vehicle: the Hayosiko van
     inline constexpr std::uint32_t kVehicleJonnez = 2;    // VehicleState.vehicle: the Jonnez moped

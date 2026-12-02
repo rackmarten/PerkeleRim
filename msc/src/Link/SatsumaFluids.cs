@@ -51,17 +51,30 @@ namespace PerkeleRim
             new ElectricsCheck { Object = "db_Relay", Bool = "Installed", Name = "the relay" },
         };
 
+        // MSC's Starter FSM (StarterPath :: Starter), its Wiring state once the key is held to start: the starter
+        // cable and the battery's minus cable bolted, the ground wire and the starter in, or it doesn't crank.
+        public const string StarterPath = "CarSimulation/Car/Starter";
+        public static readonly ElectricsCheck[] StarterChecks =
+        {
+            new ElectricsCheck { Object = "db_Required5", Bool = "Bolted", Name = "the starter cable bolted" },
+            new ElectricsCheck { Object = "db_Required7", Bool = "Bolted", Name = "the minus cable bolted" },
+            new ElectricsCheck { Object = "db_Required8", Bool = "Installed", Name = "the ground wire" },
+            new ElectricsCheck { Object = "db_Required3", Bool = "Installed", Name = "the starter" },
+        };
+
         // The checks not met, by name ("" when all are; null for one that couldn't be read, also not met).
-        public static string ElectricsMissing(bool?[] values)
+        public static string Missing(ElectricsCheck[] checks, bool?[] values)
         {
             var missing = new List<string>();
-            for (int i = 0; i < ElectricsChecks.Length; i++)
+            for (int i = 0; i < checks.Length; i++)
             {
                 var v = values != null && i < values.Length ? values[i] : null;
-                if (v != true) missing.Add(ElectricsChecks[i].Name + (v == null ? " (not read)" : ""));
+                if (v != true) missing.Add(checks[i].Name + (v == null ? " (not read)" : ""));
             }
             return string.Join(", ", missing.ToArray());
         }
+        public static string ElectricsMissing(bool?[] values) => Missing(ElectricsChecks, values);
+        public static string StarterMissing(bool?[] values) => Missing(StarterChecks, values);
 
         public static readonly Fill[] Fills =
         {
