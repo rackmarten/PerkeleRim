@@ -51,5 +51,26 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaFluids.NameHas("door right(Clone)", new[] { "door", "left" }), Is.False);
             Assert.That(SatsumaFluids.NameHas("battery(Clone)", new string[0]), Is.False, "no words take nothing off");
         }
+    
+
+        [Test]
+        public void ElectricsWantTheBatteryInAndBothCablesBolted()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var c in SatsumaFluids.ElectricsChecks) names.Add(c.Object + ":" + c.Bool);
+            Assert.That(names, Is.EqualTo(new[] { "db_Battery:Installed", "db_BatteryPlus:Bolted", "db_BatteryMinus:Bolted", "db_IgnitionWire:Installed", "db_Relay:Installed" }),
+                "as MSC's Electrics FSM reads them in its Wiring state");
+        }
+
+        [Test]
+        public void ElectricsMissingNamesWhatIsntMet()
+        {
+            Assert.That(SatsumaFluids.ElectricsMissing(new bool?[] { true, true, true, true, true }), Is.Empty);
+            Assert.That(SatsumaFluids.ElectricsMissing(new bool?[] { false, true, true, true, true }), Is.EqualTo("the battery in"),
+                "the first in-game try: the battery forced on before its plus cable, so MSC never counted it in");
+            Assert.That(SatsumaFluids.ElectricsMissing(new bool?[] { true, false, false, true, true }), Is.EqualTo("the plus cable bolted, the minus cable bolted"));
+            Assert.That(SatsumaFluids.ElectricsMissing(new bool?[] { true, true, true, null, true }), Is.EqualTo("the ignition wire (not read)"));
+            Assert.That(SatsumaFluids.ElectricsMissing(null), Does.StartWith("the battery in (not read)"));
+        }
     }
 }

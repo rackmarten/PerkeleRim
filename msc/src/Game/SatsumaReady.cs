@@ -98,27 +98,30 @@ namespace PerkeleRim.Game
             log($"satsuma ready: {bolts.Count} battery and clamp bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
         }
 
-        // What MSC's Electrics FSM checks before the key powers anything, as its database objects have it now: the
-        // battery in (db_Battery), both cables bolted, the ignition wire and the relay; for the log.
+        // What MSC's Electrics FSM checks before the key powers anything (SatsumaFluids.ElectricsChecks), as its
+        // database objects have it now, and its ElectricsOK; for the log.
         static string Electrics(Transform root)
         {
-            var t = root.Find("CarSimulation/Car/Electrics");
-            if (t == null) return "nothing (no Electrics)";
+            var t = root.Find(SatsumaFluids.ElectricsPath);
             PlayMakerFSM fsm = null;
-            foreach (var f in t.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Electrics") fsm = f;
+            if (t != null) foreach (var f in t.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Electrics") fsm = f;
             if (fsm == null) return "nothing (no Electrics FSM)";
-            var parts = new List<string>();
-            foreach (var check in new[] { "db_Battery:Installed", "db_BatteryPlus:Bolted", "db_BatteryMinus:Bolted", "db_IgnitionWire:Installed", "db_Relay:Installed" })
+            var checks = SatsumaFluids.ElectricsChecks;
+            var values = new bool?[checks.Length];
+            for (int i = 0; i < checks.Length; i++)
             {
-                var bits = check.Split(':');
-                var go = fsm.FsmVariables.FindFsmGameObject(bits[0]);
-                PlayMakerFSM data = null;
-                if (go != null && go.Value != null)
-                    foreach (var f in go.Value.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Data") data = f;
-                var value = data != null ? data.FsmVariables.FindFsmBool(bits[1]) : null;
-                parts.Add($"{bits[0]} {(go != null && go.Value != null ? Path(go.Value.transform, null) : "?")} {bits[1]}={(value != null ? value.Value.ToString() : "?")}");
+                var go = fsm.FsmVariables.FindFsmGameObject(checks[i].Object);
+                if (go == null || go.Value == null) continue;
+                foreach (var f in go.Value.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Data")
+                    {
+                        var v = f.FsmVariables.FindFsmBool(checks[i].Bool);
+                        if (v != null) values[i] = v.Value;
+                    }
             }
-            return string.Join(", ", parts.ToArray());
+            var ok = fsm.FsmVariables.FindFsmBool("ElectricsOK");
+            var missing = SatsumaFluids.ElectricsMissing(values);
+            return $"ElectricsOK {(ok != null ? ok.Value.ToString() : "?")}, {(missing.Length == 0 ? "everything it checks there" : "missing " + missing)}";
         }
 
         // The wire ends MSC offers now: an active trigger under SATSUMA/Wiring/Triggers whose Assemble FSM

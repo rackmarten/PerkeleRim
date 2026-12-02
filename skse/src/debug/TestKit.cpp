@@ -327,7 +327,7 @@ namespace PerkeleRim::TestKit
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
                 { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
                 { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
-                { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 } };
+                { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 }, { "electrics", (a_state.flags & Protocol::kVehicleElectrics) != 0 } };
             if (!std::isnan(a_state.fuel)) {
                 out.Set("fuel", a_state.fuel);  // litres in its tank as MSC has it
             }

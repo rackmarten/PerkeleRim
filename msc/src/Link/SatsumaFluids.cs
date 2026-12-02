@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PerkeleRim
 {
@@ -27,6 +28,37 @@ namespace PerkeleRim
         public const string BatteryTrigger = "trigger_battery";
         public static bool BatteryBolt(string pathBelowCar) =>
             pathBelowCar != null && (pathBelowCar.IndexOf(Battery + "/", StringComparison.Ordinal) >= 0 || pathBelowCar.IndexOf("battery_terminal", StringComparison.Ordinal) >= 0);
+
+        // MSC's Electrics FSM (ElectricsPath :: Electrics): what it checks before the key powers anything, each a
+        // GameObject variable naming a database object and the bool of its Data FSM. Its starter cranks only once
+        // ElectricsOK is true (and the battery's charge is over 97).
+        public const string ElectricsPath = "CarSimulation/Car/Electrics";
+        public struct ElectricsCheck
+        {
+            public string Object;  // the Electrics FSM's GameObject variable
+            public string Bool;    // on that object's Data FSM
+            public string Name;    // for the log
+        }
+        public static readonly ElectricsCheck[] ElectricsChecks =
+        {
+            new ElectricsCheck { Object = "db_Battery", Bool = "Installed", Name = "the battery in" },
+            new ElectricsCheck { Object = "db_BatteryPlus", Bool = "Bolted", Name = "the plus cable bolted" },
+            new ElectricsCheck { Object = "db_BatteryMinus", Bool = "Bolted", Name = "the minus cable bolted" },
+            new ElectricsCheck { Object = "db_IgnitionWire", Bool = "Installed", Name = "the ignition wire" },
+            new ElectricsCheck { Object = "db_Relay", Bool = "Installed", Name = "the relay" },
+        };
+
+        // The checks not met, by name ("" when all are; null for one that couldn't be read, also not met).
+        public static string ElectricsMissing(bool?[] values)
+        {
+            var missing = new List<string>();
+            for (int i = 0; i < ElectricsChecks.Length; i++)
+            {
+                var v = values != null && i < values.Length ? values[i] : null;
+                if (v != true) missing.Add(ElectricsChecks[i].Name + (v == null ? " (not read)" : ""));
+            }
+            return string.Join(", ", missing.ToArray());
+        }
 
         public static readonly Fill[] Fills =
         {

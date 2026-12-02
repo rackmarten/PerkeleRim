@@ -19,7 +19,12 @@
     { "label": "the Satsuma is over its pit", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150"] },
     { "label": "built and bolted as a stock car", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 50"] },
+    // MSC's Electrics OK (VehicleState's electrics flag, its FSM checks about once a second): the battery in, both its
+    // cables bolted, the ignition wire and the relay; without it the key turns on nothing (MSC's log has "satsuma ready:
+    // ... electrics read ..." with what's missing).
     { "label": "filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC's electrics on", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["electrics == true"] },
     { "label": "the parts on it before the drive (MSC's database)", "cmd": "pr.part", "expect": ["installed > 85"] },
     { "label": "the Satsuma before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10", "allDrawn == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },

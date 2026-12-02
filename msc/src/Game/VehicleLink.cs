@@ -162,6 +162,7 @@ namespace PerkeleRim.Game
             drivetrain = go.GetComponent<Drivetrain>();
             levelSent = null;
             starting = null;
+            electricsOk = null;
             wheels = new Transform[WheelModels.Length];
             int found = 0;
             for (int i = 0; i < wheels.Length; i++)
@@ -1022,6 +1023,7 @@ namespace PerkeleRim.Game
             s.velocity[2] = sv.z;
             FillWheels(ref s);
             if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.enabled, Starting());
+            if (ElectricsOk()) s.flags |= Wire.VehicleElectrics;
             s.fuel = FuelLevel();
         }
 
@@ -1046,6 +1048,23 @@ namespace PerkeleRim.Game
                 }
             }
             return starting != null && starting.Value;
+        }
+
+        // MSC's electrics OK (the Satsuma's Electrics FSM's ElectricsOK, SatsumaFluids.ElectricsPath), looked up once
+        // a second until found; false for a vehicle without one.
+        HutongGames.PlayMaker.FsmBool electricsOk;
+        float nextElectricsFind;
+        bool ElectricsOk()
+        {
+            if (electricsOk == null && car != null && Time.realtimeSinceStartup >= nextElectricsFind)
+            {
+                nextElectricsFind = Time.realtimeSinceStartup + 1f;
+                var t = car.Find(SatsumaFluids.ElectricsPath);
+                if (t != null)
+                    foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+                        if (fsm.FsmName == "Electrics") electricsOk = fsm.FsmVariables.FindFsmBool("ElectricsOK");
+            }
+            return electricsOk != null && electricsOk.Value;
         }
 
         // The tank's level for VehicleState, its FSM float looked up once a second until found.
