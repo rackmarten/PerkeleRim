@@ -86,6 +86,9 @@ namespace PerkeleRim.Game
             {
                 released = true;
                 log($"autodrive: parking brake {driven.ReleaseParkingBrake()}");
+                // As it sets off: the tank (its level and what's in it), the mixture and the brakes, so a drive that crawls
+                // says whether it was ours (a starved tank, a brake held) or the road.
+                log($"autodrive: setting off, tank:{driven.TankFloats()}{Cylinders(car)}; {Spot(car)}");
             }
             if (ahead > 0f)
             {
@@ -121,10 +124,12 @@ namespace PerkeleRim.Game
                 log($"autodrive: ({at.x:0},{at.y:0}) heading {step.Heading:0}, {step.Speed:0} km/h, gear {(drivetrain != null ? drivetrain.gear : -1)}, rpm {(drivetrain != null ? drivetrain.rpm : 0f):0}{Cylinders(car)}, to waypoint {index + 1}/{points.Count}");
                 // Revving on the spot (the built Satsuma at 8000 rpm in gear, 0 km/h): what MSC's car simulation has for
                 // its clutch, inputs and each wheel, a few times a drive.
-                if (drivetrain != null && drivetrain.rpm > 2500f && Mathf.Abs(step.Speed) < 1f && spotLogs < 3)
+                bool revving = drivetrain != null && drivetrain.rpm > 2500f && Mathf.Abs(step.Speed) < 1f;
+                bool crawling = drive.Contains(Autopilot.Throttle) && Mathf.Abs(step.Speed) < 3f && Time.time - shiftedAt > 3f;
+                if ((revving || crawling) && spotLogs < 3)
                 {
                     spotLogs++;
-                    log($"autodrive: on the spot: {Spot(car)}");
+                    log($"autodrive: {(revving ? "on the spot" : "crawling with the throttle on")}: tank:{driven.TankFloats()}; {Spot(car)}");
                 }
             }
         }
