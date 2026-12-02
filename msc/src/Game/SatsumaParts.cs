@@ -616,6 +616,7 @@ namespace PerkeleRim.Game
                     if (Array.IndexOf(LastPlaces, fsm.name) >= 0) continue;  // after every pass (below)
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
+                    if (waits == null && fsm.name == CamshaftChainPlace && !CamshaftGearBolted(fsm)) waits = "the camshaft gear on and bolted, to time it";
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
                     tried++;
@@ -888,16 +889,33 @@ namespace PerkeleRim.Game
 
         // MSC times the camshaft by its gear, and only while the timing chain is off: the gear's bolt turned on past
         // tight (its Screw's Rotate sends BoltCheck ADJUST) turns the gear 5 degrees, and Combustion wants it at 0
-        // (SatsumaBuild.CamshaftTimed). Set the player's way as the chain's place comes up: the starter save's gear sat
+        // (SatsumaBuild.CamshaftTimed). Set the player's way once the gear is bolted on, before its chain goes on: the starter save's gear sat
         // at 95, and the engine ran half a second before the worn-through rocker shaft shut it off.
         const string CamshaftChainPlace = "trigger_timing chain";
 
-        IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
+        // The chain's place sits on the gear, so it takes the chain while the gear still lies loose (the first try put the
+        // chain on there, and the gear went on after it, untimed): it waits for the gear on the camshaft and bolted.
+        static bool CamshaftGearBolted(PlayMakerFSM chainPlace)
+        {
+            var data = CamshaftGearData(chainPlace);
+            var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+            var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
+            return installed != null && installed.Value && bolted != null && bolted.Value;
+        }
+
+        // The camshaft gear's database entry (its BoltCheck's db_ThisPart), whose Data holds its Angle.
+        static PlayMakerFSM CamshaftGearData(PlayMakerFSM chainPlace)
         {
             var gear = chainPlace.transform.parent;
             var check = gear != null ? Fsm(gear, "BoltCheck") : null;
             var entry = check != null ? check.FsmVariables.FindFsmGameObject("db_ThisPart") : null;
-            var data = entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
+            return entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
+        }
+
+        IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
+        {
+            var gear = chainPlace.transform.parent;
+            var data = CamshaftGearData(chainPlace);
             var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
             var bolt = gear != null ? gear.Find("Bolts/MaskedCamshaftGear/BoltPM") : null;
             var screw = bolt != null ? Fsm(bolt, "Screw") : null;
