@@ -965,6 +965,16 @@ namespace PerkeleRim.Game
             }
         }
 
+        // A part that left the hand onto a joint (MSC's Assemble added a FixedJoint to the car: the battery) gets its own
+        // body back as MSC's hand lets go of it; held kinematic, the joint holding it to the moving car broke at once and
+        // its Removal, seeing no joint, took it straight back out. Parts MSC hangs without a joint are left as it sets them.
+        void Released(Transform part, Rigidbody body, bool kinematic)
+        {
+            if (body == null || kinematic || !body.isKinematic || part.GetComponent<Joint>() == null) return;
+            body.isKinematic = false;
+            log($"satsuma: {part.name}: on its joint, its body let go of as MSC's hand does");
+        }
+
         // The loose part itself carries a stale Detach the same way (the starter save's battery: in its tray, its Removal
         // went straight to Remove part, and its place back to Check Assembly, which wrote it out of MSC's database).
         void ClearDetach(PlayMakerFSM place, Transform part)
@@ -1070,7 +1080,8 @@ namespace PerkeleRim.Game
             {
                 yield return null;
                 if (probed && fsm != null && !states.EndsWith(fsm.ActiveStateName)) states += " -> " + fsm.ActiveStateName;
-                if (part == null || !part.IsChildOf(pivot) || fsm == null) break;
+                if (part != null && !part.IsChildOf(pivot)) { Released(part, body, kinematic); break; }
+                if (part == null || fsm == null) break;
                 if (i >= 10 && (fsm.ActiveStateName == "Check for Part collision" || Time.realtimeSinceStartup >= until)) break;
             }
             // On: destroyed (its copy switched on) or hung somewhere (a pivot of the car or of a loose block).
