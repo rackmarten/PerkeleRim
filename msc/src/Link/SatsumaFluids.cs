@@ -29,8 +29,6 @@ namespace PerkeleRim
         // The battery's own bolts and every wiring part's (Wiring/Parts: the battery cables' clamps, the starter cable's
         // nut): MSC's electrics want both battery cables bolted, its starter the starter cable (WiringStarter Bolted).
         // They only exist once wired, after "satsuma full" has turned its bolts.
-        public static bool BatteryClamp(string pathBelowCar) =>
-            pathBelowCar != null && pathBelowCar.StartsWith("Wiring/Parts/battery_terminal", StringComparison.Ordinal);
         public static bool ElectricalBolt(string pathBelowCar) =>
             pathBelowCar != null && (pathBelowCar.IndexOf(Battery + "/", StringComparison.Ordinal) >= 0 || pathBelowCar.StartsWith("Wiring/Parts/", StringComparison.Ordinal));
 

@@ -11,9 +11,9 @@ namespace PerkeleRim.Game
     // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
     // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
     // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
-    // whether it starts, from its parts, wiring, fluids and fuel. Wired first, then the battery cables' clamps bolted
-    // (MSC's TIGHTEN), then the battery put on if the build left it off (MSC's own Assembly, as "fit trigger_battery"
-    // does) and bolted; the log says what MSC's Electrics reads then.
+    // whether it starts, from its parts, wiring, fluids and fuel. As a player does it: the battery into its tray if the
+    // build left it out (MSC's own Assembly, as "fit trigger_battery" does), then the wires, then their bolts (MSC's
+    // TIGHTEN); the log says what MSC's Electrics and Starter read then.
     // Also "satsuma remove <words>": the parts on
     // the car with those words in their name taken off through their Removal FSM (the battery, for a car that
     // won't start).
@@ -38,31 +38,20 @@ namespace PerkeleRim.Game
             while (build.MoveNext()) yield return build.Current;
             var root = car();
             if (root == null) { log("satsuma ready: not found"); yield break; }
-            // Wired first: the battery cables' clamps (battery_terminal_plus/minus) only exist once their wires are on,
-            // and MSC's battery place waits for WiringBatteryPlus on and bolted. Then those bolts, then the battery if
-            // the build left it off, then its own bolts. MSC's Electrics wants the battery in, both cables bolted, the
-            // ignition wire and the relay, or the key turns on nothing.
-            var wire = Wire(root);
-            while (wire.MoveNext()) yield return wire.Current;
-            var tighten = Tighten(root);
-            while (tighten.MoveNext()) yield return tighten.Current;
+            // As a player does: the battery into its tray first (MSC's battery place takes it only while neither cable's
+            // clamp is bolted), then every wire (the battery cables' clamps among them), then their bolts, so the battery
+            // hears its cables bolted in MSC's own order. MSC's Electrics wants the battery in, both cables bolted, the
+            // ignition wire and the relay; its Starter the starter cable bolted too.
             if (Below(root, SatsumaFluids.Battery) == null)
             {
                 var steps = fit(new[] { SatsumaFluids.BatteryTrigger });
                 while (steps.MoveNext()) yield return steps.Current;
                 for (int i = 0; i < 30; i++) yield return null;  // a part counts as on once it stayed hung
-                wire = Wire(root);
-                while (wire.MoveNext()) yield return wire.Current;
-                tighten = Tighten(root);
-                while (tighten.MoveNext()) yield return tighten.Current;
             }
-            // The battery counts its cables' clamps as bolted (its Removal's Bolted1/2, Electrics' battery in) only as
-            // they're turned in with it on: clamps bolted before it went on are turned out and in again.
-            if (Below(root, SatsumaFluids.Battery) != null)
-            {
-                var again = Tighten(root, true);
-                while (again.MoveNext()) yield return again.Current;
-            }
+            var wire = Wire(root);
+            while (wire.MoveNext()) yield return wire.Current;
+            var tighten = Tighten(root);
+            while (tighten.MoveNext()) yield return tighten.Current;
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
         }
@@ -120,20 +109,14 @@ namespace PerkeleRim.Game
 
         // The battery's bolts and every wiring part's (SatsumaFluids.ElectricalBolt) turned all the way in by MSC's
         // TIGHTEN, a stage every 0.35 s.
-        // clampsAgain: only the battery cables' clamps, turned all the way out first.
-        IEnumerator Tighten(Transform root, bool clampsAgain = false)
+        IEnumerator Tighten(Transform root)
         {
             var bolts = new List<PlayMakerFSM>();
             foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
             {
                 if (fsm.FsmName != "Screw" || fsm.name != "BoltPM") continue;
                 var path = Path(fsm.transform, root);
-                if (clampsAgain ? SatsumaFluids.BatteryClamp(path) : SatsumaFluids.ElectricalBolt(path)) bolts.Add(fsm);
-            }
-            for (int turn = 0; clampsAgain && turn < 8 && bolts.Count > 0; turn++)
-            {
-                foreach (var b in bolts) if (b != null) b.SendEvent("UNTIGHTEN");
-                yield return new WaitForSeconds(0.35f);
+                if (SatsumaFluids.ElectricalBolt(path)) bolts.Add(fsm);
             }
             for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
             {
@@ -142,7 +125,7 @@ namespace PerkeleRim.Game
             }
             var names = new List<string>();
             foreach (var b in bolts) if (b != null) names.Add(b.transform.parent != null && b.transform.parent.parent != null ? b.transform.parent.parent.name : b.name);
-            log($"satsuma ready: {bolts.Count} {(clampsAgain ? "battery clamp bolts turned out and in again" : "battery and wiring bolts turned in")}{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
+            log($"satsuma ready: {bolts.Count} battery and wiring bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
         }
 
         // What MSC's Electrics FSM checks before the key powers anything and its Starter before it cranks

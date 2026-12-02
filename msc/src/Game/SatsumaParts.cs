@@ -888,6 +888,7 @@ namespace PerkeleRim.Game
                     {
                         var get = action as HutongGames.PlayMaker.Actions.GetFsmBool;
                         if (get == null || get.variableName == null || get.variableName.Value != "Bolted") continue;
+                        if (MustBeOff(state, get)) continue;
                         var target = place.Fsm.GetOwnerDefaultTarget(get.gameObject);
                         if (target == null || (own != null && own.Value == target)) continue;
                         var data = Fsm(target.transform, "Data");
@@ -899,6 +900,21 @@ namespace PerkeleRim.Game
             }
             catch (Exception) { }  // actions not loaded: nothing to wait for
             return null;
+        }
+
+        // A Bolted read that the state wants false (a BoolNoneTrue over it): the battery's place takes the battery only
+        // while neither battery cable's clamp is bolted (its Check shoes), as a player fits it before bolting them.
+        static bool MustBeOff(HutongGames.PlayMaker.FsmState state, HutongGames.PlayMaker.Actions.GetFsmBool get)
+        {
+            if (get.storeValue == null || string.IsNullOrEmpty(get.storeValue.Name)) return false;
+            foreach (var action in state.Actions)
+            {
+                var none = action as HutongGames.PlayMaker.Actions.BoolNoneTrue;
+                if (none == null || none.boolVariables == null) continue;
+                foreach (var b in none.boolVariables)
+                    if (b != null && b.Name == get.storeValue.Name) return true;
+            }
+            return false;
         }
 
         // A place that switches on a copy of its part (ActivateThis, or "<part>(xxxxx)" below the car: the subframe, the

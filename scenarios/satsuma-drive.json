@@ -45,6 +45,9 @@
     // what's missing.
     { "label": "the key on, MSC's electrics on and the starter wired", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["electrics == true", "starterWired == true"] },
+    // Every state change of the battery, the Starter and the fuel line through the crank, in MSC's PerkeleRim_spike.log
+    // ("watch:" lines): what took the battery out or kept the fuel back, if it doesn't start.
+    { "cmd": "pr.send", "line": "watch 40 battery(Clone) Car/Starter Engine/Fuel Combustion" },
     // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK).
     { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 10 },
     { "cmd": "wait", "seconds": 2 },
