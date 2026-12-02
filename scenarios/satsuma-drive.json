@@ -146,6 +146,11 @@
     { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo out", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == false"] },
+    // Left at the ramp's foot, the bay's stand (Skyrim asks for it at every new anchor near the bay) leaves it there: only
+    // a body still where MSC's own save left it goes back over the pit.
+    { "cmd": "pr.garage.ask", "what": "stand" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the stand left it at the ramp's foot", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["position.x > 15500"] },
 
     // Won't start: the battery off, the key cranks nothing.
     { "cmd": "pr.send", "line": "satsuma remove battery" },
