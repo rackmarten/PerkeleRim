@@ -163,6 +163,11 @@ namespace PerkeleRim.Spike
             var points = new System.Collections.Generic.List<Transform>();
             foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
                 if (t.name.StartsWith("_hoist_trigger")) points.Add(t);
+            var t1 = hook.Find("Hooks/Trigger1"); var t2 = hook.Find("Hooks/Trigger2");
+            Transform p1 = null, p2 = null;
+            foreach (var p in points) { if (p.name == "_hoist_trigger1") p1 = p; else if (p.name == "_hoist_trigger2") p2 = p; }
+            if (t1 != null && t2 != null && p1 != null && p2 != null)
+                SpikeLog.Write($"cmd: hoist: the hook's triggers {Vector3.Distance(t1.position, t2.position):0.000} m apart, the block's points {Vector3.Distance(p1.position, p2.position):0.000} m apart ({(p2.position - p1.position).y:0.000} m higher at the second)");
             foreach (var name in new[] { "Hooks/Trigger1", "Hooks/Trigger2" })
             {
                 var h = hook.Find(name);
@@ -181,6 +186,13 @@ namespace PerkeleRim.Spike
                     var pc = near.GetComponent<Collider>();
                     var body = near.GetComponentInParent<Rigidbody>();
                     pointInfo = $"{ItemLink.Path(near)} {best:0.000} m (tag {near.tag}, layer {LayerMask.LayerToName(near.gameObject.layer)}, active {near.gameObject.activeInHierarchy}, collider {(pc != null ? $"{pc.GetType().Name} enabled {pc.enabled} trigger {pc.isTrigger} size {pc.bounds.size}" : "none")}, body {(body != null ? $"{body.name} kinematic {body.isKinematic}" : "none")}, overlap {(hc != null && pc != null && hc.bounds.Intersects(pc.bounds))})";
+                }
+                if (near != null)
+                {
+                    var d = near.position - h.position;
+                    var h1 = hook.Find("Hooks/Trigger1"); var h2 = hook.Find("Hooks/Trigger2");
+                    var along = h1 != null && h2 != null ? Flat(h2.position - h1.position) : Vector3.forward;
+                    SpikeLog.Write($"cmd: hoist: {name} to its nearest point: {d.y:0.000} m up, {Vector3.Dot(d, along):0.000} m along the hook, {Vector3.Dot(d, Vector3.Cross(Vector3.up, along)):0.000} m across");
                 }
                 SpikeLog.Write($"cmd: hoist: {name} (layer {LayerMask.LayerToName(h.gameObject.layer)}, collider {(hc != null ? $"{hc.GetType().Name} enabled {hc.enabled} trigger {hc.isTrigger} size {hc.bounds.size}" : "none")}, active {h.gameObject.activeInHierarchy}): nearest {pointInfo}");
             }
