@@ -168,6 +168,34 @@
       ]
     },
     {
+      "label": "the van called away to Kumpo (out of the garage's lights)",
+      "cmd": "pr.call",
+      "vehicle": "van",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "cmd": "wait",
+      "seconds": 3
+    },
+    {
+      "label": "and towed onto the pit again: followed a second time",
+      "cmd": "pr.garage.board",
+      "what": "vehicles"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 3
+    },
+    {
+      "cmd": "pr.lit",
+      "expect": [
+        "followed >= 2",
+        "duplicates == 0"
+      ]
+    },
+    {
       "label": "half built, the body on its stand and held",
       "cmd": "pr.satsuma",
       "what": "half",

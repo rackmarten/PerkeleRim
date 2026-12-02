@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "model/ModelView.h"
+#include "Ini.h"
 
 #include <DirectXPackedVector.h>
 
@@ -534,7 +535,22 @@ namespace PerkeleRim::ModelView
         std::size_t                                stripped = 0;  // shapes taken out of lights' lists before those
         std::size_t                                kept = 0;      // shapes left in because a list's fence points at them
         std::size_t                                followed = 0;  // re-registrations of a mover whose lights changed
-        std::size_t                                freedBytes = 0;  // list items freed by Strip (never leaked)
+        std::size_t                                freedBytes = 0;   // list items Strip freed (FreeLightListItems=1 only)
+        std::size_t                                leakedBytes = 0;  // list items Strip unlinked and left allocated
+        // How the lights' lists allocate their items isn't settled: CommonLib's NiTPointerAllocator calls NiMalloc, but
+        // declares an AllocNode { next, data, element }, the free-list node of Gamebryo's block pool, not the list's item
+        // { next, prev, element }, so the game's own allocator is likely that pool, and NiFree on one of its items would
+        // corrupt the heap. So Strip leaves unlinked items allocated (24 bytes each), capped: past kLeakCap Follow stops
+        // (a model keeps the lights it had), logged once. PerkeleRim.ini FreeLightListItems=1 frees them with NiFree
+        // instead, for an experiment in a test session only.
+        constexpr std::size_t kLeakCap = 64 * 1024;
+        bool                  capLogged = false;
+
+        bool FreeItems()
+        {
+            static const bool free = Ini::Value("FreeLightListItems") == "1";
+            return free;
+        }
 
         double Now()
         {
@@ -584,8 +600,8 @@ namespace PerkeleRim::ModelView
         static_assert(sizeof(RE::BSLight::NodeListT<RE::NiPointer<RE::BSTriShape>>) == 0x20);
         static_assert(offsetof(RawList, size) == 0x10 && offsetof(RawList, fence) == 0x18);
 
-        // Takes every shape below a_node out of every active and shadow light's list. The item is unlinked and freed as
-        // the list's allocator frees it (NiFree, NiTPointerAllocator); one a fence points at is left in (counted in kept).
+        // Takes every shape below a_node out of every active and shadow light's list. The item is unlinked and left
+        // allocated (see kLeakCap; freed with FreeLightListItems=1); one a fence points at is left in (counted in kept).
         // Only from the update hook on the main thread, where the game itself changes these lists, never while a frame
         // renders.
         void Strip(RE::ShadowSceneNode& a_scene, RE::NiAVObject* a_node)
@@ -605,8 +621,12 @@ namespace PerkeleRim::ModelView
                             (item->next ? item->next->prev : list.tail) = item->prev;
                             item->next = item->prev = nullptr;
                             item->element.reset();
-                            RE::NiFree(item);  // as the list's own allocator frees its items (NiTPointerAllocator)
-                            freedBytes += sizeof(*item);
+                            if (FreeItems()) {
+                                RE::NiFree(item);
+                                freedBytes += sizeof(*item);
+                            } else {
+                                leakedBytes += sizeof(*item);  // see kLeakCap
+                            }
                             list.size--;
                             stripped++;
                         }
@@ -691,6 +711,13 @@ namespace PerkeleRim::ModelView
         if (key == it->second.lights) {
             return;
         }
+        if (!FreeItems() && leakedBytes >= kLeakCap) {
+            if (!capLogged) {
+                capLogged = true;
+                SKSE::log::warn("model view: {} bytes of light list items left allocated: models no longer follow the lights", leakedBytes);
+            }
+            return;
+        }
         // Moved into (or out of) a light's reach: the lights take the shapes as they are now, none twice.
         Strip(*shadow, a_node);
         shadow->AttachObject(a_node);
@@ -723,6 +750,7 @@ namespace PerkeleRim::ModelView
         stats.kept = kept;
         stats.followed = followed;
         stats.freedBytes = freedBytes;
+        stats.leakedBytes = leakedBytes;
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;
