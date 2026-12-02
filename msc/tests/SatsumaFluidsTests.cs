@@ -78,6 +78,16 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ReadyGetsWhatTheStarterSaveLacksFromTheShop()
+        {
+            Assert.That(System.Array.ConvertAll(SatsumaFluids.ShopParts, p => p.Spawner + " x" + p.Count), Is.EqualTo(new[] { "Sparkplug x4", "Alternatorbelt x1" }));
+            var plugs = SatsumaFluids.ShopParts[0];
+            Assert.That(SatsumaFluids.ShopNeeded(plugs, 0), Is.EqualTo(4));
+            Assert.That(SatsumaFluids.ShopNeeded(plugs, 3), Is.EqualTo(1));
+            Assert.That(SatsumaFluids.ShopNeeded(plugs, 6), Is.EqualTo(0), "more than enough already: nothing bought");
+        }
+
+        [Test]
         public void TheStarterWantsItsCableBoltedTheGroundAndItself()
         {
             var names = new System.Collections.Generic.List<string>();

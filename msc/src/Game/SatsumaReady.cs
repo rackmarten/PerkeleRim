@@ -32,6 +32,9 @@ namespace PerkeleRim.Game
         // battery; then the rest here.
         public IEnumerator Ready(Func<Transform> car, IEnumerator build, Func<string[], IEnumerator> fit)
         {
+            var before = car();
+            if (before != null) FromShop(before);
+            for (int i = 0; i < 10; i++) yield return null;  // the new parts settle beside the car
             while (build.MoveNext()) yield return build.Current;
             var root = car();
             if (root == null) { log("satsuma ready: not found"); yield break; }
@@ -62,6 +65,32 @@ namespace PerkeleRim.Game
             }
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
+        }
+
+        // The parts a player buys at Teimo's that the car still lacks (SatsumaFluids.ShopParts), made the way the shop
+        // makes a bought one (ShelfStocker.Spawn), free, and laid beside the car for the build to put on.
+        void FromShop(Transform root)
+        {
+            var got = new List<string>();
+            int n = 0;
+            foreach (var part in SatsumaFluids.ShopParts)
+            {
+                int have = 0;
+                foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
+                    if (t.name == part.Name && t.gameObject.activeInHierarchy && (t.IsChildOf(root) || t.CompareTag("PART"))) have++;
+                int need = SatsumaFluids.ShopNeeded(part, have);
+                for (int i = 0; i < need; i++)
+                {
+                    var made = ShelfStocker.Spawn(part.Spawner, log);
+                    if (made == null) break;
+                    var at = root.position + root.right * 1.6f + root.forward * (0.4f * n++ - 1f) + Vector3.up * 0.8f;
+                    made.transform.position = at;
+                    var body = made.GetComponent<Rigidbody>();
+                    if (body != null) { body.position = at; body.velocity = Vector3.zero; }
+                    got.Add(made.name);
+                }
+            }
+            log(got.Count > 0 ? $"satsuma ready: from the shop: {string.Join(", ", got.ToArray())}" : "satsuma ready: nothing needed from the shop");
         }
 
         // Every wire end MSC offers connected, pass after pass (a wire's far end only shows once its near end is on).

@@ -583,7 +583,9 @@ namespace PerkeleRim.Game
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 StockFromAway(loosePart);
                 int on = 0, tried = 0;
-                foreach (var fsm in Places(carparts, near))
+                var places = Places(carparts, near);
+                var heldBy = HeldBack(places, loosePart, build, stuck);
+                foreach (var fsm in places)
                 {
                     if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
                     var wanted = Wanted(fsm);
@@ -591,6 +593,7 @@ namespace PerkeleRim.Game
                     int id = fsm.GetInstanceID();
                     if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
                     var waits = WaitsFor(fsm);
+                    if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     tried++;
                     var t = new Try();
@@ -837,6 +840,38 @@ namespace PerkeleRim.Game
                 foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
                 log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
             }
+        }
+
+        // Parts that must wait for another to go on first, by their database object, with that other's name: a place
+        // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
+        // gearbox and the inspection cover are, the clutch cover plate once the drive gear is, the pressure plate once
+        // the cover plate is), so while its own part is still off, lies loose and can still go on, they're held back.
+        Dictionary<GameObject, string> HeldBack(List<PlayMakerFSM> places, Dictionary<string, List<Transform>> loosePart, SatsumaBuild build, HashSet<int> stuck)
+        {
+            var held = new Dictionary<GameObject, string>();
+            foreach (var fsm in places)
+            {
+                if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
+                var wanted = Wanted(fsm);
+                if (wanted == null || Loose(loosePart, wanted) == null) continue;
+                int id = fsm.GetInstanceID();
+                if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
+                var own = ThisPart(fsm);
+                var data = own != null ? Fsm(own.transform, "Data") : null;
+                var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+                if (installed != null && installed.Value) continue;
+                foreach (var v in fsm.FsmVariables.GameObjectVariables)
+                    if (v != null && v.Name.StartsWith("db_NotInstalled", StringComparison.Ordinal) && v.Value != null && !held.ContainsKey(v.Value))
+                        held[v.Value] = own != null ? own.name : wanted;
+            }
+            return held;
+        }
+
+        // The database object of the part a place puts on (db_ThisPart, or db_ThisPart1 where it takes a choice).
+        static GameObject ThisPart(PlayMakerFSM place)
+        {
+            var v = place.FsmVariables.FindFsmGameObject("db_ThisPart") ?? place.FsmVariables.FindFsmGameObject("db_ThisPart1");
+            return v != null ? v.Value : null;
         }
 
         // What a place wants on and bolted before its part goes on, or null: every database entry its Assembly FSM reads

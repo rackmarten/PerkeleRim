@@ -78,6 +78,23 @@ namespace PerkeleRim
         public static string ElectricsMissing(bool?[] values) => Missing(ElectricsChecks, values);
         public static string StarterMissing(bool?[] values) => Missing(StarterChecks, values);
 
+        // Parts of a stock car the starter save has none of, which a player buys at Teimo's: "satsuma ready" gets them
+        // the way the shop does (Spawner/CreateItems :: <Spawner>, SPAWNITEM; ShelfStocker.Spawn), free, next to the car.
+        public struct ShopPart
+        {
+            public string Spawner;  // its Spawner/CreateItems FSM
+            public string Name;     // the part it makes, as its place wants it
+            public int Count;       // how many a stock car takes
+        }
+        public static readonly ShopPart[] ShopParts =
+        {
+            new ShopPart { Spawner = "Sparkplug", Name = "spark plug(Clone)", Count = 4 },
+            new ShopPart { Spawner = "Alternatorbelt", Name = "alternator belt(Clone)", Count = 1 },
+        };
+
+        // How many more of a shop part to get: what the car takes, less those already on it or lying loose.
+        public static int ShopNeeded(ShopPart part, int onOrLoose) => Math.Max(0, part.Count - onOrLoose);
+
         public static readonly Fill[] Fills =
         {
             new Fill { Name = "oil", Path = "Database/DatabaseMotor/Oilpan", Fsm = "Data", Variable = "Oil", Amount = 3f },
