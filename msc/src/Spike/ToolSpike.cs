@@ -42,9 +42,10 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: jack: the floor jack under {corner} ({inward:0.##} m in, {back:0.##} m back), its lift pad at {lift.position}, the body above at {Above(lift.position, car.transform)}");
         }
 
-        // "hoist <words>": the engine hoist rolled to the job. With nothing on its hook, the loose part with those words in its
-        // name (block) is set upright on the floor right under the hook, its hoist points (_hoist_trigger1, 2) under the
-        // hook's triggers, for the arm to come down on it. With the block on its hook, the hoist is rolled and turned so the
+        // "hoist <words>": the engine hoist rolled to the job. With nothing on its hook, the part with those words in its name
+        // (block) is lined up under the hook, its hoist points (_hoist_trigger1, 2) under the hook's triggers, for the arm to
+        // come down on it: a loose one set upright on the floor under the hook, one in the car (the Satsuma's) left where
+        // it is and the hoist rolled and turned over it instead. With the block on its hook, the hoist is rolled and turned so the
         // block hangs right above the object with those words in its path (CarMotorPivot: where the block sits in the car),
         // turned as that one is, its height kept.
         public static void Hoist(string text)
@@ -67,13 +68,23 @@ namespace PerkeleRim.Spike
                 { part = body; break; }
             var h1 = hook.Find("Hooks/Trigger1");
             var h2 = hook.Find("Hooks/Trigger2");
-            if (part == null || h1 == null || h2 == null) { SpikeLog.Write($"cmd: hoist: no loose part named {name} with hoist points, or no hook triggers"); return; }
+            var car = GameObject.Find(Satsuma);
+            if (h1 == null || h2 == null) { SpikeLog.Write("cmd: hoist: no hook triggers"); return; }
+            if (part == null || (car != null && part.transform.IsChildOf(car.transform)))
+            {
+                Transform inCar = part != null ? part.transform : null;
+                if (inCar == null && car != null)
+                    foreach (var t0 in car.GetComponentsInChildren<Transform>())
+                        if (t0.name.StartsWith(name, StringComparison.OrdinalIgnoreCase) && FindDeep(t0, "_hoist_trigger1") != null) { inCar = t0; break; }
+                if (inCar == null) { SpikeLog.Write($"cmd: hoist: no part named {name} with hoist points, loose or in the car"); return; }
+                OverPart(hoist, h1, h2, inCar);
+                return;
+            }
             var t = part.transform;
             var b1 = FindDeep(t, "_hoist_trigger1");
             var b2 = FindDeep(t, "_hoist_trigger2");
             // Upright as it sits in the car (MSC parents it to CarMotorPivot with no turn of its own), then turned so its
             // hoist points line up with the hook's.
-            var car = GameObject.Find(Satsuma);
             var pivot = car != null ? FindDeep(car.transform, "CarMotorPivot") : null;
             t.rotation = pivot != null ? pivot.rotation : Quaternion.identity;
             float turn = Vector3.Angle(Flat(b2.position - b1.position), Flat(h2.position - h1.position)) *
@@ -90,6 +101,26 @@ namespace PerkeleRim.Spike
             }
             Still(part.gameObject);
             SpikeLog.Write($"cmd: hoist: {ItemLink.Path(t)} upright under the hook, its hoist points {Vector3.Distance(b1.position, h1.position):0.00} and {Vector3.Distance(b2.position, h2.position):0.00} m from the hook's");
+        }
+
+        // The hoist rolled and turned (about the upright through its hook) so the hook's triggers hang right above the hoist
+        // points of a part that stays where it is (the block in the car), their heights kept.
+        static void OverPart(GameObject hoist, Transform h1, Transform h2, Transform part)
+        {
+            var b1 = FindDeep(part, "_hoist_trigger1");
+            var b2 = FindDeep(part, "_hoist_trigger2");
+            var root = hoist.transform;
+            float turn = Vector3.Angle(Flat(h2.position - h1.position), Flat(b2.position - b1.position)) *
+                         Mathf.Sign(Vector3.Cross(Flat(h2.position - h1.position), Flat(b2.position - b1.position)).y);
+            var spin = Quaternion.AngleAxis(turn, Vector3.up);
+            var about = (h1.position + h2.position) * 0.5f;
+            root.position = about + spin * (root.position - about);
+            root.rotation = spin * root.rotation;
+            var mid = (h1.position + h2.position) * 0.5f;
+            var target = (b1.position + b2.position) * 0.5f;
+            root.position += new Vector3(target.x - mid.x, 0f, target.z - mid.z);
+            Still(hoist);
+            SpikeLog.Write($"cmd: hoist: rolled over {ItemLink.Path(part)} in the car, turned {turn:0} degrees, its hook {((h1.position + h2.position) * 0.5f).y - target.y:0.00} m above the hoist points");
         }
 
         static void OverTarget(string text, GameObject hoist, Transform load)
