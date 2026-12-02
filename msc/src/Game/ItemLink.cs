@@ -200,7 +200,7 @@ namespace PerkeleRim.Game
             foreach (var t in items)
             {
                 if (t == null || t.IsChildOf(player) || (t.position + delta - feet).sqrMagnitude > keep) continue;
-                if (t.root.name == "CARPARTS" || GarageMover.IsBayTool(t)) continue;  // the Satsuma's parts and the bay's tools keep their place in Skyrim themselves (GarageMover)
+                if (t.root.name == "CARPARTS" || GarageMover.UnderBayTool(t)) continue;  // the Satsuma's parts and the bay's tools (the hoist's hook too) keep their place in Skyrim themselves (GarageMover)
                 t.position += delta;
                 var body = t.GetComponent<Rigidbody>();
                 if (body != null)
@@ -290,7 +290,8 @@ namespace PerkeleRim.Game
                 if (GarageMover.IsArticulatedTool(item))
                 {
                     // The floor jack and the engine hoist move inside: the jack's lift, arm and lever, the
-                    // hoist's arm, piston and pump handle, its chain. Every mesh is a piece of its own, posed live.
+                    // hoist's arm, piston and pump handle, its chain. Every mesh is a piece of its own, posed live;
+                    // inactive ones too (the hook's bolts show only once something hangs on it).
                     foreach (var r in item.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         if (entries.Count >= Wire.ItemCapacity) break;

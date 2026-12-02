@@ -33,6 +33,14 @@ namespace PerkeleRim.Game
         // A bay tool: one of SatsumaBay.Tools, a direct child of MSC's ITEMS.
         public static bool IsBayTool(Transform t) => t.parent != null && t.parent == t.root && t.root.name == "ITEMS" && SatsumaBay.ToolIndex(t.name) >= 0;
         // The jack and the hoist: their moving parts drawn piece by piece (ItemLink).
+        // Anything that is part of a bay tool: the tool itself or a body below it (the hoist's hook, a block hung on it).
+        public static bool UnderBayTool(Transform t)
+        {
+            var top = t;
+            while (top.parent != null && top.parent != top.root) top = top.parent;
+            return IsBayTool(top);
+        }
+
         public static bool IsArticulatedTool(Transform t) => IsBayTool(t) && SatsumaBay.Tools[SatsumaBay.ToolIndex(t.name)].Upright;
         const float GroundWait = 20f;
         const float Clearance = 0.02f;   // meters between a part's bottom and the surface it's set on
@@ -465,6 +473,8 @@ namespace PerkeleRim.Game
                 Kept k;
                 bool stale = kept.TryGetValue(body, out k) && k.Stale;  // a restarted MSC's, put away below
                 if (!atHome && !stale && !(fromIsland && onIsland)) { log($"garage: the {tool.Name} is elsewhere ({t.position}), left there"); continue; }
+                var lift = t.Find("Lifter/lift");
+                if (lift != null && lift.localPosition.y > Wire.ToolLiftMoved) { log($"garage: the {tool.Name} is raised (maybe under the car), left there"); continue; }
                 var spot = BayPoint(r, tool.X, tool.Y, 0f);
                 if (tool.Upright) Stand(body, spot, Yaw(r, tool.Along), tool.TiltX);
                 else Place(body, spot, Yaw(r, tool.Along));
@@ -491,6 +501,7 @@ namespace PerkeleRim.Game
                 b.velocity = Vector3.zero;
                 b.angularVelocity = Vector3.zero;
             }
+            if (!body.isKinematic) body.Sleep();  // still on its spot (the hook below stays awake to hang)
         }
 
         // Sets the part on the surface at spot (a board, the floor): lying on its flattest side (round

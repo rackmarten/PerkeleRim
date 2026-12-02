@@ -20,7 +20,8 @@ namespace PerkeleRim
         public const int Size = 52;  // sizeof(ToolState)
 
         // Whether now has to go out after last went: a flag, the anchor or the hook's bolts changed, the lift moved more
-        // than ToolLiftMoved, or the tool or its working point moved more than PartMoved while placed. last null: never
+        // than ToolLiftMoved, or the tool or its working point moved more than PartMoved or it turned more than
+        // HeadingTurned while placed. last null: never
         // sent (or sent again from scratch).
         public static bool ShouldSend(ToolReport? last, ToolReport now)
         {
@@ -31,7 +32,16 @@ namespace PerkeleRim
                 return true;
             if (Math.Abs(l.Lift - now.Lift) > Wire.ToolLiftMoved) return true;
             if ((now.Flags & Wire.ToolPlaced) == 0) return false;
-            return Far(l.Position, now.Position) || Far(l.Point, now.Point);
+            return Far(l.Position, now.Position) || Far(l.Point, now.Point) || Turned(l.Heading, now.Heading);
+        }
+
+        // Turned in place more than HeadingTurned radians, the long way round counted short.
+        public const float HeadingTurned = 0.05f;
+
+        static bool Turned(float a, float b)
+        {
+            double d = Math.Abs(a - b) % (2 * Math.PI);
+            return Math.Min(d, 2 * Math.PI - d) > HeadingTurned;
         }
 
         static bool Far(Vec3 a, Vec3 b)

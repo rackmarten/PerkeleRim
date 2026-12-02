@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using PerkeleRim.Protocol;
 
@@ -85,6 +86,16 @@ namespace PerkeleRim.Tests
             var shaken = jack;
             shaken.Point = new Vec3(jack.Point.x + 5f, jack.Point.y, jack.Point.z);
             Assert.That(ToolReport.ShouldSend(jack, shaken), Is.False);
+
+            var turned = jack;
+            turned.Heading += 0.1f;  // turned in place
+            Assert.That(ToolReport.ShouldSend(jack, turned), Is.True);
+            var wobbled = jack;
+            wobbled.Heading += 0.02f;
+            Assert.That(ToolReport.ShouldSend(jack, wobbled), Is.False);
+            var roundTheBack = jack;
+            roundTheBack.Heading = jack.Heading + 2f * (float)Math.PI - 0.01f;  // the same way, counted the long way round
+            Assert.That(ToolReport.ShouldSend(jack, roundTheBack), Is.False);
 
             var away = jack;
             away.Flags = 0;  // not on the island: where it is says nothing
