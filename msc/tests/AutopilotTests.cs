@@ -38,6 +38,9 @@ namespace PerkeleRim.Tests
             Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "clutching at 900 it drove in pulses at a walk");
             s.Rpm = 500f;
             keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "still pushing at 500 (the bay's front kerb: clutching at 600 it never climbed it)");
+            s.Rpm = 300f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
             Assert.That(keys, Does.Contain(Autopilot.Clutch), "about to stall");
             Assert.That(keys, Does.Contain(Autopilot.Throttle));
             s.Rpm = 2000f;

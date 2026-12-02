@@ -23,9 +23,10 @@ namespace PerkeleRim
         // Engine revs below which, in gear, it gives gas whatever the speed (the built Satsuma idles at about 1000 and
         // stalled on a bump leaving the bay, the throttle off above the speed asked for), and below which it also holds
         // the clutch down, about to stall. Clutching at the higher one too, it drove only in pulses at 1 to 2 km/h (at a
-        // walk first gear turns the engine slower than its idle).
+        // walk first gear turns the engine slower than its idle). Clutching at 600 it never climbed the bay's front kerb
+        // (full throttle, the clutch down, nothing at the wheels); MSC's engine stalls only under 100.
         public const float StallRpm = 900f;
-        public const float ClutchRpm = 600f;
+        public const float ClutchRpm = 350f;
 
         public struct Step
         {
