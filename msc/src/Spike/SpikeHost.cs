@@ -138,6 +138,31 @@ namespace PerkeleRim.Spike
             SpikeLog.Write("cmd: drive: no active vehicle named " + prefix + "* with a DriveTrigger");
         }
 
+        // A vehicle's DriveTrigger :: PlayerTrigger, if it waits in "Press return" (the player in the trigger, not yet in
+        // the seat), gets the "Key DOWN" its GetButtonDown(DrivingMode) sends on Return: MSC's own way into the seat. In
+        // any other state nothing happens, so it's safe after a Return that already took.
+        static void Seat(string prefix)
+        {
+            if (prefix.Length == 0) { SpikeLog.Write("cmd: seat: no vehicle"); return; }
+            foreach (Transform t in FindObjectsOfType<Transform>())
+            {
+                if (t.parent != null || !t.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var child in t.GetComponentsInChildren<Transform>())
+                {
+                    if (child.name != "DriveTrigger") continue;
+                    foreach (var fsm in child.GetComponents<PlayMakerFSM>())
+                    {
+                        if (fsm.FsmName != "PlayerTrigger") continue;
+                        if (fsm.ActiveStateName != "Press return") { SpikeLog.Write($"cmd: seat: {t.name}'s DriveTrigger in {fsm.ActiveStateName}, left alone"); return; }
+                        fsm.SendEvent("Key DOWN");
+                        SpikeLog.Write($"cmd: seat: {t.name}'s DriveTrigger sent Key DOWN, now {fsm.ActiveStateName}");
+                        return;
+                    }
+                }
+            }
+            SpikeLog.Write("cmd: seat: no active vehicle named " + prefix + "* with a DriveTrigger");
+        }
+
         // Teleports MSC's player next to a scene object, for filming MSC itself (the pub, the shop).
         static void Goto(string text)
         {
@@ -1277,6 +1302,9 @@ namespace PerkeleRim.Spike
                         break;
                     case "drive":  // "drive HAYOSIKO": the player into that vehicle's driving trigger (Return then gets in, as a player would)
                         Drive(words.Length > 1 ? words[1] : "");
+                        break;
+                    case "seat":  // "seat SATSUMA": if its driving trigger still waits for Return, what Return does there (a missed key press, for the test kit)
+                        Seat(words.Length > 1 ? words[1] : "");
                         break;
                     case "pocket":  // "pocket Y", "pocket 1"
                         var pocketLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
