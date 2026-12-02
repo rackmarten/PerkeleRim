@@ -38,6 +38,7 @@ namespace PerkeleRim.Game
             while (build.MoveNext()) yield return build.Current;
             var root = car();
             if (root == null) { log("satsuma ready: not found"); yield break; }
+            log($"satsuma ready: after the build, {BatteryState(root)}");
             // As a player does: the battery into its tray first (MSC's battery place takes it only while neither cable's
             // clamp is bolted), then every wire (the battery cables' clamps among them), then their bolts, so the battery
             // hears its cables bolted in MSC's own order. MSC's Electrics wants the battery in, both cables bolted, the
@@ -52,6 +53,7 @@ namespace PerkeleRim.Game
             while (wire.MoveNext()) yield return wire.Current;
             var tighten = Tighten(root);
             while (tighten.MoveNext()) yield return tighten.Current;
+            log($"satsuma ready: at the end, {BatteryState(root)}");
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
         }
@@ -80,6 +82,28 @@ namespace PerkeleRim.Game
                 }
             }
             log(got.Count > 0 ? $"satsuma ready: from the shop: {string.Join(", ", got.ToArray())}" : "satsuma ready: nothing needed from the shop");
+        }
+
+        // How the battery hangs, for the log: MSC's battery Removal takes it straight back out (Remove part: the trigger on
+        // again, the database entry out) the moment it has no FixedJoint, so its joint, what that holds, its body and its
+        // Removal and Use FSMs.
+        static string BatteryState(Transform root)
+        {
+            Transform battery = null;
+            foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
+                if (t.name == SatsumaFluids.Battery && t.gameObject.activeInHierarchy && (battery == null || t.IsChildOf(root))) battery = t;
+            if (battery == null) return "no battery";
+            var joint = battery.GetComponent<FixedJoint>();
+            var body = battery.GetComponent<Rigidbody>();
+            string removal = "none", use = "none";
+            foreach (var f in battery.GetComponents<PlayMakerFSM>())
+            {
+                if (f.FsmName == "Removal") removal = $"{(f.enabled ? "on" : "off")} in '{f.ActiveStateName}'";
+                if (f.FsmName == "Use") { var i = f.FsmVariables.FindFsmBool("Installed"); use = $"in '{f.ActiveStateName}', Installed {(i != null ? i.Value.ToString() : "?")}"; }
+            }
+            return $"battery under {(battery.parent != null ? battery.parent.name : "nothing")}, tag {battery.tag}, " +
+                $"joint {(joint == null ? "none" : "to " + (joint.connectedBody != null ? joint.connectedBody.name : "the world") + $", breaks at {joint.breakForce}")}, " +
+                $"body {(body == null ? "none" : (body.isKinematic ? "kinematic" : "dynamic"))}, Removal {removal}, Use {use}";
         }
 
         // Every wire end MSC offers connected, pass after pass (a wire's far end only shows once its near end is on).

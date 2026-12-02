@@ -146,10 +146,9 @@ namespace PerkeleRim.Spike
             SpikeLog.Write("cmd: drive: no active vehicle named " + prefix + "* with a DriveTrigger");
         }
 
-        // A vehicle's DriveTrigger :: PlayerTrigger, for a Return that didn't take: waiting for the player (he slid out of
-        // the trigger), he's put back in it as "drive" does; then, once it waits in "Press return", it gets the "Key DOWN"
-        // its GetButtonDown(DrivingMode) sends on Return: MSC's own way into the seat. In any other state (in the car)
-        // nothing happens, so it's safe after a Return that already took.
+        // Into a vehicle's driver's seat the way Return takes the player there: its DriveTrigger :: PlayerTrigger waiting
+        // for him, he's put in it as "drive" does; then, the moment it waits in "Press return", it gets the "Key DOWN" its
+        // GetButtonDown(DrivingMode) sends on Return. In any other state (already in the car) nothing happens.
         IEnumerator Seat(string prefix)
         {
             if (prefix.Length == 0) { SpikeLog.Write("cmd: seat: no vehicle"); yield break; }
