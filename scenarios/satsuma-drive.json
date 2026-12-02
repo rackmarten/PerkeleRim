@@ -22,7 +22,7 @@
     // (another full pass after the battery went on left MSC's Electrics reading the battery as out).
     { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
     { "label": "the parts on it before the drive (MSC's database)", "cmd": "pr.part", "expect": ["installed > 85"] },
-    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "wait", "seconds": 8 },
     { "label": "the Satsuma before the drive", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 10", "allDrawn == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
 
@@ -45,7 +45,8 @@
     // what's missing.
     { "label": "the key on, MSC's electrics on and the starter wired", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["electrics == true", "starterWired == true"] },
-    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 6 },
+    // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK).
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 10 },
     { "cmd": "wait", "seconds": 2 },
     { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },

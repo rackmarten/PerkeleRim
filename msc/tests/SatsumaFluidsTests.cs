@@ -43,6 +43,8 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaFluids.ElectricalBolt("Wiring/Parts/wiring_starter(xxxxx)/BoltPM"), "the starter cable's nut: the starter wants WiringStarter bolted");
             Assert.That(SatsumaFluids.ElectricalBolt("MiscParts/radiator(xxxxx)/Bolts/BoltPM"), Is.False);
             Assert.That(SatsumaFluids.ElectricalBolt("Wiring/Triggers/StarterBattery/BoltPM"), Is.False, "a wire end's trigger isn't a part");
+            Assert.That(SatsumaFluids.BatteryClamp("Wiring/Parts/battery_terminal_minus(xxxxx)/Bolts/BoltPM"));
+            Assert.That(SatsumaFluids.BatteryClamp("Wiring/Parts/wiring_starter(xxxxx)/BoltPM"), Is.False);
         }
 
         [Test]

@@ -53,6 +53,13 @@ namespace PerkeleRim.Game
                 tighten = Tighten(root);
                 while (tighten.MoveNext()) yield return tighten.Current;
             }
+            // The battery counts its cables' clamps as bolted (its Removal's Bolted1/2, Electrics' battery in) only as
+            // they're turned in with it on: clamps bolted before it went on are turned out and in again.
+            if (Below(root, SatsumaFluids.Battery) != null)
+            {
+                var again = Tighten(root, true);
+                while (again.MoveNext()) yield return again.Current;
+            }
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
         }
@@ -84,11 +91,21 @@ namespace PerkeleRim.Game
 
         // The battery's bolts and every wiring part's (SatsumaFluids.ElectricalBolt) turned all the way in by MSC's
         // TIGHTEN, a stage every 0.35 s.
-        IEnumerator Tighten(Transform root)
+        // clampsAgain: only the battery cables' clamps, turned all the way out first.
+        IEnumerator Tighten(Transform root, bool clampsAgain = false)
         {
             var bolts = new List<PlayMakerFSM>();
             foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
-                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.ElectricalBolt(Path(fsm.transform, root))) bolts.Add(fsm);
+            {
+                if (fsm.FsmName != "Screw" || fsm.name != "BoltPM") continue;
+                var path = Path(fsm.transform, root);
+                if (clampsAgain ? SatsumaFluids.BatteryClamp(path) : SatsumaFluids.ElectricalBolt(path)) bolts.Add(fsm);
+            }
+            for (int turn = 0; clampsAgain && turn < 8 && bolts.Count > 0; turn++)
+            {
+                foreach (var b in bolts) if (b != null) b.SendEvent("UNTIGHTEN");
+                yield return new WaitForSeconds(0.35f);
+            }
             for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
             {
                 foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
@@ -96,7 +113,7 @@ namespace PerkeleRim.Game
             }
             var names = new List<string>();
             foreach (var b in bolts) if (b != null) names.Add(b.transform.parent != null && b.transform.parent.parent != null ? b.transform.parent.parent.name : b.name);
-            log($"satsuma ready: {bolts.Count} battery and wiring bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
+            log($"satsuma ready: {bolts.Count} {(clampsAgain ? "battery clamp bolts turned out and in again" : "battery and wiring bolts turned in")}{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
         }
 
         // What MSC's Electrics FSM checks before the key powers anything and its Starter before it cranks
