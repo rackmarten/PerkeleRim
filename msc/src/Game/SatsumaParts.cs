@@ -947,52 +947,25 @@ namespace PerkeleRim.Game
         // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
         // gearbox and the inspection cover are, the clutch cover plate once the drive gear is, the pressure plate once
         // the cover plate is), so while its own part is still off, lies loose and can still go on, they're held back.
-        // And while it is on with a bolt not all the way in: what goes on after it covers its bolts (the gearbox hid the
-        // clutch cover plate's six, and the car revved in gear without moving), so they're turned in first.
         Dictionary<GameObject, string> HeldBack(List<PlayMakerFSM> places, Dictionary<string, List<Transform>> loosePart, SatsumaBuild build, HashSet<int> stuck)
         {
             var held = new Dictionary<GameObject, string>();
             foreach (var fsm in places)
             {
                 if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
+                var wanted = Wanted(fsm);
+                if (wanted == null || Loose(loosePart, wanted) == null) continue;
+                int id = fsm.GetInstanceID();
+                if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
                 var own = ThisPart(fsm);
                 var data = own != null ? Fsm(own.transform, "Data") : null;
                 var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
-                if (installed != null && installed.Value)
-                {
-                    if (!BoltsOut(fsm)) continue;
-                }
-                else
-                {
-                    var wanted = Wanted(fsm);
-                    if (wanted == null || Loose(loosePart, wanted) == null) continue;
-                    int id = fsm.GetInstanceID();
-                    if (!build.ShouldTry(id) || stuck.Contains(id)) continue;
-                }
-                var name = own != null ? own.name : Wanted(fsm);
+                if (installed != null && installed.Value) continue;
                 foreach (var v in fsm.FsmVariables.GameObjectVariables)
                     if (v != null && v.Name.StartsWith("db_NotInstalled", StringComparison.Ordinal) && v.Value != null && !held.ContainsKey(v.Value))
-                        held[v.Value] = name;
+                        held[v.Value] = own != null ? own.name : wanted;
             }
             return held;
-        }
-
-        // Whether the part a place put on the car (its Part, Part1) has a bolt of its own, showing, not all the way in.
-        bool BoltsOut(PlayMakerFSM place)
-        {
-            foreach (var key in new[] { "Part", "Part1" })
-            {
-                var v = place.FsmVariables.FindFsmGameObject(key);
-                if (v == null || v.Value == null || !v.Value.activeInHierarchy || car == null || !v.Value.transform.IsChildOf(car)) continue;
-                var part = v.Value.transform;
-                foreach (var f in part.GetComponentsInChildren<PlayMakerFSM>())
-                {
-                    if (f.FsmName != "Screw" || !SatsumaModel.IsBolt(f.name) || Owner(f.transform, part) != part) continue;
-                    var stage = f.FsmVariables.FindFsmInt("Stage");
-                    if (stage != null && stage.Value < 8) return true;
-                }
-            }
-            return false;
         }
 
         // Whether a place already has its part (SatsumaBuild.AlreadyOn): its database entry installed, or the part its
