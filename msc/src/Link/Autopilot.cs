@@ -27,6 +27,12 @@ namespace PerkeleRim
         // (full throttle, the clutch down, nothing at the wheels); MSC's engine stalls only under 100.
         public const float StallRpm = 900f;
         public const float ClutchRpm = 350f;
+        // Slow (under SlipBelow km/h) and wanting to go faster, in gear: as a driver climbs a step from a crawl, full gas
+        // and the clutch slipped to hold the revs about SlipRpm (down below it, let out above it, every frame: MSC smooths
+        // its clutch input, so that is a partly let-out clutch), not the revs sagging to the floor. A step in the bay's
+        // floor stopped the built Satsuma at 8 km/h in first gear about half the time; letting the revs sag, it stalled.
+        public const float SlipBelow = 5f;
+        public const float SlipRpm = 1700f;
 
         public struct Step
         {
@@ -78,8 +84,10 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            if (s.SinceShift < ClutchOutSeconds || dying) keys.Add(Clutch);  // let out a moment after the shift; down about to stall
-            if (s.Speed < want || lugging) keys.Add(Throttle);
+            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f;
+            bool slip = climbing && s.Rpm < SlipRpm;
+            if (s.SinceShift < ClutchOutSeconds || dying || slip) keys.Add(Clutch);  // let out after the shift; slipped climbing; down about to stall
+            if (s.Speed < want || lugging || climbing) keys.Add(Throttle);
             else if (s.Speed > want + 5f) keys.Add(Brake);
             return keys;
         }
