@@ -35,7 +35,16 @@
     { "cmd": "pr.send", "line": "seat SATSUMA" },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
-    // Twice: right after sitting down MSC still turns the view to the seat's, and the first gaze lands on the dashboard.
+    // The choke half out, as a cold Satsuma wants (MSC's Mixture: air-fuel ratio Mixture x 14.7 with Mixture divided by
+    // 1 + the choke; none ran lean at about 22 and stalled at once, full flooded it at about 11): the left button held on
+    // it raises it 0.03 a frame, so 0.4 s is about 0.6. Twice the gaze: right after sitting down MSC still turns the view.
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the choke", "cmd": "pr.lookat", "expect": ["text contains CHOKE"] },
+    { "label": "the choke half out", "cmd": "pr.key", "key": 323, "seconds": 0.4 },
+    { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
@@ -54,8 +63,8 @@
     // Every state change of the battery, the Starter and the fuel line through the crank, in MSC's PerkeleRim_spike.log
     // ("watch:" lines): what took the battery out or kept the fuel back, if it doesn't start.
     { "cmd": "pr.send", "line": "watch 40 battery(Clone) Car/Starter Engine/Fuel Combustion" },
-    // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK).
-    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 10 },
+    // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK: about 7 s from dry).
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 14 },
     { "cmd": "wait", "seconds": 2 },
     // What the Starter, the fuel line and the battery read at the end of the crank, into MSC's PerkeleRim_fsm_GAME_detail.txt
     // (its FuelOK, ElectricsOK, CombustionOK; the battery's Removal Bolted1/2), so a car that won't start says why.
