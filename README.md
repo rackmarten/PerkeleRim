@@ -119,7 +119,6 @@ No dates, just intentions. What comes next depends a lot on what people enjoy, s
 
 **Next**
 
-- **The Satsuma in the garage**: it comes over from My Summer Car, body and parts, Kumpo bolts it together in the garage outside Whiterun, turns the key (it may not start) and drives it down to the Whiterun road.
 - **Teimo in Riverwood**: he turns up with a makeshift stall, starting from scratch, and talks to Kumpo in Finnish the way he does in My Summer Car.
 
 **Later, maybe**
