@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Skyrim's lanterns, torches and candlelight now light My Summer Car's vehicles, the Satsuma's parts, items and Teimo where they stand, not only the floor and walls around them: in the garage at night the cars no longer look flat. A car driven or towed, or an item carried, under a lantern that was already lit stays unlit for now.
+- The Satsuma bay's lanterns now light the Satsuma on its stand at night, not only the floor and walls around it, as Skyrim's lights do for its own objects. Not yet for the van or other vehicles in the garage, for a car moved under a lantern, and only faintly after loading a save while there.
 - My Summer Car no longer freezes for seconds when the games link up (each time Skyrim or My Summer Car starts). It used to read each vehicle's model for Skyrim in one frame, two seconds and more for the van or the Gifu, and a key pressed meanwhile was lost; it now reads them a little every frame, and much faster. The vehicles show in Skyrim once their model is there, as before.
 
 ## [0.2.2] - 2026-11-23

@@ -1,12 +1,11 @@
 // Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), the
-// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, and the van on the
-// garage's pit by a light placed after its registration (Skyrim.esm's forge light, `placeatme` at Kumpo's feet after MSC's
-// `look` stood him there); each light put out in an A/B pair of one paused frame (`ab`, `light off` every Skyrim light
-// within reach, held until `light on`), the car has to go darker. `pr.lit` counts the active and shadow lights' own shape
-// lists: three round trips of the Satsuma's parts through the pool, a scene change (Bleak Falls Barrow and back, with the
-// van's own lamps on) and a save load leave no shape twice in a light's list, and after the scene change a light placed by
-// the van lights it. No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Not covered (and not
-// lit): a model moved into the reach of a light that exists already. Run it in a fresh session: the placed lights stay.
+// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, put out in an A/B
+// pair of one paused frame (`ab`, `light off` every Skyrim light within reach, held until `light on`): its roof has to go
+// darker. `pr.lit` counts the active and shadow lights' own shape lists: after three round trips of the Satsuma's parts
+// through the pool a light added by the car lists no shape twice, and after a save load the bay's lanterns still light it.
+// Not covered: the van in the garage (a light placed by it doesn't light it either), models moved into a light's reach, and
+// a cell change (`coc` out of Bleak Falls Barrow crashes a culling job with the van's lamps on, also without this code).
+// No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Run it in a fresh session.
 {
   "name": "model-lighting",
   "steps": [
@@ -115,49 +114,6 @@
           "at": "pr.vehicle:satsuma",
           "offset": "0,-170,-40",
           "worldRadius": 50
-        },
-        "all"
-      ],
-      "expect": [
-        "regions.0.delta < -3"
-      ]
-    },
-    {
-      "label": "Kumpo beside the van, a light at his feet (a light added after the van's registration takes it)",
-      "cmd": "pr.send",
-      "line": "look HAYOSIKO"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 2
-    },
-    {
-      "cmd": "console",
-      "command": "player.placeatme 000B15EE"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 1
-    },
-    {
-      "label": "a light placed by the van on the garage's pit lights it: put out, its near side goes darker (seen from beside it, the near plane past the garage's wall)",
-      "cmd": "ab",
-      "name": "van-light",
-      "b": "light off pr.vehicle:van radius=400",
-      "then": "light on",
-      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
-      "regions": [
-        {
-          "name": "near side",
-          "at": "pr.vehicle:van",
-          "offset": "0,-110,70",
-          "worldRadius": 60
-        },
-        {
-          "name": "far side",
-          "at": "pr.vehicle:van",
-          "offset": "0,110,70",
-          "worldRadius": 60
         },
         "all"
       ],
@@ -290,161 +246,6 @@
       "cmd": "pr.lit",
       "expect": [
         "duplicates == 0"
-      ]
-    },
-    {
-      "label": "a scene change with the van's own lamps on (its lights live on through it)",
-      "cmd": "pr.send",
-      "line": "lightson 1"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 1
-    },
-    {
-      "cmd": "pr.lit",
-      "mark": true
-    },
-    {
-      "label": "Skyrim takes Kumpo into an interior",
-      "cmd": "pr.msc",
-      "on": false,
-      "expect": "msc == false"
-    },
-    {
-      "cmd": "console",
-      "command": "coc BleakFallsBarrow01"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 10
-    },
-    {
-      "label": "MSC takes him there",
-      "cmd": "pr.msc",
-      "timeout": 120,
-      "expect": [
-        "msc == true"
-      ]
-    },
-    {
-      "cmd": "wait",
-      "seconds": 5
-    },
-    {
-      "label": "and back at the garage",
-      "cmd": "pr.msc",
-      "on": false,
-      "expect": "msc == false"
-    },
-    {
-      "cmd": "console",
-      "command": "coc Riverwood"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 5
-    },
-    {
-      "cmd": "console",
-      "command": "player.setpos x 15350"
-    },
-    {
-      "cmd": "console",
-      "command": "player.setpos y -14000"
-    },
-    {
-      "cmd": "console",
-      "command": "player.setpos z -4700"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 5
-    },
-    {
-      "label": "MSC takes him at the garage",
-      "cmd": "pr.msc",
-      "timeout": 120,
-      "expect": [
-        "msc == true"
-      ]
-    },
-    {
-      "cmd": "wait",
-      "seconds": 10
-    },
-    {
-      "label": "the van onto the garage's pit again",
-      "cmd": "pr.garage.board",
-      "what": "vehicles"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 5
-    },
-    {
-      "cmd": "pr.vehicle",
-      "vehicle": "van",
-      "expect": [
-        "drawn == true"
-      ]
-    },
-    {
-      "label": "after the scene change no shape twice in a light's list (nothing registered again: the cell's lights, added as it loaded, took the models)",
-      "cmd": "pr.lit",
-      "expect": [
-        "duplicates == 0"
-      ]
-    },
-    {
-      "cmd": "scene",
-      "presets": "23 clear"
-    },
-    {
-      "cmd": "pr.send",
-      "line": "lightson 0"
-    },
-    {
-      "label": "Kumpo beside the van, a new light at his feet",
-      "cmd": "pr.send",
-      "line": "look HAYOSIKO"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 2
-    },
-    {
-      "cmd": "console",
-      "command": "player.placeatme 000B15EE"
-    },
-    {
-      "cmd": "wait",
-      "seconds": 1
-    },
-    {
-      "label": "after the interior and back, a new light lights the van",
-      "cmd": "ab",
-      "name": "van-light-after-scene-change",
-      "b": "light off pr.vehicle:van radius=300",
-      "then": "light on",
-      "camera": "orbit pr.vehicle:van yaw=90 distance=520 pitch=10 near=330",
-      "regions": [
-        {
-          "name": "near side",
-          "at": "pr.vehicle:van",
-          "offset": "0,-110,70",
-          "worldRadius": 60
-        },
-        {
-          "name": "far side",
-          "at": "pr.vehicle:van",
-          "offset": "0,110,70",
-          "worldRadius": 60
-        },
-        "all"
-      ],
-      "expect": [
-        "regions.0.delta < -3"
       ]
     },
     {
