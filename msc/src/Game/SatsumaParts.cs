@@ -617,6 +617,7 @@ namespace PerkeleRim.Game
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
+                    if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
                     tried++;
                     var t = new Try();
                     foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
@@ -883,6 +884,41 @@ namespace PerkeleRim.Game
                 foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
                 log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
             }
+        }
+
+        // MSC times the camshaft by its gear, and only while the timing chain is off: the gear's bolt turned on past
+        // tight (its Screw's Rotate sends BoltCheck ADJUST) turns the gear 5 degrees, and Combustion wants it at 0
+        // (SatsumaBuild.CamshaftTimed). Set the player's way as the chain's place comes up: the starter save's gear sat
+        // at 95, and the engine ran half a second before the worn-through rocker shaft shut it off.
+        const string CamshaftChainPlace = "trigger_timing chain";
+
+        IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
+        {
+            var gear = chainPlace.transform.parent;
+            var check = gear != null ? Fsm(gear, "BoltCheck") : null;
+            var entry = check != null ? check.FsmVariables.FindFsmGameObject("db_ThisPart") : null;
+            var data = entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
+            var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
+            var bolt = gear != null ? gear.Find("Bolts/MaskedCamshaftGear/BoltPM") : null;
+            var screw = bolt != null ? Fsm(bolt, "Screw") : null;
+            if (angle == null || screw == null)
+            {
+                log($"satsuma: full: the camshaft gear's {(angle == null ? "angle" : "bolt")} not found, left untimed");
+                yield break;
+            }
+            float from = angle.Value;
+            int turns = 0;
+            turning = true;
+            // Up to 8 turns to bring the bolt tight, then a stage a turn on past it.
+            for (; turns < 8 + SatsumaBuild.CamshaftTurns && !SatsumaBuild.CamshaftTimed(angle.Value) && car != null; turns++)
+            {
+                screw.SendEvent("TIGHTEN");
+                for (float next = Time.realtimeSinceStartup + TurnEvery; Time.realtimeSinceStartup < next; ) yield return null;
+            }
+            turning = false;
+            log(SatsumaBuild.CamshaftTimed(angle.Value)
+                ? $"satsuma: full: camshaft timed, its gear from {from} to {angle.Value} in {turns} turns of its bolt"
+                : $"satsuma: full: camshaft gear still at {angle.Value} after {turns} turns of its bolt (from {from}): the engine won't run long");
         }
 
         // Places fitted only after every pass, the heavy work done: the battery's joint broke (MSC took it back out)

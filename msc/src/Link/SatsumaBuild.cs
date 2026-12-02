@@ -52,6 +52,14 @@ namespace PerkeleRim
         public static bool AlreadyOn(bool? installed, int placesWithThatEntry, bool partOnCar) =>
             (installed == true && placesWithThatEntry == 1) || partOnCar;
 
+        // Whether the camshaft gear's angle (its database entry's Angle) is what MSC's Combustion wants: 0, give or take
+        // the 1 its FloatCompare allows. At 5 it spits and at -5 it backfires; anything else is "Break", the valves on the
+        // pistons, and every combustion cycle takes 5.5 off the rocker shaft's wear until Powertrain shuts the engine off.
+        public static bool CamshaftTimed(float angle) => System.Math.Abs(angle) <= 1f;
+
+        // Turns of the gear (5 degrees a turn) before timing gives up: a whole round and some.
+        public const int CamshaftTurns = 80;
+
         public bool ShouldTry(int id)
         {
             var p = Get(id);

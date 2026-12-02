@@ -107,5 +107,17 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaBuild.AlreadyOn(true, 4, true), Is.True, "a sharing place whose own part is on the car");
             Assert.That(SatsumaBuild.AlreadyOn(true, 0, false), Is.False, "places not counted (outside full): only the part on the car says so");
         }
+
+        [Test]
+        public void TheCamshaftIsTimedAtZeroAsCombustionReadsIt()
+        {
+            Assert.That(SatsumaBuild.CamshaftTimed(0f));
+            Assert.That(SatsumaBuild.CamshaftTimed(1f), "its FloatCompare's tolerance");
+            Assert.That(SatsumaBuild.CamshaftTimed(5f), Is.False, "spits");
+            Assert.That(SatsumaBuild.CamshaftTimed(-5f), Is.False, "backfires");
+            Assert.That(SatsumaBuild.CamshaftTimed(95f), Is.False, "the in-game try: the starter save's gear at 95, the rocker shaft worn through in seconds");
+            Assert.That(SatsumaBuild.CamshaftTimed(360f), Is.False, "a full turn reads 360, not 0, to Combustion");
+            Assert.That(SatsumaBuild.CamshaftTurns * 5, Is.GreaterThanOrEqualTo(360), "a whole round of the gear");
+        }
     }
 }
