@@ -56,9 +56,10 @@ namespace PerkeleRim.Tests
         [Test]
         public void SlowAndWantingToGoItRevsAndSlipsTheClutchAsADriverClimbsAStep()
         {
-            // The bay's floor step: in first gear at a crawl, the revs falling.
+            // The bay's floor step: in first gear at a crawl, losing speed.
             var s = Rolling(0f, 2f);
             s.Rpm = 1200f;
+            s.Accel = -2f;
             var keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
             Assert.That(keys, Does.Contain(Autopilot.Throttle));
             Assert.That(keys, Does.Contain(Autopilot.Clutch), "under the slip revs: the clutch down so they rise");
@@ -66,6 +67,12 @@ namespace PerkeleRim.Tests
             keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
             Assert.That(keys, Does.Contain(Autopilot.Throttle));
             Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "over them: let out, the car pushed");
+            // Gaining speed at a crawl on a flat road: the clutch stays out (slipping there, it crept at 4 km/h).
+            s.Rpm = 1200f;
+            s.Accel = 1.5f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "speeding up: no slipping");
             // Rolling at speed, the same revs: no slipping (only below SlipBelow).
             s = Rolling(0f, 10f);
             s.Rpm = 1200f;

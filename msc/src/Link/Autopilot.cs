@@ -27,10 +27,11 @@ namespace PerkeleRim
         // (full throttle, the clutch down, nothing at the wheels); MSC's engine stalls only under 100.
         public const float StallRpm = 900f;
         public const float ClutchRpm = 350f;
-        // Slow (under SlipBelow km/h) and wanting to go faster, in gear: as a driver climbs a step from a crawl, full gas
+        // Slow (under SlipBelow km/h), losing speed and wanting to go faster, in gear: as a driver climbs a step from a crawl, full gas
         // and the clutch slipped to hold the revs about SlipRpm (down below it, let out above it, every frame: MSC smooths
         // its clutch input, so that is a partly let-out clutch), not the revs sagging to the floor. A step in the bay's
         // floor stopped the built Satsuma at 8 km/h in first gear about half the time; letting the revs sag, it stalled.
+        // Only while it loses speed: slipping at any crawl, it held the revs up and crept at 4 km/h on a flat road.
         public const float SlipBelow = 5f;
         public const float SlipRpm = 1700f;
 
@@ -42,6 +43,7 @@ namespace PerkeleRim
             public bool InNeutral;      // MSC's gearbox in neutral
             public float SinceShift;    // seconds since it shifted into first, large when it didn't
             public float Rpm;           // the engine's revs, 0 when not known (no clutch for it then)
+            public float Accel;         // km/h a second along its forward (negative losing speed), 0 when not known
         }
 
         // The heading (degrees, Skyrim's: 0 north, clockwise) from (x, y) toward (tx, ty).
@@ -84,7 +86,7 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f;
+            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && s.Accel < 0f;
             bool slip = climbing && s.Rpm < SlipRpm;
             if (s.SinceShift < ClutchOutSeconds || dying || slip) keys.Add(Clutch);  // let out after the shift; slipped climbing; down about to stall
             if (s.Speed < want || lugging || climbing) keys.Add(Throttle);

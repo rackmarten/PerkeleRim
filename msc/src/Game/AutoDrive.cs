@@ -30,6 +30,7 @@ namespace PerkeleRim.Game
         float ahead;  // meters ahead for the waypoint the next Apply sets, 0 = none
         bool released;  // the parking brake let off for this drive
         int spotLogs;  // "revving on the spot" detail lines logged this drive
+        float lastSpeed, accel;  // km/h along its forward, last frame; its change a second, smoothed
         float reach = Autopilot.Reached;  // how near a waypoint counts as passed ("reach=" meters)
 
         public AutoDrive(Action<string> log)
@@ -108,8 +109,12 @@ namespace PerkeleRim.Game
                 Speed = body != null ? Vector3.Dot(body.velocity, f) * 3.6f : 0f,
                 InNeutral = neutral,
                 SinceShift = Time.time - shiftedAt,
+                Accel = accel,
                 Rpm = drivetrain != null ? drivetrain.rpm : 0f,
             };
+            if (Time.deltaTime > 0f) accel = Mathf.Lerp(accel, (step.Speed - lastSpeed) / Time.deltaTime, 0.1f);  // over ~10 frames
+            lastSpeed = step.Speed;
+            step.Accel = accel;
             index = Autopilot.Next(points, index, step.X, step.Y, reach, step.Heading);
             bool last = index == points.Count - 1;
             var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed);
