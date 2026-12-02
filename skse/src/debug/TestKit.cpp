@@ -751,7 +751,7 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.satsuma", "[what]",
                 "The Satsuma (MSC has it on foot): here brings it in front of Kumpo as MSC has it built, half puts half its parts on through "
-                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a stock car, its engine and wheels in, from the parts at MSC's home or on the island, bare takes every part with a Removal FSM off; answers once "
+                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a stock car, its engine and wheels in, from the parts at MSC's home or on the island (full noengine: its engine built on its block but left loose, for the hoist), bare takes every part with a Removal FSM off; answers once "
                 "it is drawn and its parts have settled (every part on it drawn from its model, nothing changed for 2 s), as pr.vehicle satsuma",
                 [](Call& a_call) -> Step {
                     RequireMsc();
@@ -759,10 +759,10 @@ namespace PerkeleRim::TestKit
                     if (what.empty()) {
                         what = "here";
                     }
-                    if (what != "here" && what != "half" && what != "full" && what != "bare") {
-                        throw Error("what is here, half, full or bare");
+                    if (what != "here" && what != "half" && what != "full" && what != "full noengine" && what != "bare") {
+                        throw Error("what is here, half, full, full noengine or bare");
                     }
-                    a_call.DefaultTimeout(what == "full" ? 900.0 : 180.0);
+                    a_call.DefaultTimeout(what.starts_with("full") ? 900.0 : 180.0);
                     struct Seen
                     {
                         bool          sent = false;
