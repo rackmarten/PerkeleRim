@@ -97,7 +97,8 @@
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
     // Out along the lane line (the car straddles the pit) and halfway down the ramp, slowly.
-    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 kmh=8" },
+    // At 12 km/h: the hall's front kerb wants the car to reach it rolling (at 8 it stopped against it).
+    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 kmh=12" },
     { "cmd": "wait", "seconds": 25 },
     // Moved off the pit toward the ramp (it sits at x 14229): a running engine alone passed once with the car revving
     // in gear on the spot.
