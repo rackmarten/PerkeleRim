@@ -28,7 +28,7 @@
     { "cmd": "pr.send", "line": "drive SATSUMA" },
     { "cmd": "wait", "frames": 30 },
     { "label": "Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
-    { "cmd": "wait", "frames": 60 },
+    { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
@@ -73,7 +73,7 @@
     { "cmd": "wait", "seconds": 3 },
     { "label": "the key turned off", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
     { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
-    { "cmd": "wait", "frames": 60 },
+    { "cmd": "wait", "seconds": 3 },
 
     // Won't start: the battery off, the key cranks nothing.
     { "cmd": "pr.send", "line": "satsuma remove battery" },
@@ -81,7 +81,7 @@
     { "cmd": "pr.send", "line": "drive SATSUMA" },
     { "cmd": "wait", "frames": 30 },
     { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
-    { "cmd": "wait", "frames": 60 },
+    { "cmd": "wait", "seconds": 3 },
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.key", "key": 323, "seconds": 0.2 },

@@ -11,8 +11,9 @@ namespace PerkeleRim.Game
     // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
     // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
     // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
-    // whether it starts, from its parts, wiring, fluids and fuel. The battery goes on first if the build left it off
-    // (MSC's own Assembly, as "fit trigger_battery" does), its bolts and the terminals' turned in by MSC's TIGHTEN.
+    // whether it starts, from its parts, wiring, fluids and fuel. Wired first, then the battery cables' clamps bolted
+    // (MSC's TIGHTEN), then the battery put on if the build left it off (MSC's own Assembly, as "fit trigger_battery"
+    // does) and bolted; the log says what MSC's Electrics reads then.
     // Also "satsuma remove <words>": the parts on
     // the car with those words in their name taken off through their Removal FSM (the battery, for a car that
     // won't start).
@@ -34,22 +35,31 @@ namespace PerkeleRim.Game
             while (build.MoveNext()) yield return build.Current;
             var root = car();
             if (root == null) { log("satsuma ready: not found"); yield break; }
+            // Wired first: the battery cables' clamps (battery_terminal_plus/minus) only exist once their wires are on,
+            // and MSC's battery place waits for WiringBatteryPlus on and bolted. Then those bolts, then the battery if
+            // the build left it off, then its own bolts. MSC's Electrics wants the battery in, both cables bolted, the
+            // ignition wire and the relay, or the key turns on nothing.
+            var wire = Wire(root);
+            while (wire.MoveNext()) yield return wire.Current;
+            var tighten = Tighten(root);
+            while (tighten.MoveNext()) yield return tighten.Current;
             if (Below(root, SatsumaFluids.Battery) == null)
             {
                 var steps = fit(new[] { SatsumaFluids.BatteryTrigger });
                 while (steps.MoveNext()) yield return steps.Current;
                 for (int i = 0; i < 30; i++) yield return null;  // a part counts as on once it stayed hung
+                wire = Wire(root);
+                while (wire.MoveNext()) yield return wire.Current;
+                tighten = Tighten(root);
+                while (tighten.MoveNext()) yield return tighten.Current;
             }
-            var battery = Below(root, SatsumaFluids.Battery);
-            var bolts = new List<PlayMakerFSM>();
-            foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
-                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.BatteryBolt(Path(fsm.transform, root))) bolts.Add(fsm);
-            for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
-            {
-                foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
-                yield return new WaitForSeconds(0.35f);
-            }
-            log($"satsuma ready: battery {(battery != null ? "on the car" : "not on the car (none loose at home or on the island?)")}, {bolts.Count} of its and its terminals' bolts turned in");
+            log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
+            Fill(root);
+        }
+
+        // Every wire end MSC offers connected, pass after pass (a wire's far end only shows once its near end is on).
+        IEnumerator Wire(Transform root)
+        {
             int wired = 0;
             for (int pass = 0; pass < WiringPasses; pass++)
             {
@@ -70,7 +80,45 @@ namespace PerkeleRim.Game
             var left = new List<string>();
             foreach (var fsm in WireEnds(root)) left.Add(fsm.transform.parent.name + "/" + fsm.name);
             log($"satsuma ready: {wired} wire ends connected, {left.Count} still open{(left.Count > 0 ? ": " + string.Join(", ", left.ToArray()) : "")}");
-            Fill(root);
+        }
+
+        // The battery's bolts and its cables' clamps' turned all the way in by MSC's TIGHTEN, a stage every 0.35 s.
+        IEnumerator Tighten(Transform root)
+        {
+            var bolts = new List<PlayMakerFSM>();
+            foreach (var fsm in root.GetComponentsInChildren<PlayMakerFSM>(false))
+                if (fsm.FsmName == "Screw" && fsm.name == "BoltPM" && SatsumaFluids.BatteryBolt(Path(fsm.transform, root))) bolts.Add(fsm);
+            for (int turn = 0; turn < 8 && bolts.Count > 0; turn++)
+            {
+                foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
+                yield return new WaitForSeconds(0.35f);
+            }
+            var names = new List<string>();
+            foreach (var b in bolts) if (b != null) names.Add(b.transform.parent != null && b.transform.parent.parent != null ? b.transform.parent.parent.name : b.name);
+            log($"satsuma ready: {bolts.Count} battery and clamp bolts turned in{(names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "")}");
+        }
+
+        // What MSC's Electrics FSM checks before the key powers anything, as its database objects have it now: the
+        // battery in (db_Battery), both cables bolted, the ignition wire and the relay; for the log.
+        static string Electrics(Transform root)
+        {
+            var t = root.Find("CarSimulation/Car/Electrics");
+            if (t == null) return "nothing (no Electrics)";
+            PlayMakerFSM fsm = null;
+            foreach (var f in t.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Electrics") fsm = f;
+            if (fsm == null) return "nothing (no Electrics FSM)";
+            var parts = new List<string>();
+            foreach (var check in new[] { "db_Battery:Installed", "db_BatteryPlus:Bolted", "db_BatteryMinus:Bolted", "db_IgnitionWire:Installed", "db_Relay:Installed" })
+            {
+                var bits = check.Split(':');
+                var go = fsm.FsmVariables.FindFsmGameObject(bits[0]);
+                PlayMakerFSM data = null;
+                if (go != null && go.Value != null)
+                    foreach (var f in go.Value.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Data") data = f;
+                var value = data != null ? data.FsmVariables.FindFsmBool(bits[1]) : null;
+                parts.Add($"{bits[0]} {(go != null && go.Value != null ? Path(go.Value.transform, null) : "?")} {bits[1]}={(value != null ? value.Value.ToString() : "?")}");
+            }
+            return string.Join(", ", parts.ToArray());
         }
 
         // The wire ends MSC offers now: an active trigger under SATSUMA/Wiring/Triggers whose Assemble FSM
