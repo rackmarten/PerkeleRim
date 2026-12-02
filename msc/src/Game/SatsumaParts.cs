@@ -394,8 +394,9 @@ namespace PerkeleRim.Game
             return Building(AssembleSteps(triggers));
         }
 
-        // A spike command's steps with PartSetBuilding set meanwhile, however it ends.
-        IEnumerator Building(IEnumerator steps)
+        // A spike command's steps with PartSetBuilding set meanwhile, however it ends ("satsuma ready" wraps all of
+        // its own in it, so the test kit's pr.satsuma answers once the fill is done too).
+        public IEnumerator Building(IEnumerator steps)
         {
             buildingAt = Time.realtimeSinceStartup;
             while (steps.MoveNext())
