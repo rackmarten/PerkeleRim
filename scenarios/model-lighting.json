@@ -9,6 +9,7 @@
 // lit): a model moved into the reach of a light that exists already. Run it in a fresh session: the placed lights stay.
 {
   "name": "model-lighting",
+  "continueOnFail": true,
   "steps": [
     {
       "label": "MSC has Kumpo",
@@ -163,6 +164,14 @@
       ],
       "expect": [
         "regions.0.delta < -3"
+      ]
+    },
+    {
+      "label": "the van, towed far from where it was registered, was registered again where it stands (experiment: its bound refreshed first)",
+      "cmd": "pr.lit",
+      "expect": [
+        "moved > 0",
+        "duplicates == 0"
       ]
     },
     {

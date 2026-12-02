@@ -37,6 +37,12 @@ namespace PerkeleRim::ModelView
     // so a registered node is never freed. Main thread only, as are the scene's lists.
     // a_attached (optional): whether this call registered it (not already registered since the load).
     bool Lit(RE::NiAVObject* a_node, bool* a_attached = nullptr);
+    // Experiment: a registered node that moved more than 300 units from where it was registered (a
+    // vehicle towed, an item carried) gets its world data and bound refreshed and is registered again
+    // there. Logs the bound before and after (whether it was stale). Every frame it is shown. Main
+    // thread only.
+    void Moved(RE::NiAVObject* a_node);
+
     // a_node (shown, below a node whose Lit just registered it) came along with that registration:
     // counted as registered too, so its own Lit (say, back from its pool) doesn't add its shapes again.
     void Covered(RE::NiAVObject* a_node);
@@ -55,7 +61,8 @@ namespace PerkeleRim::ModelView
         std::size_t stale = 0;
         std::size_t attaches = 0;    // AttachObject calls since the load
         std::size_t registered = 0;  // nodes registered or covered since the load
-        std::size_t covered = 0;     // of the registered, counted with a parent's call (attaches == registered - covered)
+        std::size_t covered = 0;     // of the registered, counted with a parent's call
+        std::size_t moved = 0;       // registered again after moving away (attaches == registered - covered + moved)
     };
     LightStats Lights();
 

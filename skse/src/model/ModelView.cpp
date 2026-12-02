@@ -518,21 +518,27 @@ namespace PerkeleRim::ModelView
         // entry holds the node, and a load moves the held nodes to a graveyard that is never emptied, so a registered node
         // is never freed (the game's destructors expect geometry it built itself), nor its address taken by a new node.
         // Main thread only.
-        std::unordered_map<RE::NiAVObject*, RE::NiPointer<RE::NiAVObject>> registered;
+        struct Entry
+        {
+            RE::NiPointer<RE::NiAVObject> node;
+            RE::NiPoint3                  at;  // where it was registered (world)
+        };
+        std::unordered_map<RE::NiAVObject*, Entry> registered;
         std::vector<RE::NiPointer<RE::NiAVObject>>                        graveyard;  // held by an earlier epoch: never freed
         std::uint32_t                                                     registeredEpoch = 0;
         std::size_t                                                       attaches = 0;  // AttachObject calls this epoch
         std::size_t                                                       covered = 0;   // nodes counted with a parent's call
+        std::size_t                                                       moved = 0;     // registered again after moving away (Moved)
 
         void NewEpoch()
         {
             if (registeredEpoch != litEpoch) {  // a load: the game's lists may have been rebuilt, so start over
-                for (auto& [node, held] : registered) {
-                    graveyard.push_back(std::move(held));
+                for (auto& [node, entry] : registered) {
+                    graveyard.push_back(std::move(entry.node));
                 }
                 registered.clear();
                 registeredEpoch = litEpoch;
-                attaches = covered = 0;
+                attaches = covered = moved = 0;
             }
         }
     }
@@ -549,7 +555,7 @@ namespace PerkeleRim::ModelView
             return false;  // not under the node the player's 3D hangs in (yet): asked again
         }
         NewEpoch();
-        if (!registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+        if (!registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), a_node->world.translate }).second) {
             return true;
         }
         static int logged = 0;
@@ -569,9 +575,40 @@ namespace PerkeleRim::ModelView
 
     void Covered(RE::NiAVObject* a_node)
     {
-        if (a_node && registered.try_emplace(a_node, RE::NiPointer<RE::NiAVObject>(a_node)).second) {
+        if (a_node && registered.try_emplace(a_node, Entry{ RE::NiPointer<RE::NiAVObject>(a_node), a_node->world.translate }).second) {
             covered++;
         }
+    }
+
+    void Moved(RE::NiAVObject* a_node)
+    {
+        auto* shadow = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        if (!a_node || !shadow || registeredEpoch != litEpoch) {
+            return;
+        }
+        const auto it = registered.find(a_node);
+        if (it == registered.end() || it->second.at.GetDistance(a_node->world.translate) < 300.0f) {
+            return;
+        }
+        // Moved away from where it was registered: its world data and bound refreshed (in case the lights work from a
+        // stale bound), then registered again where it is now.
+        const auto before = a_node->worldBound;
+        RE::NiUpdateData update{};
+        update.flags.set(RE::NiUpdateData::Flag::kDirty);
+        a_node->Update(update);
+        a_node->UpdateWorldBound();
+        const auto& after = a_node->worldBound;
+        static int logged = 0;
+        if (logged < 20) {
+            logged++;
+            SKSE::log::info("model view: {} moved {:.0f} from where it was lit; bound ({:.0f},{:.0f},{:.0f}) r {:.0f} -> ({:.0f},{:.0f},{:.0f}) r {:.0f}, lit again",
+                a_node->name.c_str(), it->second.at.GetDistance(a_node->world.translate), before.center.x, before.center.y, before.center.z, before.radius,
+                after.center.x, after.center.y, after.center.z, after.radius);
+        }
+        shadow->AttachObject(a_node);
+        it->second.at = a_node->world.translate;
+        attaches++;
+        moved++;
     }
 
     std::uint32_t LitEpoch() { return litEpoch; }
@@ -584,6 +621,7 @@ namespace PerkeleRim::ModelView
         stats.attaches = attaches;
         stats.registered = registered.size();
         stats.covered = covered;
+        stats.moved = moved;
         auto*      scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         if (!scene) {
             return stats;
