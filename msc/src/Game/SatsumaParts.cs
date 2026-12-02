@@ -847,7 +847,7 @@ namespace PerkeleRim.Game
         {
             foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>())
             {
-                if (f.FsmName != "Screw" || !SatsumaModel.IsBolt(f.name)) continue;
+                if (f.FsmName != "Screw" || !SatsumaModel.IsTightened(f.name)) continue;
                 if (skipOwner != null && Owner(f.transform, skipOwner) == skipOwner) continue;
                 var stage = f.FsmVariables.FindFsmInt("Stage");
                 if (stage != null) bolts.Add(new Bolt { Screw = f, Stage = stage });

@@ -70,7 +70,7 @@ namespace PerkeleRim.Game
             var index = new Dictionary<Transform, int>();
             foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>(true))
             {
-                if (f.FsmName != "Screw" || !SatsumaModel.IsBolt(f.name)) continue;
+                if (f.FsmName != "Screw" || !SatsumaModel.IsTightened(f.name)) continue;
                 var part = BoltOwner(f.transform, root);
                 if (part == null || part == root || !part.gameObject.activeInHierarchy) continue;
                 var stage = f.FsmVariables.FindFsmInt("Stage");

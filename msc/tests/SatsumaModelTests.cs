@@ -125,6 +125,17 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ABuildTurnsInBoltsSparkPlugsAndTheOilFilter()
+        {
+            Assert.That(SatsumaModel.IsTightened("BoltPM"));
+            Assert.That(SatsumaModel.IsTightened("spark plug(Clone)"), "left at 0 they misfired and the engine stalled pulling away");
+            Assert.That(SatsumaModel.IsTightened("oil filter(Clone)"));
+            Assert.That(SatsumaModel.IsTightened("OpenCap"), Is.False);
+            Assert.That(SatsumaModel.IsTightened("throttle linkage(xxxxx)"), Is.False, "an adjustment, not a fastener");
+            Assert.That(SatsumaModel.IsTightened(null), Is.False);
+        }
+
+        [Test]
         public void HalfBuiltPutsOnEachTriggerOnce()
         {
             Assert.That(SatsumaModel.HalfBuilt, Is.Unique);
