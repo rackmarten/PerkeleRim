@@ -1,0 +1,363 @@
+// Skyrim's placed lights light MSC's models (ModelView::Lit, docs/PROTOCOL.md "Models"). At night (23:00, clear), the
+// Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, put out in an A/B
+// pair of one paused frame (`ab`, `light off` every Skyrim light within reach, held until `light on`): its roof has to go
+// darker. `pr.lit` counts the active and shadow lights' own shape lists: after three round trips of the Satsuma's parts
+// through the pool a light added by the car lists no shape twice, and after a save load the bay's lanterns still light it.
+// Not covered: the van in the garage (a light placed by it doesn't light it either), models moved into a light's reach, and
+// a cell change (`coc` out of Bleak Falls Barrow crashes a culling job with the van's lamps on, also without this code).
+// No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Run it in a fresh session.
+{
+  "name": "model-lighting",
+  "steps": [
+    {
+      "label": "MSC has Kumpo",
+      "cmd": "pr.msc",
+      "expect": [
+        "msc == true"
+      ]
+    },
+    {
+      "label": "the Satsuma on its stand in the bay",
+      "cmd": "wait",
+      "until": "moved == true",
+      "for": "pr.garage",
+      "timeout": 30
+    },
+    {
+      "cmd": "wait",
+      "until": "last.body == true",
+      "for": "pr.garage",
+      "timeout": 30
+    },
+    {
+      "label": "the van onto the garage's pit (the board's bring all vehicles home)",
+      "cmd": "pr.garage.board",
+      "what": "vehicles"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 3
+    },
+    {
+      "label": "the Satsuma drawn",
+      "cmd": "pr.vehicle",
+      "vehicle": "satsuma",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "label": "the van drawn",
+      "cmd": "pr.vehicle",
+      "vehicle": "van",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "label": "a clear night",
+      "cmd": "scene",
+      "presets": "23 clear"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "the Satsuma's body over the bay's pit (bay v2), held still",
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "under the hall's roof, by the bay marker (14505, -15920), not parked outside",
+      "cmd": "pr.vehicle",
+      "vehicle": "satsuma",
+      "expect": [
+        "position.x ~ 14505 +- 400",
+        "position.y ~ -15920 +- 400"
+      ]
+    },
+    {
+      "label": "the hall's own lanterns near it (SLightCandleStreet01)",
+      "cmd": "probe",
+      "kind": "lights",
+      "at": "pr.vehicle:satsuma",
+      "radius": 600,
+      "expect": [
+        "count >= 2"
+      ]
+    },
+    {
+      "label": "the bay's lanterns light the Satsuma: put out, its roof goes darker (seen from above, the hall's roof cut away)",
+      "cmd": "ab",
+      "name": "satsuma-lanterns",
+      "b": "light off pr.vehicle:satsuma radius=600",
+      "then": "light on",
+      "camera": "top pr.vehicle:satsuma distance=900 near=700",
+      "regions": [
+        {
+          "name": "roof",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,0,110",
+          "worldRadius": 60
+        },
+        {
+          "name": "floor",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,-170,-40",
+          "worldRadius": 50
+        },
+        "all"
+      ],
+      "expect": [
+        "regions.0.delta < -3"
+      ]
+    },
+    {
+      "label": "half built, the body on its stand and held",
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 1
+    },
+    {
+      "label": "the lights' own lists, marked",
+      "cmd": "pr.lit",
+      "mark": true,
+      "expect": [
+        "lightShapes > 0"
+      ]
+    },
+    {
+      "label": "three round trips of its parts through the pool (every part off, half on, the body back on its stand)",
+      "cmd": "wait",
+      "seconds": 0.1
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "bare",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "bare",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "bare",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "a light added after the three round trips (it takes the registered models now): Kumpo beside the Satsuma, the light at his feet",
+      "cmd": "pr.send",
+      "line": "look SATSUMA(557kg, 248)"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "cmd": "console",
+      "command": "player.placeatme 000B15EE"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 1
+    },
+    {
+      "label": "it lists no shape twice: no part registered twice through the pool",
+      "cmd": "pr.lit",
+      "expect": [
+        "duplicates == 0"
+      ]
+    },
+    {
+      "label": "a save loaded, as a quickload does (the placed lights go with it)",
+      "cmd": "pr.load",
+      "save": "PerkeleRim-Kumpo"
+    },
+    {
+      "label": "MSC has Kumpo again",
+      "cmd": "pr.msc",
+      "timeout": 120,
+      "expect": [
+        "msc == true"
+      ]
+    },
+    {
+      "cmd": "wait",
+      "seconds": 15
+    },
+    {
+      "cmd": "wait",
+      "until": "drawn == true",
+      "for": "pr.vehicle satsuma",
+      "timeout": 30
+    },
+    {
+      "label": "after the load, a round trip through the pool too",
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "bare",
+      "expect": [
+        "drawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.satsuma",
+      "what": "half",
+      "expect": [
+        "allDrawn == true"
+      ]
+    },
+    {
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "no shape twice in a light's list after the load either (registered anew once, parts the body's registration took counted as registered)",
+      "cmd": "pr.lit",
+      "expect": [
+        "duplicates == 0"
+      ]
+    },
+    {
+      "label": "after the load, the Satsuma over the pit again and held",
+      "cmd": "pr.garage.ask",
+      "what": "stand"
+    },
+    {
+      "cmd": "pr.send",
+      "line": "freeze SATSUMA"
+    },
+    {
+      "cmd": "scene",
+      "presets": "23 clear"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 2
+    },
+    {
+      "label": "the bay's lanterns still light it after the load (registered after they were added)",
+      "cmd": "ab",
+      "name": "satsuma-lanterns-after-load",
+      "b": "light off pr.vehicle:satsuma radius=600",
+      "then": "light on",
+      "camera": "top pr.vehicle:satsuma distance=900 near=700",
+      "regions": [
+        {
+          "name": "roof",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,0,110",
+          "worldRadius": 60
+        },
+        {
+          "name": "floor",
+          "at": "pr.vehicle:satsuma",
+          "offset": "0,-170,-40",
+          "worldRadius": 50
+        },
+        "all"
+      ],
+      "expect": [
+        "regions.0.delta < -3"
+      ]
+    },
+    {
+      "cmd": "scene",
+      "presets": "restore"
+    }
+  ]
+}
