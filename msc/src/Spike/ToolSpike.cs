@@ -159,7 +159,18 @@ namespace PerkeleRim.Spike
                     SpikeLog.Write($"cmd: hoist: Hook in {f.ActiveStateName}, Trigger1 {f.FsmVariables.FindFsmBool("Trigger1")?.Value}, Trigger2 {f.FsmVariables.FindFsmBool("Trigger2")?.Value}, HoistBolted {f.FsmVariables.FindFsmBool("HoistBolted")?.Value}, Block {(go != null && go.Value != null ? go.Value.name : "none")}");
                 }
             var hb = hook.GetComponent<Rigidbody>();
-            SpikeLog.Write($"cmd: hoist: Hoist body kinematic {(hb != null ? hb.isKinematic.ToString() : "none")}, layer {LayerMask.LayerToName(hook.gameObject.layer)}");
+            if (hb != null)
+                SpikeLog.Write($"cmd: hoist: Hoist body kinematic {hb.isKinematic}, gravity {hb.useGravity}, sleeping {hb.IsSleeping()}, constraints {hb.constraints}, mass {hb.mass}, drag {hb.drag}/{hb.angularDrag}, velocity {hb.velocity}, at {hook.position} ({hook.localPosition} in its parent {hook.parent.name})");
+            var root = hook.parent;
+            var chain = root != null ? root.Find("motorhoist_arm/ChainPivot") : null;
+            if (chain != null) SpikeLog.Write($"cmd: hoist: ChainPivot at {chain.position}, the hook {Vector3.Distance(chain.position, hook.position):0.000} m from it ({(chain.position - hook.position).y:0.000} m below)");
+            if (root != null)
+            {
+                var rb = root.GetComponent<Rigidbody>();
+                if (rb != null) SpikeLog.Write($"cmd: hoist: root body kinematic {rb.isKinematic}, gravity {rb.useGravity}, constraints {rb.constraints}, up {root.up}");
+                foreach (var j in root.GetComponentsInChildren<Joint>(true))
+                    SpikeLog.Write($"cmd: hoist: {j.GetType().Name} on {ItemLink.Path(j.transform)} to {(j.connectedBody != null ? ItemLink.Path(j.connectedBody.transform) : "the world")}, enabled {j.gameObject.activeInHierarchy}, anchor {j.anchor} (world {j.transform.TransformPoint(j.anchor)}), connected {j.connectedAnchor}{(j.connectedBody != null ? $" (world {j.connectedBody.transform.TransformPoint(j.connectedAnchor)})" : "")}, autoConnect {j.autoConfigureConnectedAnchor}");
+            }
             var points = new System.Collections.Generic.List<Transform>();
             foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
                 if (t.name.StartsWith("_hoist_trigger")) points.Add(t);
