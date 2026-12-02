@@ -756,6 +756,9 @@ namespace PerkeleRim.Game
             result[1] = counts[0];
             bool hung = block != null && car != null && block.IsChildOf(car);
             foreach (var c in colliders) if (c != null) c.enabled = true;
+            // Hung on the car, it gets its own body back as MSC's hoist leaves it: held kinematic in the dynamic car, it
+            // shoved what sits beside it hard enough to break the battery's joint (1.1e9).
+            if (hung) Released(block, body, kinematic);
             if (block != null && !hung)
             {
                 block.SetParent(parent, true);
@@ -768,8 +771,9 @@ namespace PerkeleRim.Game
             var data = dbBlock != null && dbBlock.Value != null ? Fsm(dbBlock.Value.transform, "Data") : null;
             var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
             var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
-            log($"satsuma: full: engine: mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
-                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : "not hung on the car: put back where it lay")}");
+            log($"satsuma: full: engine (t={Time.realtimeSinceStartup:0.0}): mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
+                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : "not hung on the car: put back where it lay")}, " +
+                $"its joint {(block != null && block.GetComponent<Joint>() != null ? "there" : "none")}, its body {(body == null ? "none" : body.isKinematic ? "kinematic" : "dynamic")}");
         }
 
         // The loose part a point belongs to: the nearest object at or above it tagged PART with a body (the loose block).
