@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+
+namespace PerkeleRim
+{
+    // The test kit's driver (spike "autodrive"): drives the vehicle Kumpo sits in through waypoints by holding
+    // MSC's own driving keys, as a player would, so a scenario can take the Satsuma out of the garage, down its
+    // ramp and along the road. First gear only: in neutral it holds the clutch, shifts up once and lets the clutch
+    // out as it gives gas. Steers toward the next waypoint, throttles up to the speed asked for, brakes above it
+    // and near the last waypoint, and holds the brake and handbrake once there. Unity-free, so the tests cover it.
+    public static class Autopilot
+    {
+        // MSC's default bindings (Unity KeyCodes; docs/FSM_MAP.md, cInput bindings).
+        public const int Throttle = 119, Brake = 115, Left = 97, Right = 100, Clutch = 120, ShiftUp = 103, Handbrake = 32;
+
+        public const float Reached = 8f * 70f;   // Skyrim units (8 m) from a waypoint that count as there
+        // Degrees of heading error left alone. At 4 the built Satsuma left its pit at 50 against the lane's 46.7, drifted
+        // about 0.3 m sideways and caught a wheel on the pit's edge.
+        public const float SteerDeadband = 1.5f;
+        public const float SlowFor = 25f * 70f;  // Skyrim units before the last waypoint it slows down from
+        public const float Crawl = 8f;           // km/h near the last waypoint
+        public const float ClutchOutSeconds = 1.2f;
+        // Engine revs below which, in gear, it gives gas whatever the speed (the built Satsuma idles at about 1000 and
+        // stalled on a bump leaving the bay, the throttle off above the speed asked for), and below which it also holds
+        // the clutch down, about to stall. Clutching at the higher one too, it drove only in pulses at 1 to 2 km/h (at a
+        // walk first gear turns the engine slower than its idle). Clutching at 600 it never climbed the bay's front kerb
+        // (full throttle, the clutch down, nothing at the wheels); MSC's engine stalls only under 100.
+        public const float StallRpm = 900f;
+        public const float ClutchRpm = 350f;
+        // Slow (under SlipBelow km/h), losing speed and wanting to go faster, in gear: as a driver climbs a step from a crawl, full gas
+        // and the clutch slipped to hold the revs about SlipRpm (down below it, let out above it, every frame: MSC smooths
+        // its clutch input, so that is a partly let-out clutch), not the revs sagging to the floor. A step in the bay's
+        // floor stopped the built Satsuma at 8 km/h in first gear about half the time; letting the revs sag, it stalled.
+        // Only while it loses speed: slipping at any crawl, it held the revs up and crept at 4 km/h on a flat road.
+        public const float SlipBelow = 5f;
+        public const float SlipRpm = 1700f;
+
+        public struct Step
+        {
+            public float X, Y;          // the vehicle's middle, Skyrim world units
+            public float Heading;       // its forward's angle, degrees, 0 = +Y (north), 90 = +X (east), as Skyrim's
+            public float Speed;         // km/h along its forward (negative backing up)
+            public bool InNeutral;      // MSC's gearbox in neutral
+            public float SinceShift;    // seconds since it shifted into first, large when it didn't
+            public float Rpm;           // the engine's revs, 0 when not known (no clutch for it then)
+            public float Accel;         // km/h a second along its forward (negative losing speed), 0 when not known
+        }
+
+        // The heading (degrees, Skyrim's: 0 north, clockwise) from (x, y) toward (tx, ty).
+        public static float Bearing(float x, float y, float tx, float ty) =>
+            (float)(Math.Atan2(tx - x, ty - y) * 180.0 / Math.PI);
+
+        // a - b folded into -180..180: positive means b has to turn right (clockwise) to face a.
+        public static float Turn(float a, float b)
+        {
+            float d = (a - b) % 360f;
+            if (d > 180f) d -= 360f;
+            if (d < -180f) d += 360f;
+            return d;
+        }
+
+        // The keys to hold this frame toward waypoint (tx, ty), the last one when last; speed in km/h.
+        public static List<int> Keys(Step s, float tx, float ty, bool last, float speed)
+        {
+            var keys = new List<int>();
+            float dx = tx - s.X, dy = ty - s.Y;
+            float distance = (float)Math.Sqrt(dx * dx + dy * dy);
+            bool lugging = s.Rpm > 0f && s.Rpm < StallRpm && !s.InNeutral;
+            bool dying = lugging && s.Rpm < ClutchRpm;
+            if (last && distance <= Reached)  // the stop: always Reached short of the last point (reach= is for passing them)
+            {
+                keys.Add(Brake);
+                keys.Add(Handbrake);
+                if (lugging) keys.Add(Clutch);  // stopping in gear, the clutch down, so it keeps running
+                return keys;
+            }
+            float turn = Turn(Bearing(s.X, s.Y, tx, ty), s.Heading);
+            if (turn > SteerDeadband) keys.Add(Right);
+            else if (turn < -SteerDeadband) keys.Add(Left);
+            if (s.InNeutral)
+            {
+                keys.Add(Clutch);
+                keys.Add(ShiftUp);
+                return keys;
+            }
+            float want = speed;
+            if (last && distance < SlowFor) want = Math.Min(want, Crawl);
+            if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
+            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && s.Accel < 0f;
+            bool slip = climbing && s.Rpm < SlipRpm;
+            if (s.SinceShift < ClutchOutSeconds || dying || slip) keys.Add(Clutch);  // let out after the shift; slipped climbing; down about to stall
+            if (s.Speed < want || lugging || climbing) keys.Add(Throttle);
+            else if (s.Speed > want + 5f) keys.Add(Brake);
+            return keys;
+        }
+
+        // The waypoint to head for: the first one not yet reached, from index on. reach: how near counts as there (the
+        // scenario's "reach=", Reached by default); within Reached a point already behind the vehicle (heading, degrees)
+        // counts too, so one missed by a little isn't driven back to. Points closer together than Reached need a smaller
+        // reach: with 8 m the curve to the Satsuma's signpost was skipped point by point and cut onto the rocks.
+        public static int Next(IList<float[]> points, int index, float x, float y, float reach = Reached, float? heading = null)
+        {
+            while (index < points.Count - 1)
+            {
+                float dx = points[index][0] - x, dy = points[index][1] - y;
+                float d2 = dx * dx + dy * dy;
+                bool there = d2 <= reach * reach;
+                bool passed = heading.HasValue && d2 <= Reached * Reached && Math.Abs(Turn(Bearing(x, y, points[index][0], points[index][1]), heading.Value)) > 90f;
+                if (!there && !passed) break;
+                index++;
+            }
+            return index;
+        }
+    }
+}

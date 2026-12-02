@@ -7,10 +7,10 @@ using UnityEngine;
 namespace PerkeleRim.Game
 {
     // Fuel along Skyrim's roads (docs/PROTOCOL.md, "Fuel"; rules in msc/src/Link/Fuel.cs). The van,
-    // the Kekmet and the Gifu burn MSC's diesel as MSC burns it; Skyrim sends the dwemer oil pumps
-    // (FuelStations) and this:
-    //  - brings MSC's diesel pump to the one Kumpo is near (FuelPump), so the hatch, the cap, the
-    //    nozzle and pouring are MSC's own;
+    // the Kekmet and the Gifu burn MSC's diesel and the Satsuma its 98 as MSC burns them; Skyrim sends
+    // the dwemer oil pumps (FuelStations) and this:
+    //  - brings MSC's diesel and 98 pumps to the one Kumpo is near (FuelPump), so the hatch, the cap,
+    //    the nozzle and pouring are MSC's own;
     //  - takes gold (MSC's PlayerMoney, which Skyrim's gold follows) for every litre a tank gains
     //    while Kumpo stands at a pump, as it pours, and takes back what the money doesn't cover;
     //  - tows a dry vehicle called near a pump onto it for Fuel.TowFee (free when it stands within
@@ -26,7 +26,7 @@ namespace PerkeleRim.Game
 
         readonly Island island;
         readonly Action<string> log;
-        readonly FuelPump pump;
+        readonly FuelPump diesel, petrol;
         readonly List<Fuel.Pump> pumps = new List<Fuel.Pump>();
         readonly Dictionary<VehicleLink, Baseline> last = new Dictionary<VehicleLink, Baseline>();
         uint generation;
@@ -51,7 +51,8 @@ namespace PerkeleRim.Game
         {
             this.island = island;
             this.log = log;
-            pump = new FuelPump(log);
+            diesel = new FuelPump(FuelPump.Diesel, log);
+            petrol = new FuelPump(FuelPump.Petrol, log);
         }
 
         public void OnStations(byte[] payload, int size)
@@ -74,7 +75,8 @@ namespace PerkeleRim.Game
             if (!playing)
             {
                 last.Clear();
-                pump.Away();
+                diesel.Away();
+                petrol.Away();
                 Send(link, playing, "", 0);
                 return;
             }
@@ -85,7 +87,9 @@ namespace PerkeleRim.Game
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
             int near = Fuel.Nearest(pumps, at, PayReach);
-            pump.Update(near >= 0 ? (Fuel.Pump?)pumps[near] : null, island);
+            var nearPump = near >= 0 ? (Fuel.Pump?)pumps[near] : null;
+            diesel.Update(nearPump, island);
+            petrol.Update(nearPump, island);
             if (near != pourPump)
             {
                 pourPump = near;
@@ -130,7 +134,7 @@ namespace PerkeleRim.Game
         {
             if (money == null) money = FsmVariables.GlobalVariables.FindFsmFloat("PlayerMoney");
             if (money == null) return;
-            float price = pump.Price;
+            float price = v.Petrol ? petrol.Price : diesel.Price;
             float cash = money.Value;
             float covered = Fuel.Pay(gained, price, ref cash);
             money.Value = cash;

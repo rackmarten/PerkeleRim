@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -61,6 +62,7 @@ namespace PerkeleRim.Spike
     //                        path ends with the last word, look door left(Clone)$ for the part's own collider)
     //   jack <corner> [in] [back]  the floor jack, its lift down, rolled under that corner of the Satsuma (jack fl), its
     //                        handle out to the side (ToolSpike)
+    //   hoist aside          the engine hoist rolled 2.2 m to the Satsuma's left, out of the way
     //   hoist <words>        the engine hoist to the job: with an empty hook, that part lined up under it (hoist block:
     //                        set upright under it when loose, the hoist rolled over it when in the car); with the block on
     //                        it, rolled so the block hangs over that place (hoist CarMotorPivot); hoist check logs what
@@ -143,6 +145,34 @@ namespace PerkeleRim.Spike
                 }
             }
             SpikeLog.Write("cmd: drive: no active vehicle named " + prefix + "* with a DriveTrigger");
+        }
+
+        // Into a vehicle's driver's seat the way Return takes the player there: its DriveTrigger :: PlayerTrigger waiting
+        // for him, he's put in it as "drive" does; then, the moment it waits in "Press return", it gets the "Key DOWN" its
+        // GetButtonDown(DrivingMode) sends on Return. In any other state (already in the car) nothing happens.
+        IEnumerator Seat(string prefix)
+        {
+            if (prefix.Length == 0) { SpikeLog.Write("cmd: seat: no vehicle"); yield break; }
+            PlayMakerFSM fsm = null;
+            Transform vehicle = null;
+            foreach (Transform t in FindObjectsOfType<Transform>())
+            {
+                if (t.parent != null || !t.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var child in t.GetComponentsInChildren<Transform>())
+                    if (child.name == "DriveTrigger")
+                        foreach (var f in child.GetComponents<PlayMakerFSM>())
+                            if (f.FsmName == "PlayerTrigger") { fsm = f; vehicle = t; }
+                if (fsm != null) break;
+            }
+            if (fsm == null) { SpikeLog.Write("cmd: seat: no active vehicle named " + prefix + "* with a DriveTrigger"); yield break; }
+            if (fsm.ActiveStateName == "Wait for player")
+            {
+                Drive(prefix);
+                for (int i = 0; i < 60 && fsm.ActiveStateName != "Press return"; i++) yield return null;
+            }
+            if (fsm.ActiveStateName != "Press return") { SpikeLog.Write($"cmd: seat: {vehicle.name}'s DriveTrigger in {fsm.ActiveStateName}, left alone"); yield break; }
+            fsm.SendEvent("Key DOWN");
+            SpikeLog.Write($"cmd: seat: {vehicle.name}'s DriveTrigger sent Key DOWN, now {fsm.ActiveStateName}");
         }
 
         // Teleports MSC's player next to a scene object, for filming MSC itself (the pub, the shop).
@@ -710,6 +740,87 @@ namespace PerkeleRim.Spike
         }
 
         // Pitches MSC's camera (its MouseLook's rotationY, degrees up) on the way from the camera up to PLAYER.
+        // "gaze <words>": like look, but the player stays where he is (in a seat) and only his view turns: his yaw
+        // (and any MouseLook's rotationX on him, relative to what he sits in) and the camera's pitch, held for 2 s,
+        // then MSC's prompt there in the log.
+        System.Collections.IEnumerator Gaze(string text)
+        {
+            var player = GameObject.Find("PLAYER");
+            if (player == null || text.Length == 0) { SpikeLog.Write("cmd: gaze <words in an object's path>, in game"); yield break; }
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            Collider best = null;
+            float nearest = float.MaxValue;
+            foreach (var c in FindObjectsOfType<Collider>())
+            {
+                if (!c.enabled || c.transform.IsChildOf(player.transform)) continue;
+                var path = FullPath(c.transform);
+                bool all = true;
+                foreach (var w in words) all &= path.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+                float d = Vector3.Distance(player.transform.position, c.bounds.center);
+                if (all && d < nearest) { best = c; nearest = d; }
+            }
+            if (best == null || nearest > AimReach) { SpikeLog.Write($"cmd: gaze: nothing within {AimReach} m with '{text}' in its path"); yield break; }
+            const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            int generation = ++aims;
+            string how = "";
+            for (int pass = 0; pass < 8 && generation == aims && best != null; pass++)
+            {
+                var cam = Camera.main;
+                if (cam == null) { SpikeLog.Write("cmd: gaze: no Camera.main"); yield break; }
+                var look = best.bounds.center - cam.transform.position;
+                float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                float pitch = Mathf.Atan2(look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg;
+                var p = player.transform;
+                p.rotation = Quaternion.Euler(0f, yaw, 0f);
+                float localYaw = p.parent != null ? Mathf.DeltaAngle(p.parent.eulerAngles.y, yaw) : yaw;
+                foreach (var c in p.GetComponents<MonoBehaviour>())
+                {
+                    var field = c != null ? c.GetType().GetField("rotationX", Fields) : null;
+                    if (field != null && field.FieldType == typeof(float)) field.SetValue(c, localYaw);
+                }
+                how = $"{FullPath(best.transform)} {look.magnitude:0.00} m from the eye, yaw {yaw:0} ({localYaw:0} in its seat), {Pitch(cam.transform, p, pitch)}";
+                if (pass == 0) SpikeLog.Write("cmd: gaze: " + how);
+                yield return new WaitForSeconds(0.25f);
+            }
+            var prompt = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmString("GUIinteraction");
+            SpikeLog.Write($"cmd: gaze: held; MSC's prompt '{(prompt != null ? prompt.Value : "?")}'");
+        }
+
+        // "watch <seconds> <words>": each state change of the matching FSMs logged with the time and the rpm of the
+        // Drivetrain on its root, at most 60 FSMs, to see where MSC's ignition and starter stop.
+        System.Collections.IEnumerator Watch(float seconds, string[] words)
+        {
+            var watched = new List<PlayMakerFSM>();
+            foreach (var o in Resources.FindObjectsOfTypeAll(typeof(PlayMakerFSM)))
+            {
+                var f = (PlayMakerFSM)o;
+                if (f == null || f.gameObject == null) continue;
+                var head = FullPath(f.transform) + " :: " + f.FsmName;
+                foreach (var w in words)
+                    if (head.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) { watched.Add(f); break; }
+                if (watched.Count >= 60) break;
+            }
+            var last = new string[watched.Count];
+            float start = Time.realtimeSinceStartup;
+            SpikeLog.Write($"cmd: watch: {watched.Count} FSMs for {seconds:0.#} s");
+            while (Time.realtimeSinceStartup - start < seconds)
+            {
+                for (int i = 0; i < watched.Count; i++)
+                {
+                    var f = watched[i];
+                    if (f == null) continue;
+                    var now = f.ActiveStateName;
+                    if (now == last[i]) continue;
+                    last[i] = now;
+                    var drivetrain = f.transform.root.GetComponent<Drivetrain>();
+                    SpikeLog.Write($"watch: {Time.realtimeSinceStartup - start:0.00} s {FullPath(f.transform)} :: {f.FsmName} -> {now}" +
+                        (drivetrain != null ? $" (rpm {drivetrain.rpm:0}, starting {drivetrain.startEngine}, {(drivetrain.enabled ? "on" : "off")})" : ""));
+                }
+                yield return null;
+            }
+            SpikeLog.Write("cmd: watch: done");
+        }
+
         static string Pitch(Transform camera, Transform player, float degrees)
         {
             var pitched = new List<string>();
@@ -975,7 +1086,7 @@ namespace PerkeleRim.Spike
                         Array.Copy(words, 1, kw, 0, kw.Length);
                         FsmDump.Run(kw);
                         break;
-                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car
+                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off
                         var satsumaLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                         if (satsumaLink != null) satsumaLink.SatsumaCommand(string.Join(" ", words, 1, words.Length - 1).ToLower());
                         else SpikeLog.Write("cmd: no PlayerLink");
@@ -1192,6 +1303,17 @@ namespace PerkeleRim.Spike
                     case "look":  // "look trigger_door_left": the player at the nearest collider with those words in its path, looking at it
                         Look(lines[0].Trim().Substring(4).Trim());
                         break;
+                    case "autodrive":  // "autodrive 15000 -14000 16000 -14500 kmh=20": the vehicle Kumpo drives taken through those Skyrim x y waypoints by MSC's driving keys; "autodrive off"
+                        var driver = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                        if (driver != null) driver.AutoDriveCommand(lines[0].Trim().Substring(9).Trim());
+                        break;
+                    case "watch":  // "watch 10 Knobs/Ignition 250)/Starter": for 10 s every state change of the FSMs whose path :: name has one of those words, with the driven car's rpm
+                        if (words.Length > 2) { float secs; float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs); var w = new string[words.Length - 2]; Array.Copy(words, 2, w, 0, w.Length); StartCoroutine(Watch(secs, w)); }
+                        else SpikeLog.Write("cmd: watch <seconds> <words...>");
+                        break;
+                    case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
+                        StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
+                        break;
                     case "jack":  // "jack fl": the floor jack rolled under the Satsuma's front left corner, its handle out (ToolSpike)
                         ToolSpike.Jack(lines[0].Trim().Substring(4).Trim());
                         break;
@@ -1203,6 +1325,9 @@ namespace PerkeleRim.Spike
                         break;
                     case "drive":  // "drive HAYOSIKO": the player into that vehicle's driving trigger (Return then gets in, as a player would)
                         Drive(words.Length > 1 ? words[1] : "");
+                        break;
+                    case "seat":  // "seat SATSUMA": if its driving trigger still waits for Return, what Return does there (a missed key press, for the test kit)
+                        StartCoroutine(Seat(words.Length > 1 ? words[1] : ""));
                         break;
                     case "pocket":  // "pocket Y", "pocket 1"
                         var pocketLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();

@@ -56,11 +56,25 @@ namespace PerkeleRim.Spike
             var hook = hoist != null ? hoist.transform.Find("Hoist") : null;
             if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|check, with the engine hoist in game"); return; }
             if (text == "check") { Check(hook); return; }
+            if (text == "aside") { Aside(hoist); return; }
             Transform load = null;
             foreach (Transform child in hook)
                 if (child.GetComponent<Rigidbody>() != null) load = child;  // MSC hangs the block below Hoist
             if (load == null) UnderHook(text, hoist, hook);
             else OverTarget(text, hoist, load);
+        }
+
+        // "hoist aside": rolled 2.2 m to the Satsuma's left, as a player pushes it out of the way (MSC's hoist weighs 9999 kg:
+        // a car drives into its legs, not through them). The bay stands it beside the lane (SatsumaBay.HoistX), so a drive
+        // out doesn't need this.
+        static void Aside(GameObject hoist)
+        {
+            var car = GameObject.Find(Satsuma);
+            if (car == null) { SpikeLog.Write("cmd: hoist aside: no Satsuma"); return; }
+            var left = -Flat(car.transform.right).normalized;
+            hoist.transform.position += left * 2.2f;
+            Still(hoist);
+            SpikeLog.Write($"cmd: hoist aside: rolled 2.2 m to the Satsuma's left, now at {hoist.transform.position}");
         }
 
         static void UnderHook(string name, GameObject hoist, Transform hook)

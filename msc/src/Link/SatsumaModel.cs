@@ -15,6 +15,8 @@ namespace PerkeleRim
     {
         public const string ObjectName = "SATSUMA(557kg, 248)";
         public const string Name = "Satsuma";  // its body's model and PlayerCurrentVehicle
+        // Its fuel tank is a part: the level is in MSC's database, this object's Data FSM (FuelLevel).
+        public const string TankPath = "Database/DatabaseMechanics/FuelTank";
 
         // The body shell itself (and its mass) is a copy like the parts' but always there: the body.
         static readonly string[] Body = { "car body(xxxxx)", "car body masse(xxxxx)" };
@@ -87,7 +89,7 @@ namespace PerkeleRim
         // player has one). "satsuma full" builds a stock car, so it
         // leaves these places to their stock trigger (trigger_coilspring_rl, trigger_seat_driver, trigger_carburator,
         // trigger_steel, ...). A trigger taking one of two parts takes the stock one through its HandChild (the
-        // steering wheel, the radiator: the other is HandChild2).
+        // radiator: the other is HandChild2; the gear stick's HandChild1, the GT console its HandChild2).
         static readonly string[] AftermarketWords = { "_rally", "long_coilspring", "bucket_seat", "racing", "carburator_su", "dual_tip", "panel_subwoofer" };
 
         public static bool IsAftermarketChoice(string trigger)
@@ -100,5 +102,10 @@ namespace PerkeleRim
 
         // Whether a Screw FSM's object is a bolt (BoltPM, a wheel's nut), not a filler cap's thread (OpenCap).
         public static bool IsBolt(string name) => name != null && name.IndexOf("bolt", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+        // Whether a Screw FSM's object is turned in like a bolt when a car is built: a bolt, a spark plug or the oil
+        // filter (their Screw takes MSC's TIGHTEN the same way). A plug left at 0 misfires half the time (MSC's
+        // Cylinders: a plug's Tightness under 8), and the built engine, on two cylinders, stalled pulling away.
+        public static bool IsTightened(string name) => IsBolt(name) || name == "spark plug(Clone)" || name == "oil filter(Clone)";
     }
 }

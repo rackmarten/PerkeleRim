@@ -46,6 +46,7 @@ namespace PerkeleRim::People
             case Protocol::kVehicleJonnez: return "the moped";
             case Protocol::kVehicleKekmet: return "the Kekmet";
             case Protocol::kVehicleGifu: return "the Gifu";
+            case Protocol::kVehicleSatsuma: return "the Satsuma";
             default: return "the vehicle";
             }
         }

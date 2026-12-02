@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 61;
+        public const uint ProtocolVersion = 62;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -58,6 +58,10 @@ namespace PerkeleRim.Protocol
         public const uint VehicleValid = 0x1;
         public const uint VehicleDriven = 0x2;
         public const uint VehicleSeat = 0x4;
+        public const uint VehicleEngine = 0x8;
+        public const uint VehicleCranking = 0x10;
+        public const uint VehicleElectrics = 0x20;
+        public const uint VehicleStarterWired = 0x40;
         public const uint VehicleHayosiko = 1;
         public const uint VehicleJonnez = 2;
         public const uint VehicleKekmet = 3;
@@ -345,7 +349,7 @@ namespace PerkeleRim.Protocol
         public float steer;
         public fixed float wheelSpin[4];
         public fixed float seat[3];
-        public uint reserved;
+        public float fuel;  // v62: litres in its tank, NaN without one found
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

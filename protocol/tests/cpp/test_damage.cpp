@@ -409,6 +409,7 @@ TEST_CASE("the van, the Kekmet and the Gifu are safe seats, the moped is not")
     CHECK(Damage::SafeSeat(Protocol::kVehicleHayosiko));
     CHECK(Damage::SafeSeat(Protocol::kVehicleKekmet));
     CHECK(Damage::SafeSeat(Protocol::kVehicleGifu));
+    CHECK(Damage::SafeSeat(Protocol::kVehicleSatsuma));
     CHECK_FALSE(Damage::SafeSeat(Protocol::kVehicleJonnez));
     CHECK_FALSE(Damage::SafeSeat(0));  // on foot
 }

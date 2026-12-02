@@ -65,6 +65,8 @@ namespace PerkeleRim.Game
         float since;
         GarageDone? unsent;  // an answer the ring had no room for
         bool bodyPlaced;  // this MSC session has set the body down over the pit (or seen it placed)
+        Transform settling;    // the body just set down, logged once it has settled (SettledLog)
+        float settledAt;
         bool laidOut;     // this MSC session has laid the bay out: parts on the island since are where Kumpo left them
         GarageMessages.Request? lastBay;  // the latest GarageBay: where the garage's raised floor is
         readonly HashSet<Rigidbody> fresh = new HashSet<Rigidbody>();  // seen in MSC's own map or in hand this session, or restored by a load
@@ -114,6 +116,11 @@ namespace PerkeleRim.Game
         public void Update(Link link, bool playing)
         {
             Keep(playing);
+            if (settling != null && Time.realtimeSinceStartup >= settledAt)
+            {
+                log($"garage: the Satsuma settled: {Settled(settling)}");
+                settling = null;
+            }
             if (unsent.HasValue && link != null)
             {
                 // The last answer didn't fit in the ring: it goes first, nothing is done again.
@@ -149,7 +156,17 @@ namespace PerkeleRim.Game
             // The body goes back over the pit while this session hasn't placed it (or seen it there).
             bool stand = (r.What & Wire.BayStand) != 0;
             bool restarted = stand && !laidOut;
-            if ((r.What & (Wire.BayMoveSatsuma | Wire.BayVehiclesHome)) != 0 || (stand && !bodyPlaced))
+            // Only a body still where MSC's own save left it: one Skyrim already had this session (a save's snapshot put
+            // it on the road in Whiterun, or Kumpo drove it to the ramp's foot) stays where it is; the stand comes at
+            // every new anchor near the bay, and it would snap it back over the pit.
+            bool standDown = stand && !bodyPlaced;
+            if (standDown && car != null && car.HasHome)
+            {
+                standDown = false;
+                bodyPlaced = true;
+                log("garage: the Satsuma stands where Skyrim left it, not set down over the pit");
+            }
+            if ((r.What & (Wire.BayMoveSatsuma | Wire.BayVehiclesHome)) != 0 || standDown)
                 body = SetBodyDown(car, r);
             if (!body && car != null && car.Car != null && OverPit(car.Car, r))
             {
@@ -255,8 +272,28 @@ namespace PerkeleRim.Game
             if (Bottom(car, out bottom)) at.y += top + BodyDrop - bottom;
             link.SetDown(at, rotation);
             bodyPlaced = true;
+            settling = car;
+            settledAt = Time.realtimeSinceStartup + 2f;
             log($"garage: the Satsuma set down over the pit at ({at.x:0.00},{at.y:0.00},{at.z:0.00}), floor {top:0.00}");
             return true;
+        }
+
+        // How the body sits 2 s after it was set down: its roll and pitch (signed degrees) and which wheels touch the floor
+        // (MSC's Wheel.onGroundDown, by reflection: the CI's stubs don't have it). It once sat rolled 10 degrees with two
+        // wheels in the air, and a driven wheel in the air takes all the drive.
+        static string Settled(Transform car)
+        {
+            var e = car.eulerAngles;
+            var wheels = new List<string>();
+            foreach (var c in car.GetComponentsInChildren<Component>())
+            {
+                if (c == null || c.GetType().Name != "Wheel") continue;
+                var f = c.GetType().GetField("onGroundDown");
+                var on = f != null ? f.GetValue(c) as bool? : null;
+                var corner = c.transform.parent != null && c.transform.parent.name.StartsWith("Acker") ? c.transform.parent.parent : c.transform.parent;
+                wheels.Add($"{(corner != null ? corner.name : c.name)} {(on == null ? "?" : on.Value ? "on" : "OFF")}");
+            }
+            return $"roll {Mathf.DeltaAngle(0f, e.z):0.0}, pitch {Mathf.DeltaAngle(0f, e.x):0.0}, wheels {string.Join(", ", wheels.ToArray())}";
         }
 
         // The floor's height (Unity y) under the car's wheels, the highest of the four; null while the

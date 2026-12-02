@@ -157,10 +157,11 @@ namespace PerkeleRim
         public const float HallHeadingDegrees = 46.7f;
 
         // Room kept free for the floor jack (about 1 m of floor beside the Satsuma's front left wheel) and
-        // the engine hoist (about 1.5 m in front of its nose, its legs rolling under the front): no slot,
-        // shelf or pile in it. x0, y0, x1, y1.
+        // the engine hoist (beside the car's right, level with its engine bay, its arm toward the car: off the lane, so
+        // the car drives out past it, and rolled in sideways over the engine bay for the block; stood in front of the
+        // nose on the lane, the car drove into its legs): no slot, shelf or pile in it. x0, y0, x1, y1.
         public static readonly float[] JackRoom = { -110f, LaneY + BodyHalfWidth, 60f, LaneY + BodyHalfWidth + 70f };
-        public static readonly float[] HoistRoom = { BodyX + BodyHalfLength, LaneY - 60f, BodyX + BodyHalfLength + 115f, LaneY + 60f };
+        public static readonly float[] HoistRoom = { -80f, 60f, 40f, LaneY - BodyHalfWidth - 5f };
 
         // MSC's spanner set (ITEMS/spanner set(itemx)) on the floor by the Satsuma's nose: MSC takes a
         // wrench's size from it while it lies open, so bolting the Satsuma needs it at hand.
@@ -181,9 +182,9 @@ namespace PerkeleRim
         }
 
         // The floor jack in its room beside the front left wheel, its handle toward the open front; the engine
-        // hoist in its room in front of the nose on the lane's middle, its arm back toward the car.
+        // hoist in its room beside the car's right at the engine bay, its arm (1.3 m) toward the car and clear of it.
         public const float JackX = -30f, JackY = LaneY + BodyHalfWidth + 35f, JackAlong = 0f;
-        public const float HoistX = 125f, HoistY = LaneY, HoistAlong = Half;
+        public const float HoistX = -20f, HoistY = LaneY - BodyHalfWidth - 15f - 95f, HoistAlong = -Quarter;
 
         public static readonly Tool[] Tools =
         {

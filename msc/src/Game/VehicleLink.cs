@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PerkeleRim.Protocol;
 using UnityEngine;
 
@@ -42,6 +43,7 @@ namespace PerkeleRim.Game
 
         Transform car;
         Transform[] wheels;
+        Drivetrain drivetrain;  // its engine, for VehicleState's engine flags (v62); null without one
         float clearance = ParkClearance;
         readonly VehicleModel model = new VehicleModel();
         Rigidbody body;
@@ -102,6 +104,12 @@ namespace PerkeleRim.Game
         public bool EndlessFuel { get; set; }
         // Litres, for a tank whose Data has no MaxCapacity (the Gifu's); 0 reads it from the tank.
         public float TankSize { get; set; }
+        // The object whose Data FSM holds the tank's level, when it isn't the vehicle's own FuelTank child:
+        // the Satsuma's tank is a part, its level in MSC's database (Database/DatabaseMechanics/FuelTank).
+        public string TankPath { get; set; }
+        // Burns MSC's 98 (the Satsuma), filled from its 98 pump; the rest burn diesel.
+        public bool Petrol { get; set; }
+        Transform tankObject;  // TankPath found
         float capLimit;  // Fuel.PourLimit read from the cap trigger, 0 = none
         bool capRead;    // read, or nothing to read
         float nextCapRead;
@@ -152,6 +160,10 @@ namespace PerkeleRim.Game
             Ground = ColliderBelow(car, out rest);
             clearance = Ground != null ? Mathf.Clamp(rest + RestMargin, ParkClearance, 3f) : ParkClearance;
             if (tune != null) tune.Attach(car, body);
+            drivetrain = go.GetComponent<Drivetrain>();
+            levelSent = null;
+            starting = null;
+            electrics = null;
             wheels = new Transform[WheelModels.Length];
             int found = 0;
             for (int i = 0; i < wheels.Length; i++)
@@ -174,7 +186,7 @@ namespace PerkeleRim.Game
         // finds it by name) and poses its nodes from VehicleParts.
         public void SendModel(ModelSender models, Transform player)
         {
-            if (car == null) return;
+            if (car == null || (LeftAlone && !OnIsland)) return;  // the Satsuma at MSC's home: not read until it comes over
             var at = car;
             var exclude = Exclude;
             model.Id = models.IdForRead(driverName, () => model.Read(driverName, at, player, models, log, exclude));
@@ -184,7 +196,7 @@ namespace PerkeleRim.Game
         void FuelTank(out HutongGames.PlayMaker.FsmFloat level, out HutongGames.PlayMaker.FsmFloat capacity, System.Text.StringBuilder names)
         {
             level = capacity = null;
-            var tank = car != null ? car.Find("FuelTank") : null;
+            var tank = car == null ? null : TankPath == null ? car.Find("FuelTank") : TankObject();
             if (tank == null) return;
             foreach (var fsm in tank.GetComponents<PlayMakerFSM>())
             {
@@ -198,6 +210,17 @@ namespace PerkeleRim.Game
             }
         }
 
+        // TankPath's object, looked up once a second until found (GameObject.Find takes a path).
+        Transform TankObject()
+        {
+            if (tankObject != null || Time.realtimeSinceStartup < nextTankFind) return tankObject;
+            nextTankFind = Time.realtimeSinceStartup + 1f;
+            var go = GameObject.Find(TankPath);
+            if (go != null) tankObject = go.transform;
+            return tankObject;
+        }
+        float nextTankFind;
+
         // The tank's level and capacity in litres; false when the vehicle or its tank isn't found.
         public bool Tank(out float level, out float capacity)
         {
@@ -209,11 +232,48 @@ namespace PerkeleRim.Game
             return l != null && capacity > 0f;
         }
 
+        // The tank's Data floats, for the log (" FluidGasoline=36 FuelLevel=36 ...").
+        public string TankFloats()
+        {
+            HutongGames.PlayMaker.FsmFloat l, c;
+            var names = new System.Text.StringBuilder();
+            FuelTank(out l, out c, names);
+            return names.Length > 0 ? names.ToString() : " no tank";
+        }
+
         public void SetFuel(float level)
         {
             HutongGames.PlayMaker.FsmFloat l, c;
             FuelTank(out l, out c, null);
-            if (l != null) l.Value = level;
+            SetLevel(l, level);
+        }
+
+        // The tank's level set, and for a database tank (TankPath: the Satsuma's) what's in it scaled with it
+        // (SatsumaFluids.ScaleFluids), so MSC's level and its fluids agree: a tank of nothing, or free fuel, otherwise.
+        void SetLevel(HutongGames.PlayMaker.FsmFloat level, float value)
+        {
+            if (level == null) return;
+            float from = level.Value;
+            level.Value = value;
+            if (TankPath == null) return;
+            var tank = TankObject();
+            if (tank == null) return;
+            foreach (var fsm in tank.GetComponents<PlayMakerFSM>())
+            {
+                if (fsm.FsmName != "Data") continue;
+                var floats = new List<HutongGames.PlayMaker.FsmFloat>();
+                int gasoline = -1;
+                foreach (var f in fsm.FsmVariables.FloatVariables)
+                {
+                    if (!f.Name.StartsWith("Fluid", StringComparison.Ordinal)) continue;
+                    if (f.Name == "FluidGasoline") gasoline = floats.Count;
+                    floats.Add(f);
+                }
+                var amounts = new float[floats.Count];
+                for (int i = 0; i < amounts.Length; i++) amounts[i] = floats[i].Value;
+                SatsumaFluids.ScaleFluids(amounts, from, value, gasoline);
+                for (int i = 0; i < amounts.Length; i++) floats[i].Value = amounts[i];
+            }
         }
 
         // Which side the fuel filler is on (+1 right, -1 left) and how far ahead of the vehicle's
@@ -391,6 +451,10 @@ namespace PerkeleRim.Game
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
 
+        // Whether Skyrim has had it this session (a save's snapshot restored it, or it was placed, called or driven):
+        // false only while it stands where MSC's own save left it.
+        public bool HasHome => home != null;
+
         // The player calls the vehicle: it is parked in front of the player wherever it was (another
         // worldspace, put away, far behind). Not while the player sits in it.
         public void Summon(Transform player, Vector3 feet)
@@ -478,6 +542,42 @@ namespace PerkeleRim.Game
             return "flipped on";
         }
 
+        // Lets the parking brake off the way its lever does, for the test kit's driver (AutoDrive): the van's knob
+        // pushed in (KnobPos 0), a lever with a Brake bool (the Kekmet's; the Satsuma's handbrake lever, below its
+        // HandBrake, likely the same) flipped by MSC's own Flip state when it is on. Says what it did, for the log.
+        public string ReleaseParkingBrake()
+        {
+            if (car == null) return "no vehicle";
+            var lever = car.Find("LOD/Dashboard/ParkingBrake") ?? car.Find("Dashboard/ParkingBrake");
+            if (lever == null)
+                foreach (var t in car.GetComponentsInChildren<Transform>(false))
+                    if (t.name == "handbrake lever") { lever = t; break; }
+            PlayMakerFSM use = null;
+            if (lever != null)
+                foreach (var f in lever.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Use") use = f;
+            if (use == null) return "no lever";
+            var knob = use.FsmVariables.FindFsmFloat("KnobPos");
+            if (knob != null)
+            {
+                knob.Value = 0f;
+                return "knob pushed in";
+            }
+            var on = use.FsmVariables.FindFsmBool("Brake");
+            if (on == null)
+            {
+                var vars = new System.Text.StringBuilder();
+                foreach (var f in use.FsmVariables.FloatVariables) vars.Append($" {f.Name}={f.Value:0.##}");
+                foreach (var b in use.FsmVariables.BoolVariables) vars.Append($" {b.Name}={b.Value}");
+                return $"unknown lever ({use.ActiveStateName}:{vars})";
+            }
+            if (!on.Value) return "already off";
+            var flip = use.Fsm.GetState("Flip");
+            if (flip == null || SaveSync.SwitchState == null) return "no Flip state";
+            SaveSync.SwitchState.Invoke(use.Fsm, new object[] { flip });
+            return "flipped off";
+        }
+
         // Where the vehicle is and how it moves, for a snapshot (SaveSync); null when not found.
         // Put away, it is where it was left.
         public Snapshot.Body Capture(Transform player)
@@ -555,7 +655,7 @@ namespace PerkeleRim.Game
             restoring = true;
             HutongGames.PlayMaker.FsmFloat level, capacity;
             FuelTank(out level, out capacity, null);
-            if (level != null && !float.IsNaN(b.Fuel)) level.Value = b.Fuel;
+            if (level != null && !float.IsNaN(b.Fuel)) SetLevel(level, b.Fuel);
             log($"vehicle: the {driverName} is back at ({b.Position.x:0},{b.Position.y:0},{b.Position.z:0}) at {velocity.magnitude * 3.6f:0} km/h" +
                 (level != null && !float.IsNaN(b.Fuel) ? $", fuel {b.Fuel:0.#}" : ""));
         }
@@ -730,7 +830,8 @@ namespace PerkeleRim.Game
         public void Update(bool playing, Transform player, Vector3 playerFeet, Transform view)
         {
             var link = LinkHost.Current;
-            var state = new VehicleState { vehicle = wireId, generation = island.Generation };
+            // fuel NaN until a tank is read (PROTOCOL: NaN without one), as the state goes out away or not playing too.
+            var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
             if (car == null || !playing)
             {
@@ -964,6 +1065,82 @@ namespace PerkeleRim.Game
             s.velocity[1] = sv.y;
             s.velocity[2] = sv.z;
             FillWheels(ref s);
+            if (drivetrain != null) s.flags |= EngineState.Flags(drivetrain.rpm, drivetrain.enabled, Starting());
+            if (ElectricsOk()) s.flags |= Wire.VehicleElectrics;
+            if (StarterWired()) s.flags |= Wire.VehicleStarterWired;
+            s.fuel = FuelLevel();
+        }
+
+        // The Starter FSM's Starting bool (the key held in its start position), looked up once a second until found:
+        // the moped's and the van's Starter on the root, the Kekmet's and the Gifu's under Simulation, the Satsuma's
+        // under CarSimulation/Car.
+        static readonly string[] StarterPaths = { "Starter", "Simulation/Starter", "CarSimulation/Car/Starter" };
+        HutongGames.PlayMaker.FsmBool starting;
+        float nextStarterFind;
+        bool Starting()
+        {
+            if (starting == null && car != null && Time.realtimeSinceStartup >= nextStarterFind)
+            {
+                nextStarterFind = Time.realtimeSinceStartup + 1f;
+                foreach (var path in StarterPaths)
+                {
+                    var t = car.Find(path);
+                    if (t == null) continue;
+                    foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+                        if (fsm.FsmName == "Starter") starting = starting ?? fsm.FsmVariables.FindFsmBool("Starting");
+                    if (starting != null) break;
+                }
+            }
+            return starting != null && starting.Value;
+        }
+
+        // MSC's electrics on (the Satsuma's Electrics FSM, SatsumaFluids.ElectricsPath, active and its ElectricsOK
+        // true): its ignition switches that object on with the key and off with it. The FSM is looked up once a second
+        // until found and its bool read fresh each time (the FSM sets its variables up only once first active).
+        PlayMakerFSM electrics;
+        float nextElectricsFind;
+        bool ElectricsOk()
+        {
+            if (electrics == null && car != null && Time.realtimeSinceStartup >= nextElectricsFind)
+            {
+                nextElectricsFind = Time.realtimeSinceStartup + 1f;
+                var t = car.Find(SatsumaFluids.ElectricsPath);
+                if (t != null)
+                    foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+                        if (fsm.FsmName == "Electrics") electrics = fsm;
+            }
+            if (electrics == null || !electrics.gameObject.activeInHierarchy) return false;
+            var ok = electrics.FsmVariables.FindFsmBool("ElectricsOK");
+            return ok != null && ok.Value;
+        }
+
+        // Everything MSC's Starter checks before it cranks (SatsumaFluids.StarterChecks) met, read once a second;
+        // false for a vehicle without that Starter (all but the Satsuma).
+        bool starterWired;
+        float nextStarterWiredRead;
+        bool StarterWired()
+        {
+            if (car != null && Time.realtimeSinceStartup >= nextStarterWiredRead)
+            {
+                nextStarterWiredRead = Time.realtimeSinceStartup + 1f;
+                var values = SatsumaReady.Read(car, SatsumaFluids.StarterPath, "Starter", SatsumaFluids.StarterChecks);
+                starterWired = values != null && SatsumaFluids.StarterMissing(values).Length == 0;
+            }
+            return starterWired;
+        }
+
+        // The tank's level for VehicleState, its FSM float looked up once a second until found.
+        HutongGames.PlayMaker.FsmFloat levelSent;
+        float nextLevelFind;
+        float FuelLevel()
+        {
+            if (levelSent == null && Time.realtimeSinceStartup >= nextLevelFind)
+            {
+                nextLevelFind = Time.realtimeSinceStartup + 1f;
+                HutongGames.PlayMaker.FsmFloat capacity;
+                FuelTank(out levelSent, out capacity, null);
+            }
+            return levelSent != null ? levelSent.Value : float.NaN;
         }
 
         // How it rides (every 2 s while driven, every half second for a while after righting it):

@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace PerkeleRim.Tests
+{
+    public class AutopilotTests
+    {
+        static Autopilot.Step Rolling(float heading, float speed) =>
+            new Autopilot.Step { X = 0f, Y = 0f, Heading = heading, Speed = speed, SinceShift = 100f };
+
+        [Test]
+        public void BearingsAreSkyrimsNorthClockwise()
+        {
+            Assert.That(Autopilot.Bearing(0f, 0f, 0f, 100f), Is.EqualTo(0f).Within(0.01f));
+            Assert.That(Autopilot.Bearing(0f, 0f, 100f, 0f), Is.EqualTo(90f).Within(0.01f));
+            Assert.That(Autopilot.Turn(10f, 350f), Is.EqualTo(20f).Within(0.01f), "across north");
+            Assert.That(Autopilot.Turn(350f, 10f), Is.EqualTo(-20f).Within(0.01f));
+        }
+
+        [Test]
+        public void ItSteersTowardTheWaypointAndGivesGasBelowTheSpeed()
+        {
+            var keys = Autopilot.Keys(Rolling(0f, 5f), 1000f, 1000f, false, 20f);
+            Assert.That(keys, Does.Contain(Autopilot.Right), "the waypoint is north-east, 45 degrees right");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            keys = Autopilot.Keys(Rolling(0f, 30f), -10f, 5000f, false, 20f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Left), "within the deadband");
+            Assert.That(keys, Does.Contain(Autopilot.Brake), "too fast");
+        }
+
+        [Test]
+        public void LuggingInGearItGivesGasAndClutchesOnlyAboutToStall()
+        {
+            var s = Rolling(0f, 9f);
+            s.Rpm = 740f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle), "gas even above the speed asked for: the built Satsuma stalled on a bump leaving the bay");
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "clutching at 900 it drove in pulses at a walk");
+            s.Rpm = 500f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "still pushing at 500 (the bay's front kerb: clutching at 600 it never climbed it)");
+            s.Rpm = 300f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "about to stall");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            s.Rpm = 2000f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Throttle), "above the speed asked for");
+            s.Rpm = 0f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f), Does.Not.Contain(Autopilot.Clutch), "revs not known");
+            s.Rpm = 700f;
+            Assert.That(Autopilot.Keys(s, 0f, 100f, true, 8f), Does.Contain(Autopilot.Clutch), "stopping at the last point in gear");
+        }
+
+        [Test]
+        public void SlowAndWantingToGoItRevsAndSlipsTheClutchAsADriverClimbsAStep()
+        {
+            // The bay's floor step: in first gear at a crawl, losing speed.
+            var s = Rolling(0f, 2f);
+            s.Rpm = 1200f;
+            s.Accel = -2f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "under the slip revs: the clutch down so they rise");
+            s.Rpm = 2100f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "over them: let out, the car pushed");
+            // Gaining speed at a crawl on a flat road: the clutch stays out (slipping there, it crept at 4 km/h).
+            s.Rpm = 1200f;
+            s.Accel = 1.5f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "speeding up: no slipping");
+            // Rolling at speed, the same revs: no slipping (only below SlipBelow).
+            s = Rolling(0f, 10f);
+            s.Rpm = 1200f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch));
+            // At the speed asked for, crawling on purpose (a sharp turn, the last point): no slipping either.
+            s = Rolling(0f, 4f);
+            s.Rpm = 1200f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 4.5f), Does.Not.Contain(Autopilot.Clutch), "already at the speed it wants");
+        }
+
+        [Test]
+        public void InNeutralItClutchesAndShiftsBeforeGas()
+        {
+            var s = Rolling(0f, 0f);
+            s.InNeutral = true;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 20f);
+            Assert.That(keys, Is.EquivalentTo(new[] { Autopilot.Clutch, Autopilot.ShiftUp }));
+            s.InNeutral = false;
+            s.SinceShift = 0.3f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 20f);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "just shifted: the clutch still in");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+        }
+
+        [Test]
+        public void AtTheLastWaypointItCrawlsThenStops()
+        {
+            var keys = Autopilot.Keys(Rolling(0f, 20f), 0f, Autopilot.SlowFor - 100f, true, 30f);
+            Assert.That(keys, Does.Contain(Autopilot.Brake), "slowing to a crawl near the end");
+            keys = Autopilot.Keys(Rolling(0f, 3f), 0f, 100f, true, 30f);
+            Assert.That(keys, Is.EquivalentTo(new[] { Autopilot.Brake, Autopilot.Handbrake }));
+        }
+
+        [Test]
+        public void ReachedWaypointsArePassedButNeverTheLast()
+        {
+            var points = new List<float[]> { new[] { 0f, 100f }, new[] { 0f, 5000f }, new[] { 0f, 9000f } };
+            Assert.That(Autopilot.Next(points, 0, 0f, 0f), Is.EqualTo(1));
+            Assert.That(Autopilot.Next(points, 1, 0f, 5000f), Is.EqualTo(2));
+            Assert.That(Autopilot.Next(points, 2, 0f, 9000f), Is.EqualTo(2), "the last stays, to stop at");
+        }
+
+        [Test]
+        public void ASmallerReachKeepsPointsCloseTogetherButPassesOnesBehind()
+        {
+            // The curve to the Satsuma's signpost: points 2 to 4 m apart, the car 4 m short of the first, heading east.
+            var curve = new List<float[]> { new[] { 17350f, -13820f }, new[] { 17480f, -13760f }, new[] { 17540f, -13560f }, new[] { 17550f, -13300f } };
+            Assert.That(Autopilot.Next(curve, 0, 17070f, -13828f), Is.EqualTo(3), "8 m: all three skipped, the curve cut");
+            Assert.That(Autopilot.Next(curve, 0, 17070f, -13828f, 3f * 70f, 90f), Is.EqualTo(0), "3 m: the corner first");
+            // A point missed by a little (4 m off, outside a 3 m reach) and now behind: passed, not driven back to.
+            var line = new List<float[]> { new[] { 0f, 0f }, new[] { 0f, 1000f }, new[] { 0f, 2000f } };
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 0f), Is.EqualTo(1), "4 m past it heading on: passed");
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 180f), Is.EqualTo(0), "facing it: still ahead");
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f), Is.EqualTo(0), "heading not known: only the reach counts");
+        }
+    }
+}

@@ -206,6 +206,18 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheEngineHoistStandsOffTheSatsumasLane()
+        {
+            // The lane the car drives out along: its width, from its back to the open front. The hoist's room, all of it,
+            // beside it (stood on it in front of the nose, the car drove into its 9999 kg legs).
+            float laneLow = SatsumaBay.BodyY - SatsumaBay.BodyHalfWidth, laneHigh = SatsumaBay.BodyY + SatsumaBay.BodyHalfWidth;
+            Assert.That(SatsumaBay.HoistRoom[3], Is.LessThan(laneLow), "the hoist's room right of the lane");
+            Assert.That(SatsumaBay.HoistRoom[1], Is.GreaterThan(SatsumaBay.VanY + 67f), "and clear of the van");
+            Assert.That(SatsumaBay.HoistX, Is.InRange(SatsumaBay.BodyX - 30f, SatsumaBay.BodyX + SatsumaBay.BodyHalfLength), "level with the engine bay");
+            Assert.That(laneHigh, Is.GreaterThan(laneLow));
+        }
+
+        [Test]
         public void TheCarStandsOnTheFloorBesideThePitAndItsWheelsMissIt()
         {
             Assert.That(SatsumaBay.BodyX - SatsumaBay.BodyHalfLength, Is.GreaterThan(SatsumaBay.PitX0), "the ramp's end clear of the car");

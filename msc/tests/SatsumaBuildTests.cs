@@ -95,5 +95,38 @@ namespace PerkeleRim.Tests
             }));
             Assert.That(build.Summary(Enumerable.Empty<SatsumaBuild.Empty>()), Is.Empty);
         }
+
+        [Test]
+        public void APlaceWithItsPartInIsntEmptyWhateverItsTriggerShows()
+        {
+            Assert.That(SatsumaBuild.AlreadyOn(true, 1, false), Is.True, "its own database entry installed");
+            Assert.That(SatsumaBuild.AlreadyOn(null, 0, true), Is.True, "the battery: no db_ThisPart, but its Part hangs on the car with the trigger still active");
+            Assert.That(SatsumaBuild.AlreadyOn(false, 1, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(null, 0, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(true, 4, false), Is.False, "an entry four places share (the hubcaps): installed after the first, the rest still empty");
+            Assert.That(SatsumaBuild.AlreadyOn(true, 4, true), Is.True, "a sharing place whose own part is on the car");
+            Assert.That(SatsumaBuild.AlreadyOn(true, 0, false), Is.False, "places not counted (outside full): only the part on the car says so");
+        }
+
+        [Test]
+        public void UnderBoltedNamesEachPartWithBoltsStillOut()
+        {
+            Assert.That(SatsumaBuild.UnderBolted(new[] { "gearbox(Clone)" }, new[] { 7 }, new[] { 7 }), Is.EqualTo("none"));
+            Assert.That(SatsumaBuild.UnderBolted(new[] { "gearbox(Clone)", "clutch cover plate(Clone)", "camshaft(Clone)" }, new[] { 7, 0, 1 }, new[] { 7, 6, 2 }),
+                Is.EqualTo("clutch cover plate(Clone) 0/6, camshaft(Clone) 1/2"), "the in-game miss: the cover plate's six under the gearbox");
+            Assert.That(SatsumaBuild.UnderBolted(new string[0], new int[0], new int[0]), Is.EqualTo("none"));
+        }
+
+        [Test]
+        public void TheCamshaftIsTimedAtZeroAsCombustionReadsIt()
+        {
+            Assert.That(SatsumaBuild.CamshaftTimed(0f));
+            Assert.That(SatsumaBuild.CamshaftTimed(1f), "its FloatCompare's tolerance");
+            Assert.That(SatsumaBuild.CamshaftTimed(5f), Is.False, "spits");
+            Assert.That(SatsumaBuild.CamshaftTimed(-5f), Is.False, "backfires");
+            Assert.That(SatsumaBuild.CamshaftTimed(95f), Is.False, "the in-game try: the starter save's gear at 95, the rocker shaft worn through in seconds");
+            Assert.That(SatsumaBuild.CamshaftTimed(360f), Is.False, "a full turn reads 360, not 0, to Combustion");
+            Assert.That(SatsumaBuild.CamshaftTurns * 5, Is.GreaterThanOrEqualTo(360), "a whole round of the gear");
+        }
     }
 }

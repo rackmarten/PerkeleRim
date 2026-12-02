@@ -350,7 +350,12 @@ namespace PerkeleRim::TestKit
                                           a_state.velocity[2] * a_state.velocity[2]);
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
                 { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
-                { "drawn", VehicleView::Node(a_id) != nullptr } };
+                { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
+                { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 }, { "electrics", (a_state.flags & Protocol::kVehicleElectrics) != 0 },
+                { "starterWired", (a_state.flags & Protocol::kVehicleStarterWired) != 0 } };
+            if (!std::isnan(a_state.fuel)) {
+                out.Set("fuel", a_state.fuel);  // litres in its tank as MSC has it
+            }
             Protocol::VehicleState box{};
             Hitbox::Box            shape{};
             out.Set("solid", Hitbox::Where(a_id, box, shape));
@@ -718,15 +723,16 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddTask("pr.call", "[vehicle]",
-                "Calls a vehicle to Kumpo as its summon key does (van ], moped [; MSC has the player, on foot) and answers once it stands drawn "
-                "and solid in Skyrim's world, with where it is",
+                "Calls a vehicle to Kumpo as its summon key does (van ], moped [, satsuma backslash; MSC has the player, on foot) and answers once it "
+                "stands drawn and solid in Skyrim's world, with where it is",
                 [](Call& a_call) -> Step {
                     RequireMsc();
                     const auto id = VehicleId(a_call.Text("vehicle"));
-                    if (id != Protocol::kVehicleHayosiko && id != Protocol::kVehicleJonnez) {
-                        throw Error("only the van and the moped have a summon key");
+                    if (id != Protocol::kVehicleHayosiko && id != Protocol::kVehicleJonnez && id != Protocol::kVehicleSatsuma) {
+                        throw Error("only the van, the moped and the Satsuma are called here");
                     }
-                    const std::uint16_t key = id == Protocol::kVehicleHayosiko ? 93 : 91;
+                    // Unity KeyCodes: RightBracket, LeftBracket, Backslash.
+                    const std::uint16_t key = id == Protocol::kVehicleHayosiko ? 93 : id == Protocol::kVehicleJonnez ? 91 : 92;
                     PlayerSync::DebugHold(key, true);
                     a_call.DefaultTimeout(60.0);
                     auto still = std::make_shared<float>(0.0f);
@@ -751,7 +757,7 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.satsuma", "[what]",
                 "The Satsuma (MSC has it on foot): here brings it in front of Kumpo as MSC has it built, half puts half its parts on through "
-                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a stock car, its engine and wheels in, from the parts at MSC's home or on the island (full noengine: its engine built on its block but left loose, for the hoist), bare takes every part with a Removal FSM off; answers once "
+                "MSC's own assembly (body panels, front seats, dashboard, radiator), full builds and bolts a stock car, its engine and wheels in, from the parts at MSC's home or on the island (full noengine: its engine built on its block but left loose, for the hoist), bare takes every part with a Removal FSM off, ready builds it as full does and fills, charges and wires it to run; answers once "
                 "it is drawn and its parts have settled (every part on it drawn from its model, nothing changed for 2 s), as pr.vehicle satsuma",
                 [](Call& a_call) -> Step {
                     RequireMsc();
@@ -759,10 +765,10 @@ namespace PerkeleRim::TestKit
                     if (what.empty()) {
                         what = "here";
                     }
-                    if (what != "here" && what != "half" && what != "full" && what != "full noengine" && what != "bare") {
-                        throw Error("what is here, half, full, full noengine or bare");
+                    if (what != "here" && what != "half" && what != "full" && what != "full noengine" && what != "bare" && what != "ready") {
+                        throw Error("what is here, half, full, full noengine, bare or ready");
                     }
-                    a_call.DefaultTimeout(what.starts_with("full") ? 900.0 : 180.0);
+                    a_call.DefaultTimeout(what.starts_with("full") || what == "ready" ? 900.0 : 180.0);
                     struct Seen
                     {
                         bool          sent = false;

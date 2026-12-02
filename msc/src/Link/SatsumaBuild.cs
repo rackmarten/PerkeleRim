@@ -45,6 +45,32 @@ namespace PerkeleRim
 
         // Whether to put a part on place id this pass (its part lies loose): once more after its part fell off, not
         // after it fell off twice.
+        // Whether a place already has its part, whatever its trigger shows: its part's database entry reads installed
+        // (trusted only when that entry is this place's alone: places sharing one would all read full after the first),
+        // or the part it names (Part, Part1) hangs on the car. MSC leaves some triggers active with their part in (the
+        // battery's), so an active trigger alone isn't an empty place; such a place is neither tried again nor reset.
+        public static bool AlreadyOn(bool? installed, int placesWithThatEntry, bool partOnCar) =>
+            (installed == true && placesWithThatEntry == 1) || partOnCar;
+
+        // Whether the camshaft gear's angle (its database entry's Angle) is what MSC's Combustion wants: 0, give or take
+        // the 1 its FloatCompare allows. At 5 it spits and at -5 it backfires; anything else is "Break", the valves on the
+        // pistons, and every combustion cycle takes 5.5 off the rocker shaft's wear until Powertrain shuts the engine off.
+        public static bool CamshaftTimed(float angle) => System.Math.Abs(angle) <= 1f;
+
+        // Turns of the gear (5 degrees a turn) before timing gives up: a whole round and some.
+        public const int CamshaftTurns = 80;
+
+        // The fitted parts with a bolt not all the way in, for the log ("clutch cover plate(Clone) 0/6, ..."), or "none":
+        // names[i] with tight[i] of total[i] bolts in. Bolts hidden under a later part count too: those are the ones a
+        // build can't reach any more (the gearbox over the clutch cover plate's).
+        public static string UnderBolted(IList<string> names, IList<int> tight, IList<int> total)
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < names.Count; i++)
+                if (tight[i] < total[i]) parts.Add($"{names[i]} {tight[i]}/{total[i]}");
+            return parts.Count == 0 ? "none" : string.Join(", ", parts.ToArray());
+        }
+
         public bool ShouldTry(int id)
         {
             var p = Get(id);
