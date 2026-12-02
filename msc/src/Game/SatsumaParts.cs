@@ -26,6 +26,17 @@ namespace PerkeleRim.Game
     // and a new node in Skyrim that is never freed, so a part is asked again at most every RekeyEvery
     // seconds, that times its changes, and not after MaxLooks changes: one whose material keeps
     // changing (MSC fading it) stays as it last looked.
+    // Logs a part's joint breaking (Unity's OnJointBreak), with the force and the time, for a part MSC takes back out
+    // when its joint goes (the battery).
+    public class JointBreakLog : MonoBehaviour
+    {
+        public Action<string> Log;
+        void OnJointBreak(float force)
+        {
+            if (Log != null) Log($"satsuma: {name}: its joint broke at {force:0} (t={Time.realtimeSinceStartup:0.0})");
+        }
+    }
+
     public sealed class SatsumaParts
     {
         const float ScanEvery = 0.5f;
@@ -970,9 +981,11 @@ namespace PerkeleRim.Game
         // its Removal, seeing no joint, took it straight back out. Parts MSC hangs without a joint are left as it sets them.
         void Released(Transform part, Rigidbody body, bool kinematic)
         {
-            if (body == null || kinematic || !body.isKinematic || part.GetComponent<Joint>() == null) return;
+            var joint = part.GetComponent<Joint>();
+            if (body == null || kinematic || !body.isKinematic || joint == null) return;
             body.isKinematic = false;
-            log($"satsuma: {part.name}: on its joint, its body let go of as MSC's hand does");
+            if (part.GetComponent<JointBreakLog>() == null) part.gameObject.AddComponent<JointBreakLog>().Log = log;
+            log($"satsuma: {part.name}: on its joint (breaks at {joint.breakForce}/{joint.breakTorque}), its body let go of as MSC's hand does (t={Time.realtimeSinceStartup:0.0})");
         }
 
         // The loose part itself carries a stale Detach the same way (the starter save's battery: in its tray, its Removal
