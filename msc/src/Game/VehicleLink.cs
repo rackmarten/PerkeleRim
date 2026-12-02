@@ -162,7 +162,7 @@ namespace PerkeleRim.Game
             drivetrain = go.GetComponent<Drivetrain>();
             levelSent = null;
             starting = null;
-            electricsOk = null;
+            electrics = null;
             wheels = new Transform[WheelModels.Length];
             int found = 0;
             for (int i = 0; i < wheels.Length; i++)
@@ -1050,21 +1050,24 @@ namespace PerkeleRim.Game
             return starting != null && starting.Value;
         }
 
-        // MSC's electrics OK (the Satsuma's Electrics FSM's ElectricsOK, SatsumaFluids.ElectricsPath), looked up once
-        // a second until found; false for a vehicle without one.
-        HutongGames.PlayMaker.FsmBool electricsOk;
+        // MSC's electrics on (the Satsuma's Electrics FSM, SatsumaFluids.ElectricsPath, active and its ElectricsOK
+        // true): its ignition switches that object on with the key and off with it. The FSM is looked up once a second
+        // until found and its bool read fresh each time (the FSM sets its variables up only once first active).
+        PlayMakerFSM electrics;
         float nextElectricsFind;
         bool ElectricsOk()
         {
-            if (electricsOk == null && car != null && Time.realtimeSinceStartup >= nextElectricsFind)
+            if (electrics == null && car != null && Time.realtimeSinceStartup >= nextElectricsFind)
             {
                 nextElectricsFind = Time.realtimeSinceStartup + 1f;
                 var t = car.Find(SatsumaFluids.ElectricsPath);
                 if (t != null)
                     foreach (var fsm in t.GetComponents<PlayMakerFSM>())
-                        if (fsm.FsmName == "Electrics") electricsOk = fsm.FsmVariables.FindFsmBool("ElectricsOK");
+                        if (fsm.FsmName == "Electrics") electrics = fsm;
             }
-            return electricsOk != null && electricsOk.Value;
+            if (electrics == null || !electrics.gameObject.activeInHierarchy) return false;
+            var ok = electrics.FsmVariables.FindFsmBool("ElectricsOK");
+            return ok != null && ok.Value;
         }
 
         // The tank's level for VehicleState, its FSM float looked up once a second until found.

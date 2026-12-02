@@ -99,7 +99,8 @@ namespace PerkeleRim.Game
         }
 
         // What MSC's Electrics FSM checks before the key powers anything (SatsumaFluids.ElectricsChecks), as its
-        // database objects have it now, and its ElectricsOK; for the log.
+        // database objects have it now; for the log. The FSM itself only runs with the key on (the ignition's Test
+        // state switches it on), so its ElectricsOK isn't read here.
         static string Electrics(Transform root)
         {
             var t = root.Find(SatsumaFluids.ElectricsPath);
@@ -119,9 +120,8 @@ namespace PerkeleRim.Game
                         if (v != null) values[i] = v.Value;
                     }
             }
-            var ok = fsm.FsmVariables.FindFsmBool("ElectricsOK");
             var missing = SatsumaFluids.ElectricsMissing(values);
-            return $"ElectricsOK {(ok != null ? ok.Value.ToString() : "?")}, {(missing.Length == 0 ? "everything it checks there" : "missing " + missing)}";
+            return missing.Length == 0 ? "everything it checks there" : "missing " + missing;
         }
 
         // The wire ends MSC offers now: an active trigger under SATSUMA/Wiring/Triggers whose Assemble FSM
