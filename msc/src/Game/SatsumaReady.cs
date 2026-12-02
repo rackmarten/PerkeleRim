@@ -58,6 +58,25 @@ namespace PerkeleRim.Game
             Fill(root);
             log($"satsuma ready: {Camshaft(root)}");
             log($"satsuma ready: parts with bolts not all in: {UnderBolted(root)}");
+            log($"satsuma ready: installed with a Tightness under 8 in MSC's database: {LooseInDatabase()}");
+        }
+
+        // Every installed part whose database entry (Database/.../<entry> :: Data) has a Tightness under 8, with it: MSC
+        // reads that, not the bolts (a spark plug's under 8 misfires). Parts without bolts read 0 and show here too.
+        static string LooseInDatabase()
+        {
+            var db = GameObject.Find("Database");
+            if (db == null) return "no Database";
+            var loose = new List<string>();
+            foreach (var f in db.GetComponentsInChildren<PlayMakerFSM>(true))
+            {
+                if (f.FsmName != "Data") continue;
+                var tight = f.FsmVariables.FindFsmFloat("Tightness");
+                var installed = f.FsmVariables.FindFsmBool("Installed");
+                if (tight == null || installed == null || !installed.Value || tight.Value >= 8f) continue;
+                loose.Add($"{f.name} {tight.Value:0}");
+            }
+            return loose.Count == 0 ? "none" : string.Join(", ", loose.ToArray());
         }
 
         // Every fitted part's own bolts (their Screw FSMs, hidden ones too: a part on top hides them), in at stage 8 of

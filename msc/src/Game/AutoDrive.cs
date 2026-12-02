@@ -111,7 +111,7 @@ namespace PerkeleRim.Game
             if (Time.realtimeSinceStartup >= nextLog)
             {
                 nextLog = Time.realtimeSinceStartup + 2f;
-                log($"autodrive: ({at.x:0},{at.y:0}) heading {step.Heading:0}, {step.Speed:0} km/h, gear {(drivetrain != null ? drivetrain.gear : -1)}, rpm {(drivetrain != null ? drivetrain.rpm : 0f):0}, to waypoint {index + 1}/{points.Count}");
+                log($"autodrive: ({at.x:0},{at.y:0}) heading {step.Heading:0}, {step.Speed:0} km/h, gear {(drivetrain != null ? drivetrain.gear : -1)}, rpm {(drivetrain != null ? drivetrain.rpm : 0f):0}{Cylinders(car)}, to waypoint {index + 1}/{points.Count}");
                 // Revving on the spot (the built Satsuma at 8000 rpm in gear, 0 km/h): what MSC's car simulation has for
                 // its clutch, inputs and each wheel, a few times a drive.
                 if (drivetrain != null && drivetrain.rpm > 2500f && Mathf.Abs(step.Speed) < 1f && spotLogs < 3)
@@ -140,6 +140,21 @@ namespace PerkeleRim.Game
                 if (c != null && c.GetType().Name == "Wheel")
                     parts.Add(Path(c.transform, car) + " " + Fields(c));
             return string.Join("; ", parts.ToArray());
+        }
+
+        // The cylinders firing as MSC's Combustion counted them last (Cylinders :: Power, 0..4; a misfiring plug takes
+        // one off), for a car that has them.
+        static string Cylinders(Transform car)
+        {
+            var combustion = car.Find("CarSimulation/Engine/Combustion");
+            if (combustion == null) return "";
+            foreach (var f in combustion.GetComponents<PlayMakerFSM>())
+                if (f.FsmName == "Cylinders")
+                {
+                    var power = f.FsmVariables.FindFsmInt("Power");
+                    return power != null ? $", cylinders {power.Value}/4" : "";
+                }
+            return "";
         }
 
         static string Path(Transform t, Transform root)
