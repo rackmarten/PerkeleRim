@@ -543,7 +543,7 @@ namespace PerkeleRim::ModelView
         // corrupt the heap. So Strip leaves unlinked items allocated (24 bytes each), capped: past kLeakCap Follow stops
         // (a model keeps the lights it had), logged once. PerkeleRim.ini FreeLightListItems=1 frees them with NiFree
         // instead, for an experiment in a test session only.
-        constexpr std::size_t kLeakCap = 64 * 1024;
+        constexpr std::size_t kLeakCap = 8 * 1024 * 1024;  // about 350,000 items: a built Satsuma under 5 lights is about 500 a follow
         bool                  capLogged = false;
 
         bool FreeItems()

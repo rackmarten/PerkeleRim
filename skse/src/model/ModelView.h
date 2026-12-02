@@ -72,7 +72,7 @@ namespace PerkeleRim::ModelView
         std::size_t kept = 0;        // shapes left in because a list's fence points at them
         std::size_t followed = 0;    // re-registrations of a mover whose lights changed (counted in attaches)
         std::size_t freedBytes = 0;  // list items Strip freed (PerkeleRim.ini FreeLightListItems=1 only)
-        std::size_t leakedBytes = 0; // list items Strip unlinked and left allocated (capped at 64 KiB: then no more following)
+        std::size_t leakedBytes = 0; // list items Strip unlinked and left allocated (capped at 8 MiB: then no more following)
     };
     LightStats Lights();
 
