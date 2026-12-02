@@ -57,6 +57,46 @@ namespace PerkeleRim.Game
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
             log($"satsuma ready: {Camshaft(root)}");
+            log($"satsuma ready: parts with bolts not all in: {UnderBolted(root)}");
+        }
+
+        // Every fitted part's own bolts (their Screw FSMs, hidden ones too: a part on top hides them), in at stage 8 of
+        // all, by part: the parts where some aren't, so a car that won't drive names the part before it's cranked.
+        static string UnderBolted(Transform root)
+        {
+            var names = new List<string>();
+            var tight = new List<int>();
+            var total = new List<int>();
+            var index = new Dictionary<Transform, int>();
+            foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>(true))
+            {
+                if (f.FsmName != "Screw" || !SatsumaModel.IsBolt(f.name)) continue;
+                var part = BoltOwner(f.transform, root);
+                if (part == null || part == root || !part.gameObject.activeInHierarchy) continue;
+                var stage = f.FsmVariables.FindFsmInt("Stage");
+                if (stage == null) continue;
+                int i;
+                if (!index.TryGetValue(part, out i))
+                {
+                    i = names.Count;
+                    index[part] = i;
+                    names.Add(part.name);
+                    tight.Add(0);
+                    total.Add(0);
+                }
+                total[i]++;
+                if (stage.Value >= 8) tight[i]++;
+            }
+            return SatsumaBuild.UnderBolted(names, tight, total);
+        }
+
+        // The part a bolt belongs to: the nearest object above it with a BoltCheck FSM (as SatsumaParts reads it).
+        static Transform BoltOwner(Transform bolt, Transform root)
+        {
+            for (var t = bolt.parent; t != null && t != root; t = t.parent)
+                foreach (var f in t.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "BoltCheck") return t;
+            return null;
         }
 
         // The camshaft gear's angle as MSC's Combustion reads it (its database entry's Data Angle; SatsumaBuild.CamshaftTimed):

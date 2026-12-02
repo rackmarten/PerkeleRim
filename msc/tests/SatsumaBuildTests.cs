@@ -109,6 +109,15 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void UnderBoltedNamesEachPartWithBoltsStillOut()
+        {
+            Assert.That(SatsumaBuild.UnderBolted(new[] { "gearbox(Clone)" }, new[] { 7 }, new[] { 7 }), Is.EqualTo("none"));
+            Assert.That(SatsumaBuild.UnderBolted(new[] { "gearbox(Clone)", "clutch cover plate(Clone)", "camshaft(Clone)" }, new[] { 7, 0, 1 }, new[] { 7, 6, 2 }),
+                Is.EqualTo("clutch cover plate(Clone) 0/6, camshaft(Clone) 1/2"), "the in-game miss: the cover plate's six under the gearbox");
+            Assert.That(SatsumaBuild.UnderBolted(new string[0], new int[0], new int[0]), Is.EqualTo("none"));
+        }
+
+        [Test]
         public void TheCamshaftIsTimedAtZeroAsCombustionReadsIt()
         {
             Assert.That(SatsumaBuild.CamshaftTimed(0f));

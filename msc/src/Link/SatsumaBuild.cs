@@ -60,6 +60,17 @@ namespace PerkeleRim
         // Turns of the gear (5 degrees a turn) before timing gives up: a whole round and some.
         public const int CamshaftTurns = 80;
 
+        // The fitted parts with a bolt not all the way in, for the log ("clutch cover plate(Clone) 0/6, ..."), or "none":
+        // names[i] with tight[i] of total[i] bolts in. Bolts hidden under a later part count too: those are the ones a
+        // build can't reach any more (the gearbox over the clutch cover plate's).
+        public static string UnderBolted(IList<string> names, IList<int> tight, IList<int> total)
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < names.Count; i++)
+                if (tight[i] < total[i]) parts.Add($"{names[i]} {tight[i]}/{total[i]}");
+            return parts.Count == 0 ? "none" : string.Join(", ", parts.ToArray());
+        }
+
         public bool ShouldTry(int id)
         {
             var p = Get(id);
