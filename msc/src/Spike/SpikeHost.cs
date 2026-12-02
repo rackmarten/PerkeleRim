@@ -63,7 +63,8 @@ namespace PerkeleRim.Spike
     //                        handle out to the side (ToolSpike)
     //   hoist <words>        the engine hoist to the job: with an empty hook, that part lined up under it (hoist block:
     //                        set upright under it when loose, the hoist rolled over it when in the car); with the block on
-    //                        it, rolled so the block hangs over that place (hoist CarMotorPivot)
+    //                        it, rolled so the block hangs over that place (hoist CarMotorPivot); hoist check logs what
+    //                        the hook sees (its Hook FSM, each hook trigger's nearest hoist point and its collider)
     //   textures <name>      read an object's model (GameObject.Find) without sending it and log it
     //   shot                 MSC's view to <MSC>/PerkeleRim_shot.png, the way F11 saves it (ViewShot)
     //   override on|off      InputShim on/off with nothing pressed (on: the link no longer feeds it)

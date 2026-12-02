@@ -52,7 +52,8 @@ namespace PerkeleRim.Spike
         {
             var hoist = GameObject.Find(ToolLink.HoistPath);
             var hook = hoist != null ? hoist.transform.Find("Hoist") : null;
-            if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>, with the engine hoist in game"); return; }
+            if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|check, with the engine hoist in game"); return; }
+            if (text == "check") { Check(hook); return; }
             Transform load = null;
             foreach (Transform child in hook)
                 if (child.GetComponent<Rigidbody>() != null) load = child;  // MSC hangs the block below Hoist
@@ -144,6 +145,45 @@ namespace PerkeleRim.Spike
             root.position += new Vector3(target.position.x - load.position.x, 0f, target.position.z - load.position.z);
             Still(hoist);
             SpikeLog.Write($"cmd: hoist: rolled, {load.name} {load.position.y - target.position.y:0.00} m above {ItemLink.Path(target)}, turned {turn:0} degrees");
+        }
+
+        // "hoist check": what the hook sees, for tuning: its Hook FSM's bools, each hook trigger's nearest hoist point
+        // (TOOL-tagged _hoist_trigger) and how far, the colliders' layers and sizes, and whether the bodies are kinematic.
+        static void Check(Transform hook)
+        {
+            var fsm = hook.GetComponents<PlayMakerFSM>();
+            foreach (var f in fsm)
+                if (f.FsmName == "Hook")
+                {
+                    var go = f.FsmVariables.FindFsmGameObject("Block");
+                    SpikeLog.Write($"cmd: hoist: Hook in {f.ActiveStateName}, Trigger1 {f.FsmVariables.FindFsmBool("Trigger1")?.Value}, Trigger2 {f.FsmVariables.FindFsmBool("Trigger2")?.Value}, HoistBolted {f.FsmVariables.FindFsmBool("HoistBolted")?.Value}, Block {(go != null && go.Value != null ? go.Value.name : "none")}");
+                }
+            var hb = hook.GetComponent<Rigidbody>();
+            SpikeLog.Write($"cmd: hoist: Hoist body kinematic {(hb != null ? hb.isKinematic.ToString() : "none")}, layer {LayerMask.LayerToName(hook.gameObject.layer)}");
+            var points = new System.Collections.Generic.List<Transform>();
+            foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
+                if (t.name.StartsWith("_hoist_trigger")) points.Add(t);
+            foreach (var name in new[] { "Hooks/Trigger1", "Hooks/Trigger2" })
+            {
+                var h = hook.Find(name);
+                if (h == null) { SpikeLog.Write($"cmd: hoist: no {name}"); continue; }
+                var hc = h.GetComponent<Collider>();
+                Transform near = null;
+                float best = float.MaxValue;
+                foreach (var p in points)
+                {
+                    float d = Vector3.Distance(h.position, p.position);
+                    if (d < best) { best = d; near = p; }
+                }
+                string pointInfo = "none";
+                if (near != null)
+                {
+                    var pc = near.GetComponent<Collider>();
+                    var body = near.GetComponentInParent<Rigidbody>();
+                    pointInfo = $"{ItemLink.Path(near)} {best:0.000} m (tag {near.tag}, layer {LayerMask.LayerToName(near.gameObject.layer)}, active {near.gameObject.activeInHierarchy}, collider {(pc != null ? $"{pc.GetType().Name} enabled {pc.enabled} trigger {pc.isTrigger} size {pc.bounds.size}" : "none")}, body {(body != null ? $"{body.name} kinematic {body.isKinematic}" : "none")}, overlap {(hc != null && pc != null && hc.bounds.Intersects(pc.bounds))})";
+                }
+                SpikeLog.Write($"cmd: hoist: {name} (layer {LayerMask.LayerToName(h.gameObject.layer)}, collider {(hc != null ? $"{hc.GetType().Name} enabled {hc.enabled} trigger {hc.isTrigger} size {hc.bounds.size}" : "none")}, active {h.gameObject.activeInHierarchy}): nearest {pointInfo}");
+            }
         }
 
         static Transform FindDeep(Transform t, string name)
