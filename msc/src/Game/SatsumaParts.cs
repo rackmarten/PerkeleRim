@@ -613,6 +613,7 @@ namespace PerkeleRim.Game
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
                     if (!build.ShouldTry(id) || stuck.Contains(id) || HasItsPart(fsm)) continue;
+                    if (Array.IndexOf(LastPlaces, fsm.name) >= 0) continue;  // after every pass (below)
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
@@ -643,6 +644,23 @@ namespace PerkeleRim.Game
                 if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
             }
             if (car == null) yield break;
+            // The places fitted once everything else is on (LastPlaces), as a player would.
+            {
+                var loosePart = LooseParts(own);
+                foreach (var fsm in Places(carparts, own))
+                {
+                    if (fsm == null || !fsm.gameObject.activeInHierarchy || Array.IndexOf(LastPlaces, fsm.name) < 0 || HasItsPart(fsm)) continue;
+                    var wanted = Wanted(fsm);
+                    if (wanted == null || Loose(loosePart, wanted) == null) continue;
+                    int id = fsm.GetInstanceID();
+                    var waits = WaitsFor(fsm);
+                    if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
+                    var t = new Try();
+                    foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
+                    build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
+                }
+                if (car == null) yield break;
+            }
             if (leaveLoose)
             {
                 var bolts = new int[2];
@@ -866,6 +884,10 @@ namespace PerkeleRim.Game
                 log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
             }
         }
+
+        // Places fitted only after every pass, the heavy work done: the battery's joint broke (MSC took it back out)
+        // when it went in before the engine (a 1.1e9 shove 4 s after the block hung on its mounts).
+        static readonly string[] LastPlaces = { "trigger_battery" };
 
         // Parts that must wait for another to go on first, by their database object, with that other's name: a place
         // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
