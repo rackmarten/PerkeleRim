@@ -178,6 +178,7 @@
     {"label": "Skyrim's view: jack-down", "cmd": "screenshot", "name": "jack-down", "hud": true, "camera": "orbit pr.tool:jack yaw=0 distance=220 pitch=15"},
     {"label": "MSC's view: jack-down", "cmd": "pr.mscshot", "name": "jack-hoist-jack-down"},
     {"label": "the jack back on its spot and the loose parts on their slots (the board's parts request), out of the next scenario's way", "cmd": "pr.garage.ask", "what": "parts"},
+    {"label": "MSC's next tool report (every 0.25 s) has the jack moved off from under the car", "cmd": "wait", "until": "y > -15681", "for": "pr.tool jack", "timeout": 3},
     {"label": "the jack back on its spot (SatsumaBay.JackX, JackY from the bay marker at Skyrim (14505, -15920): (14225, -15666)), not where it stood under the car", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "raised == false", "x > 14210", "x < 14240", "y > -15681", "y < -15651"]},
     {"cmd": "pr.tool", "name": "hoist", "expect": ["placed == true", "hooked == false"]},
     {"label": "Skyrim's view: tools-home", "cmd": "screenshot", "name": "tools-home", "hud": true, "camera": "orbit pr.tool:hoist yaw=90 distance=320 pitch=20"},
