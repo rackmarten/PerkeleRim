@@ -576,6 +576,15 @@ namespace PerkeleRim.Game
             awayStock = null;
             loggedAway.Clear();
             var stuck = new HashSet<int>();
+            entryPlaces = new Dictionary<GameObject, int>();
+            foreach (var fsm in Places(carparts, own))
+            {
+                var entry = fsm != null ? ThisPart(fsm) : null;
+                if (entry == null) continue;
+                int n;
+                entryPlaces.TryGetValue(entry, out n);
+                entryPlaces[entry] = n + 1;
+            }
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
@@ -870,9 +879,12 @@ namespace PerkeleRim.Game
         // Whether a place already has its part (SatsumaBuild.AlreadyOn): its database entry installed, or the part its
         // Part/Part1 names on the car. The battery's trigger stays active with the battery in; reset to its start state
         // ("Check Assembly") it writes the battery out of MSC's database.
+        Dictionary<GameObject, int> entryPlaces;  // how many places each database entry belongs to, counted once a full
         bool HasItsPart(PlayMakerFSM place)
         {
             var own = ThisPart(place);
+            int sharing = 0;
+            if (own != null && entryPlaces != null) entryPlaces.TryGetValue(own, out sharing);
             var data = own != null ? Fsm(own.transform, "Data") : null;
             var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
             bool onCar = false;
@@ -881,7 +893,7 @@ namespace PerkeleRim.Game
                 var v = place.FsmVariables.FindFsmGameObject(name);
                 if (v != null && v.Value != null && v.Value.activeInHierarchy && car != null && v.Value.transform.IsChildOf(car)) onCar = true;
             }
-            return SatsumaBuild.AlreadyOn(installed != null ? installed.Value : (bool?)null, onCar);
+            return SatsumaBuild.AlreadyOn(installed != null ? installed.Value : (bool?)null, sharing, onCar);
         }
 
         // The database object of the part a place puts on (db_ThisPart, or db_ThisPart1 where it takes a choice).

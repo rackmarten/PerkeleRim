@@ -99,10 +99,13 @@ namespace PerkeleRim.Tests
         [Test]
         public void APlaceWithItsPartInIsntEmptyWhateverItsTriggerShows()
         {
-            Assert.That(SatsumaBuild.AlreadyOn(true, false), Is.True, "its database entry installed");
-            Assert.That(SatsumaBuild.AlreadyOn(null, true), Is.True, "the battery: no db_ThisPart, but its Part hangs on the car with the trigger still active");
-            Assert.That(SatsumaBuild.AlreadyOn(false, false), Is.False);
-            Assert.That(SatsumaBuild.AlreadyOn(null, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(true, 1, false), Is.True, "its own database entry installed");
+            Assert.That(SatsumaBuild.AlreadyOn(null, 0, true), Is.True, "the battery: no db_ThisPart, but its Part hangs on the car with the trigger still active");
+            Assert.That(SatsumaBuild.AlreadyOn(false, 1, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(null, 0, false), Is.False);
+            Assert.That(SatsumaBuild.AlreadyOn(true, 4, false), Is.False, "an entry four places share (the hubcaps): installed after the first, the rest still empty");
+            Assert.That(SatsumaBuild.AlreadyOn(true, 4, true), Is.True, "a sharing place whose own part is on the car");
+            Assert.That(SatsumaBuild.AlreadyOn(true, 0, false), Is.False, "places not counted (outside full): only the part on the car says so");
         }
     }
 }
