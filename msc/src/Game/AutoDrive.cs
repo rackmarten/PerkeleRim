@@ -6,7 +6,8 @@ using UnityEngine;
 
 namespace PerkeleRim.Game
 {
-    // Spike "autodrive x y [x y ...] [kmh=15]" (Skyrim world units): the vehicle Kumpo sits in driven through
+    // Spike "autodrive x y [x y ...] [kmh=15] [reach=8]" (Skyrim world units; reach: meters from a waypoint that count as
+    // passing it): the vehicle Kumpo sits in driven through
     // those waypoints by MSC's own driving keys (Autopilot has the rules), for the test kit's drive out of the
     // garage; "autodrive ahead 40" one waypoint 40 m straight ahead of where it faces. "autodrive off" lets go. It stops itself at the last waypoint (brake and handbrake held) and when
     // Kumpo leaves the vehicle; the keys it holds replace the player's driving keys meanwhile.
@@ -28,6 +29,7 @@ namespace PerkeleRim.Game
         float ahead;  // meters ahead for the waypoint the next Apply sets, 0 = none
         bool released;  // the parking brake let off for this drive
         int spotLogs;  // "revving on the spot" detail lines logged this drive
+        float reach = Autopilot.Reached;  // how near a waypoint counts as passed ("reach=" meters)
 
         public AutoDrive(Action<string> log)
         {
@@ -45,11 +47,13 @@ namespace PerkeleRim.Game
             ahead = 0f;
             released = false;
             spotLogs = 0;
+            reach = Autopilot.Reached;
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 float v;
                 if (word.StartsWith("kmh=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(4), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) speed = v;
+                else if (word.StartsWith("reach=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(6), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0f) reach = v * (float)Coords.UnitsPerMeter;
                 else if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) numbers.Add(v);
             }
             if (args.TrimStart().StartsWith("ahead", StringComparison.OrdinalIgnoreCase) && numbers.Count > 0)
@@ -101,7 +105,7 @@ namespace PerkeleRim.Game
                 SinceShift = Time.time - shiftedAt,
                 Rpm = drivetrain != null ? drivetrain.rpm : 0f,
             };
-            index = Autopilot.Next(points, index, step.X, step.Y);
+            index = Autopilot.Next(points, index, step.X, step.Y, reach, step.Heading);
             bool last = index == points.Count - 1;
             var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed);
             keys.RemoveAll(k => Array.IndexOf(Owned, k) >= 0);

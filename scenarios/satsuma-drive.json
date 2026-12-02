@@ -107,11 +107,11 @@
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
     // 17550 -13300): a point on rocks shows here.
     { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
-    // Points along the road's middle about 9 m apart: autodrive heads for the next point 8 m before it reaches one
-    // (Autopilot.Reached), and on longer legs it cut the inside of the curve to the signpost onto the rocks, then the
-    // road north of it (rocks along its west edge) heading for 16259 -8852. The northern points are read off a shot
+    // Points along the road's middle, passed within 3 m (reach=3; a point it misses and leaves behind counts as passed):
+    // with autodrive's 8 m the curve points to the signpost, 2 to 4 m apart, were skipped together and it cut the curve
+    // onto the rocks; on longer legs it cut the road north of it too (rocks along its west edge). The northern points are read off a shot
     // from straight above (the road's middle, 17331 -11305 to 16242 -8982).
-    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=25" },
+    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=25 reach=3" },
     { "cmd": "wait", "seconds": 15 },
     // The mixture, the cylinders and the engine's power on the road, into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
@@ -125,7 +125,7 @@
     // (15800 -8550: on the road's west side, heading north-west), and the first point back lies on the open dirt
     // east of the road (16729 -9175), behind it to the right, so it turns round to the right at a crawl, across the
     // road and that dirt (a rock face beyond it; read off a shot from above), then down the road's middle.
-    { "cmd": "pr.send", "line": "autodrive 16729 -9175 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
+    { "cmd": "pr.send", "line": "autodrive 16729 -9175 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25 reach=3" },
     { "cmd": "wait", "seconds": 50 },
     { "cmd": "pr.send", "line": "autodrive off" },
     { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "fuel > 0", "allDrawn == true"] },

@@ -77,5 +77,19 @@ namespace PerkeleRim.Tests
             Assert.That(Autopilot.Next(points, 1, 0f, 5000f), Is.EqualTo(2));
             Assert.That(Autopilot.Next(points, 2, 0f, 9000f), Is.EqualTo(2), "the last stays, to stop at");
         }
+
+        [Test]
+        public void ASmallerReachKeepsPointsCloseTogetherButPassesOnesBehind()
+        {
+            // The curve to the Satsuma's signpost: points 2 to 4 m apart, the car 4 m short of the first, heading east.
+            var curve = new List<float[]> { new[] { 17350f, -13820f }, new[] { 17480f, -13760f }, new[] { 17540f, -13560f }, new[] { 17550f, -13300f } };
+            Assert.That(Autopilot.Next(curve, 0, 17070f, -13828f), Is.EqualTo(3), "8 m: all three skipped, the curve cut");
+            Assert.That(Autopilot.Next(curve, 0, 17070f, -13828f, 3f * 70f, 90f), Is.EqualTo(0), "3 m: the corner first");
+            // A point missed by a little (4 m off, outside a 3 m reach) and now behind: passed, not driven back to.
+            var line = new List<float[]> { new[] { 0f, 0f }, new[] { 0f, 1000f }, new[] { 0f, 2000f } };
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 0f), Is.EqualTo(1), "4 m past it heading on: passed");
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 180f), Is.EqualTo(0), "facing it: still ahead");
+            Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f), Is.EqualTo(0), "heading not known: only the reach counts");
+        }
     }
 }

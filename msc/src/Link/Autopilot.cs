@@ -77,13 +77,19 @@ namespace PerkeleRim
             return keys;
         }
 
-        // The waypoint to head for: the first one not yet reached, from index on.
-        public static int Next(IList<float[]> points, int index, float x, float y)
+        // The waypoint to head for: the first one not yet reached, from index on. reach: how near counts as there (the
+        // scenario's "reach=", Reached by default); within Reached a point already behind the vehicle (heading, degrees)
+        // counts too, so one missed by a little isn't driven back to. Points closer together than Reached need a smaller
+        // reach: with 8 m the curve to the Satsuma's signpost was skipped point by point and cut onto the rocks.
+        public static int Next(IList<float[]> points, int index, float x, float y, float reach = Reached, float? heading = null)
         {
             while (index < points.Count - 1)
             {
                 float dx = points[index][0] - x, dy = points[index][1] - y;
-                if (dx * dx + dy * dy > Reached * Reached) break;
+                float d2 = dx * dx + dy * dy;
+                bool there = d2 <= reach * reach;
+                bool passed = heading.HasValue && d2 <= Reached * Reached && Math.Abs(Turn(Bearing(x, y, points[index][0], points[index][1]), heading.Value)) > 90f;
+                if (!there && !passed) break;
                 index++;
             }
             return index;
