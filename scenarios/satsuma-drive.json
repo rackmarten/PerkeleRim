@@ -28,7 +28,7 @@
 
     // In, the key, and crank.
     { "cmd": "pr.send", "line": "drive SATSUMA" },
-    { "cmd": "wait", "frames": 30 },
+    { "cmd": "wait", "seconds": 1.5 },
     { "label": "Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
@@ -92,7 +92,7 @@
     { "cmd": "pr.send", "line": "satsuma remove battery" },
     { "cmd": "wait", "seconds": 2 },
     { "cmd": "pr.send", "line": "drive SATSUMA" },
-    { "cmd": "wait", "frames": 30 },
+    { "cmd": "wait", "seconds": 1.5 },
     { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "back at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true"] },

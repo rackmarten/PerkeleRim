@@ -938,6 +938,10 @@ namespace PerkeleRim.Game
                     }
             }
             catch (Exception) { }  // actions not loaded: as no name
+            // A place whose Find correct part takes whatever PART is in the hand and compares it with its Part1 (the
+            // stock one) and Part2 (the flywheel on the crankshaft): the stock part's name.
+            var part1 = fsm.FsmVariables.FindFsmGameObject("Part1");
+            if (part1 != null && part1.Value != null) return part1.Value.name;
             return null;
         }
 
