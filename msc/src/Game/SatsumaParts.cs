@@ -964,6 +964,21 @@ namespace PerkeleRim.Game
             }
         }
 
+        // The loose part itself carries a stale Detach the same way (the starter save's battery: in its tray, its Removal
+        // went straight to Remove part, and its place back to Check Assembly, which wrote it out of MSC's database).
+        void ClearDetach(PlayMakerFSM place, Transform part)
+        {
+            if (part == null) return;
+            foreach (var f in part.GetComponents<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Removal") continue;
+                var detach = f.FsmVariables.FindFsmBool("Detach");
+                if (detach == null || !detach.Value) continue;
+                detach.Value = false;
+                log($"satsuma: {place.name}: {part.name} still had Detach set (MSC would take it straight off again), cleared");
+            }
+        }
+
         // The loose part a place wants: its HandChild, else the name its Find correct part asks the hand for (the
         // subframe's Assembly has "sub frame(Clone)" written into its GetChild). Null: neither.
         static string Wanted(PlayMakerFSM fsm)
@@ -1037,6 +1052,7 @@ namespace PerkeleRim.Game
             }
             if (fsm == null) { Restore(); yield break; }  // its trigger went (a load): nothing to put it on
             ClearDetach(fsm, wanted);
+            ClearDetach(fsm, part);
             bool probed = probing && ProbeKey(fsm.name) != null;
             string states = probed ? fsm.ActiveStateName : null;
             // The part its Assemble works on (its FSM's Part): a wheel's "Find correct part 2" asks the hand for wheel_regula
