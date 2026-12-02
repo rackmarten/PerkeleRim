@@ -81,7 +81,9 @@
     // Out along the lane line (the car straddles the pit) and halfway down the ramp, slowly.
     { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 kmh=8" },
     { "cmd": "wait", "seconds": 25 },
-    { "label": "on the ramp, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
+    // Moved off the pit toward the ramp (it sits at x 14229): a running engine alone passed once with the car revving
+    // in gear on the spot.
+    { "label": "on the ramp, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true", "position.x > 14600"] },
     { "label": "on the ramp", "cmd": "screenshot", "name": "ramp", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=500 pitch=15" },
     { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
 
