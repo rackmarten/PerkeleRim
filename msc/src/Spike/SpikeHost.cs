@@ -643,9 +643,10 @@ namespace PerkeleRim.Spike
             SpikeLog.Write("cmd: freeze: no root rigidbody named " + prefix);
         }
 
-        // "tighten <words>": every active bolt (BoltPM :: Screw) whose path has the words sent MSC's TIGHTEN event eight
-        // times, 0.35 s apart, as its wrench does per turn of the wheel: a scenario's setup (a spindle bolted on so the
-        // disc brake will go on). The bolts themselves turn and count as MSC's do.
+        // "tighten <words>" / "loosen <words>": every active bolt (BoltPM :: Screw) whose path has the words sent MSC's
+        // TIGHTEN (or UNTIGHTEN) event eight times, 0.35 s apart, as its wrench does per turn of the wheel: a scenario's
+        // setup (a spindle bolted on so the disc brake will go on) or bolts out of the aim's reach (an engine's mounts).
+        // The bolts themselves turn and count as MSC's do.
         System.Collections.IEnumerator Tighten(string text, string screwEvent)
         {
             string verb = screwEvent == "TIGHTEN" ? "tighten" : "loosen";

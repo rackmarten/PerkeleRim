@@ -143,13 +143,27 @@ namespace PerkeleRim.Game
         // without ground yet are held until it arrives. Beer cases get their bottle count back.
         public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the bay's tools
 
+        static int Depth(Transform t)
+        {
+            int d = 0;
+            for (; t.parent != null; t = t.parent) d++;
+            return d;
+        }
+
         public void Restore(List<Snapshot.Body> saved, Transform player)
         {
             var byId = new Dictionary<int, Snapshot.Body>();
             foreach (var b in saved) byId[b.Id] = b;
             int moved = 0, held = 0;
+            // Roots before the bodies below them (the jack's lift pad, the hoist's hook, a block hung on it), so moving a
+            // root afterwards never drags a restored child off its pose.
+            var bodies = new List<KeyValuePair<int, Rigidbody>>();
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
+                if (byId.ContainsKey(body.transform.GetInstanceID())) bodies.Add(new KeyValuePair<int, Rigidbody>(Depth(body.transform), body));
+            bodies.Sort((x, y) => x.Key.CompareTo(y.Key));
+            foreach (var pair in bodies)
             {
+                var body = pair.Value;
                 var t = body.transform;
                 Snapshot.Body b;
                 if (!byId.TryGetValue(t.GetInstanceID(), out b)) continue;
@@ -291,7 +305,7 @@ namespace PerkeleRim.Game
                 {
                     // The floor jack and the engine hoist move inside: the jack's lift, arm and lever, the
                     // hoist's arm, piston and pump handle, its chain. Every mesh is a piece of its own, posed live;
-                    // inactive ones too (the hook's bolts show only once something hangs on it).
+                    // inactive ones too (the hook's bolts show only once its hook is in use).
                     foreach (var r in item.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         if (entries.Count >= Wire.ItemCapacity) break;

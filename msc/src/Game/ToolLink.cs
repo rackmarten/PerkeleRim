@@ -32,6 +32,7 @@ namespace PerkeleRim.Game
             public FsmGameObject Block;
             public FsmFloat Tightness, Full;
             public ToolReport? Sent;
+            public bool LoggedMissing;
         }
 
         readonly Island island;
@@ -65,7 +66,7 @@ namespace PerkeleRim.Game
             if (now >= nextFind)
             {
                 nextFind = now + FindEvery;
-                foreach (var e in entries) if (e.Root == null) Find(e);
+                foreach (var e in entries) if (e.Root == null || e.Point == null) Find(e);  // again until its working point is there too
             }
             foreach (var e in entries)
             {
@@ -94,6 +95,11 @@ namespace PerkeleRim.Game
 
         void Find(Entry e)
         {
+            e.Point = e.Handle = null;
+            e.Check = null;
+            e.Angle = e.Tightness = e.Full = null;
+            e.Trigger1 = e.Trigger2 = e.HoistBolted = null;
+            e.Block = null;
             e.Root = GameObject.Find(e.Path);
             if (e.Root == null) return;
             var t = e.Root.transform;
@@ -124,7 +130,9 @@ namespace PerkeleRim.Game
                     e.Full = check.FsmVariables.FindFsmFloat("BoltedYES");
                 }
             }
-            log($"tools: {Name(e.Tool)} found ({(e.Point != null ? "its working point" : "no working point")})");
+            if (e.Point != null) log($"tools: {Name(e.Tool)} found with its working point");
+            else if (!e.LoggedMissing) log($"tools: {Name(e.Tool)} found, no working point yet");
+            e.LoggedMissing = e.Point == null;
         }
 
         static PlayMakerFSM Fsm(Transform t, string name)

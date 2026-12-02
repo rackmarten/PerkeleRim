@@ -945,8 +945,8 @@ namespace PerkeleRim::Protocol
     // ToolState (v61): MSC's floor jack or engine hoist as MSC has it (protocol/cpp/tools.h, msc/src/Game/ToolLink.cs):
     // where it stands, how high it lifts and, the hoist, what hangs on its hook. MSC moves both itself (the player
     // pumps them through MSC's own Use and Usage FSMs); this only reports them. Sent while MSC has the player, when a
-    // flag changes, the lift moves more than kToolLiftMoved, the tool moves more than kPartMoved or the anchor changes,
-    // and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
+    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved, the tool or its
+    // point moves more than kPartMoved or it turns more than 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
     inline constexpr std::uint32_t kToolJack = 1;          // ToolState.tool: ITEMS/floor jack(itemx)
     inline constexpr std::uint32_t kToolHoist = 2;         // ITEMS/motor hoist(itemx)
     inline constexpr std::uint32_t kToolPlaced = 0x1;      // position and point are valid: on the current anchor's island

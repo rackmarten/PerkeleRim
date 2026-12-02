@@ -473,8 +473,11 @@ namespace PerkeleRim.Game
                 Kept k;
                 bool stale = kept.TryGetValue(body, out k) && k.Stale;  // a restarted MSC's, put away below
                 if (!atHome && !stale && !(fromIsland && onIsland)) { log($"garage: the {tool.Name} is elsewhere ({t.position}), left there"); continue; }
+                // A raised jack on the island may be holding the car up: left there. One put away below (a restarted
+                // MSC's, or waiting for its space) holds nothing up and goes to its spot as it is.
                 var lift = t.Find("Lifter/lift");
-                if (lift != null && lift.localPosition.y > Wire.ToolLiftMoved) { log($"garage: the {tool.Name} is raised (maybe under the car), left there"); continue; }
+                bool reallyOnIsland = t.position.y > IslandBelow && !stale && !(k != null && k.Away);
+                if (reallyOnIsland && lift != null && lift.localPosition.y > Wire.ToolLiftMoved) { log($"garage: the {tool.Name} is raised (maybe under the car), left there"); continue; }
                 var spot = BayPoint(r, tool.X, tool.Y, 0f);
                 if (tool.Upright) Stand(body, spot, Yaw(r, tool.Along), tool.TiltX);
                 else Place(body, spot, Yaw(r, tool.Along));
@@ -602,7 +605,7 @@ namespace PerkeleRim.Game
                     if (p != null && t.IsChildOf(p))
                     {
                         // In Kumpo's hands (MSC moves it under him): where he drops it is his.
-                        if (playing && (t.CompareTag("PART") || IsBayTool(t))) fresh.Add(body);
+                        if (playing && (t.CompareTag("PART") || SatsumaBay.ToolIndex(t.name) >= 0)) fresh.Add(body);  // in hand a tool isn't under ITEMS: by name
                         continue;
                     }
                     if (!(IsBayTool(t) && body.gameObject.activeInHierarchy) && !IsLoosePart(body)) continue;

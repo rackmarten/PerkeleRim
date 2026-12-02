@@ -16,7 +16,8 @@
 // end), its body held still there (`freeze`, again after each part, as MSC's own assembly lets the car go). A bare test car has no suspension under the
 // front left corner, so the wheel's setup marks its disc brake fitted in MSC's database (`fsmvar`, the session never
 // saves). The wheel stays on: MSC takes one off only while it is off the ground (its Removal checks the wheel's
-// OnGroundDown), and on this stripped car, resting on its sills on the floor, MSC has it touching the floor. The radiator's other three bolts sit too deep for the
+// OnGroundDown), and the body held still (kinematic) never updates that, so MSC keeps it touching the floor (the
+// jack-and-wheel scenario takes one off on a free car: satsuma-jack-hoist.json). The radiator's other three bolts sit too deep for the
 // scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Runs from a session's start (Kumpo standing).
 // scripts/skytest.ps1 run scenarios/satsuma-bolting.json in a running session; MSC's lines (`cmd: fetch:`, `cmd: offer:`,
 // `cmd: look:`, `cmd: wrench:`, `cmd: aim: a second on ...`) are in its PerkeleRim_spike.log, `parts:` in output_log.txt

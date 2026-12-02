@@ -38,6 +38,7 @@ namespace PerkeleRim.Spike
             float floor;
             if (!Floor(at, jack.transform, car.transform, out floor)) { SpikeLog.Write("cmd: jack: no floor under that corner"); return; }
             t.position = new Vector3(at.x - offset.x, floor + 0.02f, at.z - offset.z);
+            t.position += Vector3.up * (floor + 0.02f - Bottom(t));  // its lowest point (its wheels) just above the floor
             Still(jack);
             SpikeLog.Write($"cmd: jack: the floor jack under {corner} ({inward:0.##} m in, {back:0.##} m back), its lift pad at {lift.position}, the body above at {Above(lift.position, car.transform)}");
         }
