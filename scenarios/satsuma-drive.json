@@ -35,15 +35,18 @@
     { "cmd": "pr.send", "line": "seat SATSUMA" },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
-    // The choke half out, as a cold Satsuma wants (MSC's Mixture: air-fuel ratio Mixture x 14.7 with Mixture divided by
-    // 1 + the choke; none ran lean at about 22 and stalled at once, full flooded it at about 11): the left button held on
-    // it raises it 0.03 a frame, so 0.4 s is about 0.6. Twice the gaze: right after sitting down MSC still turns the view.
+    // The choke about a third out, as a cold Satsuma wants (MSC's Mixture: air-fuel ratio Mixture x 14.7 with Mixture
+    // divided by 1 + the choke, and it runs between 12.7 and 16; none read about 18, full about 11). The left button held
+    // on it pulls it out, the right pushes it in: 0.4 s out read 0.7 (10.6, too rich to fire), 0.25 s back in 0.3 (13.8),
+    // and it ran. Twice the gaze: right after sitting down MSC still turns the view.
     { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
     { "cmd": "wait", "seconds": 2.5 },
     { "label": "MSC's prompt on the choke", "cmd": "pr.lookat", "expect": ["text contains CHOKE"] },
-    { "label": "the choke half out", "cmd": "pr.key", "key": 323, "seconds": 0.4 },
+    { "label": "the choke out", "cmd": "pr.key", "key": 323, "seconds": 0.4 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and part way back in", "cmd": "pr.key", "key": 324, "seconds": 0.25 },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
@@ -63,8 +66,9 @@
     // Every state change of the battery, the Starter and the fuel line through the crank, in MSC's PerkeleRim_spike.log
     // ("watch:" lines): what took the battery out or kept the fuel back, if it doesn't start.
     { "cmd": "pr.send", "line": "watch 40 battery(Clone) Car/Starter Engine/Fuel Combustion" },
-    // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK: about 7 s from dry).
-    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 14 },
+    // Held long enough for MSC's fuel pump to fill the carburettor as it cranks (FuelOK at 0.095 in it, 0.006 a second:
+    // about 16 s from dry; 14 s left it at 0.082). Held on once it runs is fine: letting go only leaves the key on.
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 20 },
     { "cmd": "wait", "seconds": 2 },
     // What the Starter, the fuel line and the battery read at the end of the crank, into MSC's PerkeleRim_fsm_GAME_detail.txt
     // (its FuelOK, ElectricsOK, CombustionOK; the battery's Removal Bolted1/2), so a car that won't start says why.
