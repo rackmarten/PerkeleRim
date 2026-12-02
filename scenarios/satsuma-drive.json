@@ -81,6 +81,16 @@
     // wear), so a car that won't start, or stalls, says why. MSC's log has "satsuma ready: camshaft gear at ..." from before.
     { "cmd": "pr.send", "line": "dump Car/Starter Engine/Fuel Engine/Combustion pivot_battery Car/Electrics DatabaseMotor/CamshaftGear MechanicalWear" },
     { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "cranking == false"] },
+    // Running, the choke all the way back in, as a player drives off (left out, the mixture runs super rich and the
+    // engine lugs to a stall on a climb).
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the choke again", "cmd": "pr.lookat", "expect": ["text contains CHOKE"] },
+    { "label": "the choke all the way in", "cmd": "pr.key", "key": 324, "seconds": 0.8 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "still running with the choke in", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true"] },
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
@@ -103,6 +113,8 @@
     // from straight above (the road's middle, 17331 -11305 to 16242 -8982).
     { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=25" },
     { "cmd": "wait", "seconds": 15 },
+    // The mixture, the cylinders and the engine's power on the road, into MSC's PerkeleRim_fsm_GAME_detail.txt.
+    { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
     { "cmd": "wait", "seconds": 30 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
