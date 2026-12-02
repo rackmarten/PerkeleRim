@@ -27,6 +27,7 @@ namespace PerkeleRim.Game
         bool arrived;
         float ahead;  // meters ahead for the waypoint the next Apply sets, 0 = none
         bool released;  // the parking brake let off for this drive
+        int spotLogs;  // "revving on the spot" detail lines logged this drive
 
         public AutoDrive(Action<string> log)
         {
@@ -43,6 +44,7 @@ namespace PerkeleRim.Game
             wasNeutral = true;
             ahead = 0f;
             released = false;
+            spotLogs = 0;
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -110,7 +112,54 @@ namespace PerkeleRim.Game
             {
                 nextLog = Time.realtimeSinceStartup + 2f;
                 log($"autodrive: ({at.x:0},{at.y:0}) heading {step.Heading:0}, {step.Speed:0} km/h, gear {(drivetrain != null ? drivetrain.gear : -1)}, rpm {(drivetrain != null ? drivetrain.rpm : 0f):0}, to waypoint {index + 1}/{points.Count}");
+                // Revving on the spot (the built Satsuma at 8000 rpm in gear, 0 km/h): what MSC's car simulation has for
+                // its clutch, inputs and each wheel, a few times a drive.
+                if (drivetrain != null && drivetrain.rpm > 2500f && Mathf.Abs(step.Speed) < 1f && spotLogs < 3)
+                {
+                    spotLogs++;
+                    log($"autodrive: on the spot: {Spot(car)}");
+                }
             }
+        }
+
+        // MSC's car simulation by reflection (its fields differ between its classes, and the CI's stubs have none of
+        // them): the drivetrain's, the controller's and each wheel's clutch, input, brake, torque, ground and spin.
+        static readonly string[] SpotWords = { "clutch", "throttle", "brake", "torque", "ground", "angular", "powered", "ratio", "input" };
+
+        static string Spot(Transform car)
+        {
+            var parts = new List<string>();
+            foreach (var c in car.GetComponents<Component>())
+                if (c != null && (c.GetType().Name == "Drivetrain" || c.GetType().Name.EndsWith("CarController")))
+                    parts.Add(c.GetType().Name + " " + Fields(c));
+            foreach (var c in car.GetComponentsInChildren<Component>())
+                if (c != null && c.GetType().Name == "Wheel")
+                    parts.Add(Path(c.transform, car) + " " + Fields(c));
+            return string.Join("; ", parts.ToArray());
+        }
+
+        static string Path(Transform t, Transform root)
+        {
+            var path = t.name;
+            for (var p = t.parent; p != null && p != root; p = p.parent) path = p.name + "/" + path;
+            return path;
+        }
+
+        static string Fields(object o)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var f in o.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+            {
+                var name = f.Name.ToLowerInvariant();
+                if (!Array.Exists(SpotWords, w => name.Contains(w))) continue;
+                object v;
+                try { v = f.GetValue(o); } catch (Exception) { continue; }
+                if (v is float) sb.Append($" {f.Name}={(float)v:0.##}");
+                else if (v is bool || v is int) sb.Append($" {f.Name}={v}");
+                else if (v != null && v.GetType().IsArray) sb.Append($" {f.Name}=[{((Array)v).Length}]");
+                else if (v != null && v.GetType().IsClass && v.GetType().Name == "Clutch") sb.Append($" {f.Name}:{Fields(v)}");
+            }
+            return sb.ToString().Trim();
         }
     }
 }
