@@ -35,6 +35,10 @@
     // hasn't yet. MSC's log then has "garage: the Satsuma settled: roll, pitch, wheels" 2 s after it lands.
     { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "wait", "seconds": 3 },
+    // The engine hoist out of the lane, as a player pushes it aside to drive out: the bay stands it in front of the nose,
+    // its legs toward the car, and the car drove into them leaving the pit (stalled, or crawled past at 1 to 4 km/h).
+    { "cmd": "pr.send", "line": "hoist aside" },
+    { "cmd": "wait", "seconds": 1 },
 
     // In, the key, and crank.
     // Into the driver's seat the way Return takes him there (MSC's DriveTrigger, its Key DOWN), sent by the spike the moment
