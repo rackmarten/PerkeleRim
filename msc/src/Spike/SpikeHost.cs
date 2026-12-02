@@ -49,6 +49,7 @@ namespace PerkeleRim.Spike
     //   freeze <root> [m|off] a vehicle's body held still (kinematic) as on a stand, lifted m metres (its wheels off the
     //                        ground, freeze SATSUMA 0.3), or let go (freeze SATSUMA off)
     //   tighten <words>      every bolt with those words in its path turned all the way in by MSC's TIGHTEN, for setups
+    //   loosen <words>       every bolt with those words in its path turned all the way out by MSC's UNTIGHTEN
     //   offer <trigger>      the part in MSC's hand counted as come into that place on the car (offer trigger_door_left):
     //                        MSC checks it, shows its assemble icon and waits for the left click
     //   open <words>         that Use FSM goes where the use key over it leads (open spanner set(itemx) top: its lid)
@@ -59,6 +60,12 @@ namespace PerkeleRim.Spike
     //                        look trigger_door_left (a part's place on the car), look door left(Clone) BoltPM #2
     //                        (#n: the n-th in a fixed order, by path and place among siblings; a trailing $: the
     //                        path ends with the last word, look door left(Clone)$ for the part's own collider)
+    //   jack <corner> [in] [back]  the floor jack, its lift down, rolled under that corner of the Satsuma (jack fl), its
+    //                        handle out to the side (ToolSpike)
+    //   hoist <words>        the engine hoist to the job: with an empty hook, that part lined up under it (hoist block:
+    //                        set upright under it when loose, the hoist rolled over it when in the car); with the block on
+    //                        it, rolled so the block hangs over that place (hoist CarMotorPivot); hoist check logs what
+    //                        the hook sees (its Hook FSM, each hook trigger's nearest hoist point and its collider)
     //   textures <name>      read an object's model (GameObject.Find) without sending it and log it
     //   shot                 MSC's view to <MSC>/PerkeleRim_shot.png, the way F11 saves it (ViewShot)
     //   override on|off      InputShim on/off with nothing pressed (on: the link no longer feeds it)
@@ -666,11 +673,13 @@ namespace PerkeleRim.Spike
             SpikeLog.Write("cmd: freeze: no root rigidbody named " + prefix);
         }
 
-        // "tighten <words>": every active bolt (BoltPM :: Screw) whose path has the words sent MSC's TIGHTEN event eight
-        // times, 0.35 s apart, as its wrench does per turn of the wheel: a scenario's setup (a spindle bolted on so the
-        // disc brake will go on). The bolts themselves turn and count as MSC's do.
-        System.Collections.IEnumerator Tighten(string text)
+        // "tighten <words>" / "loosen <words>": every active bolt (BoltPM :: Screw) whose path has the words sent MSC's
+        // TIGHTEN (or UNTIGHTEN) event eight times, 0.35 s apart, as its wrench does per turn of the wheel: a scenario's
+        // setup (a spindle bolted on so the disc brake will go on) or bolts out of the aim's reach (an engine's mounts).
+        // The bolts themselves turn and count as MSC's do.
+        System.Collections.IEnumerator Tighten(string text, string screwEvent)
         {
+            string verb = screwEvent == "TIGHTEN" ? "tighten" : "loosen";
             var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var bolts = new List<PlayMakerFSM>();
             foreach (var f in FindObjectsOfType<PlayMakerFSM>())
@@ -681,13 +690,13 @@ namespace PerkeleRim.Spike
                 foreach (var w in words) all &= path.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
                 if (all) bolts.Add(f);
             }
-            SpikeLog.Write($"cmd: tighten: {bolts.Count} bolts with '{text}' in their path");
+            SpikeLog.Write($"cmd: {verb}: {bolts.Count} bolts with '{text}' in their path");
             for (int turn = 0; turn < 8; turn++)
             {
-                foreach (var b in bolts) if (b != null) b.SendEvent("TIGHTEN");
+                foreach (var b in bolts) if (b != null) b.SendEvent(screwEvent);
                 yield return new WaitForSeconds(0.35f);
             }
-            SpikeLog.Write("cmd: tighten: done");
+            SpikeLog.Write($"cmd: {verb}: done");
         }
 
         // What MSC's hand holds (the child of ItemPivot), or null.
@@ -1271,7 +1280,10 @@ namespace PerkeleRim.Spike
                         Freeze(words.Length > 1 ? words[1] : "", !letGo, lift);
                         break;
                     case "tighten":  // "tighten spindle": every bolt of that part turned all the way in by MSC's own TIGHTEN, for setups
-                        StartCoroutine(Tighten(lines[0].Trim().Substring(7).Trim()));
+                        StartCoroutine(Tighten(lines[0].Trim().Substring(7).Trim(), "TIGHTEN"));
+                        break;
+                    case "loosen":  // "loosen sub frame(xxxxx) _Motor": every bolt there turned all the way out by MSC's own UNTIGHTEN
+                        StartCoroutine(Tighten(lines[0].Trim().Substring(6).Trim(), "UNTIGHTEN"));
                         break;
                     case "offer":  // "offer trigger_door_left": the part in MSC's hand counted as come into its place on the car
                         Offer(lines[0].Trim().Substring(5).Trim());
@@ -1301,6 +1313,12 @@ namespace PerkeleRim.Spike
                         break;
                     case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
                         StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
+                        break;
+                    case "jack":  // "jack fl": the floor jack rolled under the Satsuma's front left corner, its handle out (ToolSpike)
+                        ToolSpike.Jack(lines[0].Trim().Substring(4).Trim());
+                        break;
+                    case "hoist":  // "hoist block": the loose block set under the empty hook, or the hoist rolled over it in the car; "hoist CarMotorPivot": the hoist rolled so the block on its hook hangs over its place in the car
+                        ToolSpike.Hoist(lines[0].Trim().Substring(5).Trim());
                         break;
                     case "goto":  // "goto chair_pub 2" puts the player 1 m above the first object with that name (inactive ones too)
                         Goto(lines[0].Trim().Substring(4).Trim());

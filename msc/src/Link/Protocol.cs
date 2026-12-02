@@ -94,6 +94,14 @@ namespace PerkeleRim.Protocol
         public const uint PartDamaged = 0x8;
         public const uint PartGone = 0x10;
         public const float PartMoved = 17.5f;
+        public const uint ToolJack = 1;
+        public const uint ToolHoist = 2;
+        public const uint ToolPlaced = 0x1;
+        public const uint ToolRaised = 0x2;
+        public const uint ToolAtLoad = 0x4;
+        public const uint ToolHooked = 0x8;
+        public const uint ToolHookBolted = 0x10;
+        public const float ToolLiftMoved = 0.01f;
         public const uint FuelTextLow = 0x1;
         public const uint FuelTextDry = 0x2;
         public const uint ModelChunkMax = 49152;
@@ -232,6 +240,7 @@ namespace PerkeleRim.Protocol
         GarageBay = 40,
         GarageDone = 41,
         PartState = 42,
+        ToolState = 43,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -910,6 +919,20 @@ namespace PerkeleRim.Protocol
         public uint @object;
         public uint length;
         public fixed byte name[40];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct ToolState
+    {
+        public uint tool;
+        public uint flags;
+        public uint generation;
+        public fixed float position[3];
+        public fixed float point[3];
+        public float heading;
+        public float lift;
+        public float tightness;
+        public float tightnessFull;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
