@@ -2,7 +2,7 @@
 // over its pit, "satsuma full" builds and bolts it as a stock car, "satsuma ready" fills, charges and wires it, Kumpo
 // gets in, turns the key in its ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's
 // engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) takes it out of the garage, down the
-// Satsuma's ramp to the road, along the road toward Whiterun (east to the signpost, then north, about 130 m) and back
+// Satsuma's ramp to the road, along the road toward Whiterun (east to the signpost, then north-north-west, about 90 m) and back
 // to the ramp's foot, about 300 m in all. Probes: the engine running, its speed, the parts on it before and after
 // (none shaken off), the fuel it burned. Pictures from both games at the garage door, on the ramp and on the road.
 // Then the "won't start" step: the battery taken off, the key cranks nothing and the engine stays off.
@@ -97,9 +97,11 @@
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
     // 17550 -13300): a point on rocks shows here.
     { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
-    // Two points along the left-hand curve to the signpost: autodrive heads for the next point 8 m before it reaches one
-    // (Autopilot.Reached), and from 17350 -13820 straight to 17550 -13300 it cut the inside of the curve onto the rocks.
-    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17213 -10941 16259 -8852 15936 -6976 kmh=25" },
+    // Points along the road's middle about 9 m apart: autodrive heads for the next point 8 m before it reaches one
+    // (Autopilot.Reached), and on longer legs it cut the inside of the curve to the signpost onto the rocks, then the
+    // road north of it (rocks along its west edge) heading for 16259 -8852. The northern points are read off a shot
+    // from straight above (the road's middle, 17331 -11305 to 16242 -8982).
+    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 16242 -8982 kmh=25" },
     { "cmd": "wait", "seconds": 15 },
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
     { "cmd": "wait", "seconds": 30 },
@@ -108,7 +110,7 @@
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
 
     // And back to the ramp's foot.
-    { "cmd": "pr.send", "line": "autodrive 16259 -8852 17213 -10941 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
+    { "cmd": "pr.send", "line": "autodrive 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
     { "cmd": "wait", "seconds": 50 },
     { "cmd": "pr.send", "line": "autodrive off" },
     { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "fuel > 0", "allDrawn == true"] },
