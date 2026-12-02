@@ -37,8 +37,9 @@ namespace PerkeleRim.Spike
             var offset = lift.position - t.position;
             float floor;
             if (!Floor(at, jack.transform, car.transform, out floor)) { SpikeLog.Write("cmd: jack: no floor under that corner"); return; }
+            // Its root is at its wheels' bottom. Not Bottom(t): collider bounds still hold the spot it came from until physics
+            // runs, and its home spot stands higher than the floor under the car, so the jack would hang above the floor.
             t.position = new Vector3(at.x - offset.x, floor + 0.02f, at.z - offset.z);
-            t.position += Vector3.up * (floor + 0.02f - Bottom(t));  // its lowest point (its wheels) just above the floor
             Still(jack);
             SpikeLog.Write($"cmd: jack: the floor jack under {corner} ({inward:0.##} m in, {back:0.##} m back), its lift pad at {lift.position}, the body above at {Above(lift.position, car.transform)}");
         }
