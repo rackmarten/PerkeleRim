@@ -93,6 +93,17 @@ namespace PerkeleRim
         // How many more of a shop part to get: what the car takes, less those already on it or lying loose.
         public static int ShopNeeded(ShopPart part, int onOrLoose) => Math.Max(0, part.Count - onOrLoose);
 
+        // The carburettor's air screw (carburator(Clone)/BoltPM :: Screw, its database IdleAdjust, MSC's Mixture AirRatio):
+        // each TIGHTEN takes 0.2 off, each UNTIGHTEN adds 0.2. MSC's Mixture multiplies it by the choke (capped at 22), so
+        // the starter save's 20.47 ran super rich with the choke all the way in (air-fuel 12) and the engine lugged to a
+        // stall on the climb; at 16 it reads about 15 cold with the choke in, 12 with it out a third.
+        public const float CarburettorAir = 16f;
+        public const int CarburettorTurns = 80;
+
+        // The turn toward CarburettorAir from air, or null within a step of it.
+        public static string CarburettorTurn(float air) =>
+            air > CarburettorAir + 0.1f ? "TIGHTEN" : air < CarburettorAir - 0.1f ? "UNTIGHTEN" : null;
+
         public static readonly Fill[] Fills =
         {
             new Fill { Name = "oil", Path = "Database/DatabaseMotor/Oilpan", Fsm = "Data", Variable = "Oil", Amount = 3f },

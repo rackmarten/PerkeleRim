@@ -86,6 +86,15 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheCarburettorsAirScrewTurnsTowardSixteen()
+        {
+            Assert.That(SatsumaFluids.CarburettorTurn(20.47f), Is.EqualTo("TIGHTEN"), "the starter save's: super rich");
+            Assert.That(SatsumaFluids.CarburettorTurn(12f), Is.EqualTo("UNTIGHTEN"));
+            Assert.That(SatsumaFluids.CarburettorTurn(16.05f), Is.Null, "within a step (0.2) of it");
+            Assert.That((20.47f - SatsumaFluids.CarburettorAir) / 0.2f, Is.LessThan(SatsumaFluids.CarburettorTurns), "enough turns from the save's");
+        }
+
+        [Test]
         public void TheStarterWantsItsCableBoltedTheGroundAndItself()
         {
             var names = new System.Collections.Generic.List<string>();

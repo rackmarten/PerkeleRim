@@ -56,6 +56,8 @@ namespace PerkeleRim.Game
             log($"satsuma ready: at the end, {BatteryState(root)}");
             log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
             Fill(root);
+            var tune = TuneCarburettor(root);
+            while (tune.MoveNext()) yield return tune.Current;
             log($"satsuma ready: {Camshaft(root)}");
             log($"satsuma ready: parts with bolts not all in: {UnderBolted(root)}");
             log($"satsuma ready: installed with a Tightness under 8 in MSC's database: {LooseInDatabase()}");
@@ -116,6 +118,31 @@ namespace PerkeleRim.Game
                 foreach (var f in t.GetComponents<PlayMakerFSM>())
                     if (f.FsmName == "BoltCheck") return t;
             return null;
+        }
+
+        // The carburettor's air screw set as a player sets it with the screwdriver (SatsumaFluids.CarburettorTurn), a turn
+        // every 0.1 s, its database IdleAdjust read back after each.
+        IEnumerator TuneCarburettor(Transform root)
+        {
+            PlayMakerFSM screw = null;
+            foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>())
+                if (f.FsmName == "Screw" && f.name == "BoltPM" && f.transform.parent != null && f.transform.parent.name == "carburator(Clone)") screw = f;
+            var entry = screw != null ? screw.FsmVariables.FindFsmGameObject("db_PartRequired") : null;
+            PlayMakerFSM data = null;
+            if (entry != null && entry.Value != null)
+                foreach (var f in entry.Value.GetComponents<PlayMakerFSM>()) if (f.FsmName == "Data") data = f;
+            var air = data != null ? data.FsmVariables.FindFsmFloat("IdleAdjust") : null;
+            if (air == null) { log("satsuma ready: the carburettor's air screw not found, left as it is"); yield break; }
+            float from = air.Value;
+            int turns = 0;
+            string turn;
+            while ((turn = SatsumaFluids.CarburettorTurn(air.Value)) != null && turns < SatsumaFluids.CarburettorTurns)
+            {
+                screw.SendEvent(turn);
+                turns++;
+                for (float next = Time.realtimeSinceStartup + 0.1f; Time.realtimeSinceStartup < next; ) yield return null;
+            }
+            log($"satsuma ready: carburettor's air screw from {from:0.00} to {air.Value:0.00} in {turns} turns");
         }
 
         // The camshaft gear's angle as MSC's Combustion reads it (its database entry's Data Angle; SatsumaBuild.CamshaftTimed):
