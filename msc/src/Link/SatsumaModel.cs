@@ -89,7 +89,7 @@ namespace PerkeleRim
         // player has one). "satsuma full" builds a stock car, so it
         // leaves these places to their stock trigger (trigger_coilspring_rl, trigger_seat_driver, trigger_carburator,
         // trigger_steel, ...). A trigger taking one of two parts takes the stock one through its HandChild (the
-        // steering wheel, the radiator: the other is HandChild2).
+        // radiator: the other is HandChild2; the gear stick's HandChild1, the GT console its HandChild2).
         static readonly string[] AftermarketWords = { "_rally", "long_coilspring", "bucket_seat", "racing", "carburator_su", "dual_tip", "panel_subwoofer" };
 
         public static bool IsAftermarketChoice(string trigger)

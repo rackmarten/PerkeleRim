@@ -1101,6 +1101,11 @@ namespace PerkeleRim.Game
         {
             var handChild = fsm.FsmVariables.FindFsmString("HandChild");
             if (handChild != null && !string.IsNullOrEmpty(handChild.Value)) return handChild.Value;
+            // HandChild1 and HandChild2 where the place takes the stock part or another (the gear stick or the GT
+            // centre console): the first. Unread, the place was skipped without a word, and MSC's Transmission read no
+            // gear stick and drove no wheel (its final drive 100000: the engine revved in gear on the spot).
+            var handChild1 = fsm.FsmVariables.FindFsmString("HandChild1");
+            if (handChild1 != null && !string.IsNullOrEmpty(handChild1.Value)) return handChild1.Value;
             // The wheels have no "Find correct part": "Find correct part 2" asks for "wheel_regula" (the stock rim) first.
             var find = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Find correct part 2");
             try
