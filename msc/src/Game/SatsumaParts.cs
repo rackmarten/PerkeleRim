@@ -26,14 +26,35 @@ namespace PerkeleRim.Game
     // and a new node in Skyrim that is never freed, so a part is asked again at most every RekeyEvery
     // seconds, that times its changes, and not after MaxLooks changes: one whose material keeps
     // changing (MSC fading it) stays as it last looked.
-    // Logs a part's joint breaking (Unity's OnJointBreak), with the force and the time, for a part MSC takes back out
-    // when its joint goes (the battery).
+    // On every part satsuma full puts on: logs its joint breaking (Unity's OnJointBreak) with the force, and its coming
+    // off the car or MSC switching it off, each once, with the time and what full was doing then (Doing). Parts that
+    // fell off after going on (the seats, the bootlid, the rear bumper, a fender, all in one build) say what shoved them.
     public class JointBreakLog : MonoBehaviour
     {
         public Action<string> Log;
+        public Func<string> Doing;
+        public Transform Car;
+        bool off;
+
+        string When => $"t={Time.realtimeSinceStartup:0.0}, full {(Doing != null ? Doing() : "?")}";
+
         void OnJointBreak(float force)
         {
-            if (Log != null) Log($"satsuma: {name}: its joint broke at {force:0} (t={Time.realtimeSinceStartup:0.0})");
+            if (Log != null) Log($"satsuma: {name}: its joint broke at {force:0} ({When})");
+        }
+
+        void Update()
+        {
+            if (off || Car == null || transform.IsChildOf(Car)) return;
+            off = true;
+            if (Log != null) Log($"satsuma: {name}: came off the car ({When})");
+        }
+
+        void OnDisable()
+        {
+            if (off || Car == null || Log == null) return;
+            off = true;
+            Log($"satsuma: {name}: switched off on the car ({When})");
         }
     }
 
@@ -47,6 +68,20 @@ namespace PerkeleRim.Game
 
         readonly Action<string> log;
         readonly List<Transform> parts = new List<Transform>();  // on the car, in hierarchy order
+        string doing = "idle";  // what full is doing now, for JointBreakLog
+        float doingAt;
+        void Doing(string what) { doing = what; doingAt = Time.realtimeSinceStartup; }
+        string DoingNow() => $"{doing} (since t={doingAt:0.0})";
+
+        // A part full put on gets the break and come-off log (once).
+        void Watch(Transform part)
+        {
+            if (part == null || car == null || part.GetComponent<JointBreakLog>() != null) return;
+            var watch = part.gameObject.AddComponent<JointBreakLog>();
+            watch.Log = log;
+            watch.Doing = DoingNow;
+            watch.Car = car;
+        }
         readonly HashSet<Transform> partSet = new HashSet<Transform>();
         // A part's model id, 0 = nothing to draw of its own (all its meshes belong to nested parts, or
         // are off): left out of the set. Not in here = not asked yet.
@@ -600,6 +635,7 @@ namespace PerkeleRim.Game
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
+                Doing($"pass {pass}, choosing places");
                 var near = own;
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 StockFromAway(loosePart);
@@ -676,6 +712,7 @@ namespace PerkeleRim.Game
                 if (car == null) yield break;
                 log($"satsuma: full, loose: {bolts[0]} bolts turned out again");
             }
+            Doing("done, between passes and ready's steps");
             nextScan = 0f;
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
@@ -726,6 +763,7 @@ namespace PerkeleRim.Game
         IEnumerable EngineIn(Predicate<Vector3> own, int[] result)
         {
             result[0] = result[1] = 0;
+            Doing("lining the engine up on its mounts");
             var mounts = new List<PlayMakerFSM>();
             for (int n = 1; n <= 3; n++)
             {
@@ -871,6 +909,7 @@ namespace PerkeleRim.Game
         IEnumerable Turn(List<Bolt> bolts, string turn, int[] counts)
         {
             bool tighten = turn == "TIGHTEN";
+            Doing($"turning bolts ({turn})");
             Predicate<Bolt> there = b => b.Screw == null || (tighten ? b.Stage.Value >= 8 : b.Stage.Value <= 0);
             var todo = bolts.FindAll(b => !there(b));
             int before = todo.Count;
@@ -933,6 +972,7 @@ namespace PerkeleRim.Game
             float from = angle.Value;
             int turns = 0;
             turning = true;
+            Doing("timing the camshaft");
             // Up to 8 turns to bring the bolt tight, then a stage a turn on past it.
             for (; turns < 8 + SatsumaBuild.CamshaftTurns && !SatsumaBuild.CamshaftTimed(angle.Value) && car != null; turns++)
             {
@@ -1076,7 +1116,7 @@ namespace PerkeleRim.Game
             var joint = part.GetComponent<Joint>();
             if (body == null || kinematic || !body.isKinematic || joint == null) return;
             body.isKinematic = false;
-            if (part.GetComponent<JointBreakLog>() == null) part.gameObject.AddComponent<JointBreakLog>().Log = log;
+            Watch(part);
             log($"satsuma: {part.name}: on its joint (breaks at {joint.breakForce}/{joint.breakTorque}), its body let go of as MSC's hand does (t={Time.realtimeSinceStartup:0.0})");
         }
 
@@ -1141,6 +1181,7 @@ namespace PerkeleRim.Game
         {
             var wanted = Wanted(fsm);
             var part = wanted != null ? Loose(loose, wanted) : null;
+            Doing($"putting on {fsm.name}");
             if (part == null)
             {
                 log($"satsuma: {fsm.name}: no loose {wanted ?? "part"}");
@@ -1226,6 +1267,7 @@ namespace PerkeleRim.Game
             if (probed && fsm != null) log($"satsuma: probe: {fsm.name} states {states}; now {ProbeLine(fsm, part, wanted)}");
             // As it is on: the hung part, or the copy MSC switched on for it ("sub frame(Clone)" -> "sub frame(xxxxx)").
             result.Part = part != null ? part : fsm != null ? CopyOf(fsm, wanted, false) : null;
+            if (went) Watch(result.Part);
             if (!went && part != null && result.Outcome == SatsumaBuild.Outcome.StayedInHand && result.State != null && result.State.StartsWith("Assemble"))
             {
                 // Stuck in its Assemble (an action failed): what the part is made of, and where it lay.
