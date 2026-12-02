@@ -264,12 +264,21 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
-        // "satsuma remove <words>" takes the parts named like that off.
+        // "satsuma remove <words>" takes the parts named like that off, "satsuma fuel <litres>" sets its tank's level as
+        // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
         public void SatsumaCommand(string what)
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
             if (what.StartsWith("remove ")) { ready.Remove(satsuma.Car, what.Substring(7)); return; }
+            float litres;
+            if (what.StartsWith("fuel ") && float.TryParse(what.Substring(5), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out litres))
+            {
+                satsuma.SetFuel(litres);
+                log($"satsuma: fuel set to {litres:0.##}:{satsuma.TankFloats()}");
+                return;
+            }
+            if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
             switch (what)
             {
                 case "here":

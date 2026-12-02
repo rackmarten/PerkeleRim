@@ -232,6 +232,15 @@ namespace PerkeleRim.Game
             return l != null && capacity > 0f;
         }
 
+        // The tank's Data floats, for the log (" FluidGasoline=36 FuelLevel=36 ...").
+        public string TankFloats()
+        {
+            HutongGames.PlayMaker.FsmFloat l, c;
+            var names = new System.Text.StringBuilder();
+            FuelTank(out l, out c, names);
+            return names.Length > 0 ? names.ToString() : " no tank";
+        }
+
         public void SetFuel(float level)
         {
             HutongGames.PlayMaker.FsmFloat l, c;
