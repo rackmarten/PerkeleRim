@@ -29,6 +29,24 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void LuggingInGearItHoldsTheClutchAndGivesGas()
+        {
+            var s = Rolling(0f, 9f);
+            s.Rpm = 740f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "the built Satsuma stalled on a bump leaving the bay");
+            Assert.That(keys, Does.Contain(Autopilot.Throttle), "gas even above the speed asked for");
+            s.Rpm = 2000f;
+            keys = Autopilot.Keys(s, 0f, 5000f, false, 8f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Throttle), "above the speed asked for");
+            s.Rpm = 0f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f), Does.Not.Contain(Autopilot.Clutch), "revs not known");
+            s.Rpm = 700f;
+            Assert.That(Autopilot.Keys(s, 0f, 100f, true, 8f), Does.Contain(Autopilot.Clutch), "stopping at the last point in gear");
+        }
+
+        [Test]
         public void InNeutralItClutchesAndShiftsBeforeGas()
         {
             var s = Rolling(0f, 0f);

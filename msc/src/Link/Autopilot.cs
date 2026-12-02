@@ -18,6 +18,9 @@ namespace PerkeleRim
         public const float SlowFor = 25f * 70f;  // Skyrim units before the last waypoint it slows down from
         public const float Crawl = 8f;           // km/h near the last waypoint
         public const float ClutchOutSeconds = 1.2f;
+        // Engine revs below which, in gear, it holds the clutch down as it gives gas, as a player keeps it from stalling
+        // (the built Satsuma idles at about 1000 and stalled on a bump leaving the bay, the throttle off above the speed).
+        public const float StallRpm = 900f;
 
         public struct Step
         {
@@ -26,6 +29,7 @@ namespace PerkeleRim
             public float Speed;         // km/h along its forward (negative backing up)
             public bool InNeutral;      // MSC's gearbox in neutral
             public float SinceShift;    // seconds since it shifted into first, large when it didn't
+            public float Rpm;           // the engine's revs, 0 when not known (no clutch for it then)
         }
 
         // The heading (degrees, Skyrim's: 0 north, clockwise) from (x, y) toward (tx, ty).
@@ -47,10 +51,12 @@ namespace PerkeleRim
             var keys = new List<int>();
             float dx = tx - s.X, dy = ty - s.Y;
             float distance = (float)Math.Sqrt(dx * dx + dy * dy);
+            bool lugging = s.Rpm > 0f && s.Rpm < StallRpm && !s.InNeutral;
             if (last && distance <= Reached)
             {
                 keys.Add(Brake);
                 keys.Add(Handbrake);
+                if (lugging) keys.Add(Clutch);  // stopped in gear, the clutch down, so it keeps running
                 return keys;
             }
             float turn = Turn(Bearing(s.X, s.Y, tx, ty), s.Heading);
@@ -65,8 +71,8 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            if (s.SinceShift < ClutchOutSeconds) keys.Add(Clutch);  // the clutch let out a moment after the shift
-            if (s.Speed < want) keys.Add(Throttle);
+            if (s.SinceShift < ClutchOutSeconds || lugging) keys.Add(Clutch);  // let out a moment after the shift; down when lugging
+            if (s.Speed < want || lugging) keys.Add(Throttle);
             else if (s.Speed > want + 5f) keys.Add(Brake);
             return keys;
         }

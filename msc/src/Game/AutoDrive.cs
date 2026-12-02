@@ -99,6 +99,7 @@ namespace PerkeleRim.Game
                 Speed = body != null ? Vector3.Dot(body.velocity, f) * 3.6f : 0f,
                 InNeutral = neutral,
                 SinceShift = Time.time - shiftedAt,
+                Rpm = drivetrain != null ? drivetrain.rpm : 0f,
             };
             index = Autopilot.Next(points, index, step.X, step.Y);
             bool last = index == points.Count - 1;
