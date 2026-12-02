@@ -119,7 +119,9 @@
     { "cmd": "wait", "seconds": 25 },
     // The mixture, the cylinders and the engine's power on the road (past the curve, on the straight north of it), into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
-    { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
+    // Driving under power, not stalled or crawling (those read 5 to 17 units/s): over about 6 km/h. At 15 km/h asked for,
+    // the climbs north of the signpost dip it to about 9.
+    { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
     { "cmd": "wait", "seconds": 30 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
