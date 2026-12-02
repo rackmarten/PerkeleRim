@@ -634,7 +634,6 @@ namespace PerkeleRim.Game
                 entryPlaces.TryGetValue(entry, out n);
                 entryPlaces[entry] = n + 1;
             }
-            bool wheelsGivenUp = false, bodyWaited = false;
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
@@ -645,8 +644,6 @@ namespace PerkeleRim.Game
                 int on = 0, tried = 0;
                 var places = Places(carparts, near);
                 var heldBy = HeldBack(places, loosePart, build, stuck);
-                bool wheelsToCome = !wheelsGivenUp && WheelsToCome(places, loosePart, build, stuck);
-                bodyWaited = false;
                 foreach (var fsm in places)
                 {
                     if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
@@ -658,7 +655,6 @@ namespace PerkeleRim.Game
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits == null && fsm.name == CamshaftChainPlace && !CamshaftGearBolted(fsm)) waits = "the camshaft gear on and bolted, to time it";
-                    if (waits == null && wheelsToCome && Array.IndexOf(AfterTheWheels, fsm.name) >= 0) { waits = "the wheels on first"; bodyWaited = true; }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
                     if (Array.IndexOf(BoltUpFirst, fsm.name) >= 0)
@@ -691,13 +687,7 @@ namespace PerkeleRim.Game
                     bolts[0] += engine[1];
                     if (engine[0] == 1) { engineIn = true; on++; }  // hung on the car: what goes on the engine comes next pass
                 }
-                if (on == 0 && bolts[0] == 0)
-                {
-                    // Nothing went on and nothing new got bolted: nothing more will, unless bodywork waited on wheels that
-                    // won't come (then once more without waiting).
-                    if (bodyWaited && !wheelsGivenUp) { wheelsGivenUp = true; log("satsuma: full: the wheels won't come, the bodywork goes on without them"); continue; }
-                    break;
-                }
+                if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
             }
             if (car == null) yield break;
             // The places fitted once everything else is on (LastPlaces), as a player would.
@@ -716,6 +706,10 @@ namespace PerkeleRim.Game
                     build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
                 }
                 if (car == null) yield break;
+                var last = new int[2];
+                foreach (var step in Turn(Bolts(carparts, own), "TIGHTEN", last)) yield return step;
+                if (car == null) yield break;
+                log($"satsuma: full, last: {last[0]} bolts tightened");
             }
             if (leaveLoose)
             {
@@ -1003,33 +997,15 @@ namespace PerkeleRim.Game
         // without moving).
         static readonly string[] BoltUpFirst = { "trigger_camshaft gear", "trigger_oilpan", "trigger_gearbox" };
 
-        // Bodywork that waits for the wheels: fitting a wheel jolts the whole car (the rear bumper's and the bootlid's joints
-        // broke at about 1.1e9 as the rear left one went on, the battery's the same way), and five of these fell off in one
-        // build. They go on once no wheel can still go on (WheelsToCome).
-        static readonly string[] AfterTheWheels =
-        {
-            "trigger_bootlid", "trigger_bumper_front", "trigger_bumper_rear", "trigger_fender_left", "trigger_fender_right",
-            "trigger_seat_driver", "trigger_seat_passenger",
-        };
-
-        // Whether a wheel place (TriggerWheel..) is still empty with its rim lying loose and still to be tried.
-        bool WheelsToCome(List<PlayMakerFSM> places, Dictionary<string, List<Transform>> loosePart, SatsumaBuild build, HashSet<int> stuck)
-        {
-            foreach (var fsm in places)
-            {
-                if (fsm == null || !fsm.gameObject.activeInHierarchy || !fsm.name.StartsWith("TriggerWheel", StringComparison.Ordinal)) continue;
-                var wanted = Wanted(fsm);
-                if (wanted == null || Loose(loosePart, wanted) == null) continue;
-                int id = fsm.GetInstanceID();
-                if (!build.ShouldTry(id) || stuck.Contains(id) || HasItsPart(fsm)) continue;
-                return true;
-            }
-            return false;
-        }
-
         // Places fitted only after every pass, the heavy work done: the battery's joint broke (MSC took it back out)
         // when it went in before the engine (a 1.1e9 shove 4 s after the block hung on its mounts).
-        static readonly string[] LastPlaces = { "trigger_battery" };
+        // The bodywork too: fitting the wheels and the suspension jolts the whole car (joints broke at about 1.1e9 as a rear
+        // wheel and the front wishbones went on), and five pieces of it fell off in one build.
+        static readonly string[] LastPlaces =
+        {
+            "trigger_battery", "trigger_bootlid", "trigger_bumper_front", "trigger_bumper_rear", "trigger_fender_left",
+            "trigger_fender_right", "trigger_seat_driver", "trigger_seat_passenger",
+        };
 
         // Parts that must wait for another to go on first, by their database object, with that other's name: a place
         // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
