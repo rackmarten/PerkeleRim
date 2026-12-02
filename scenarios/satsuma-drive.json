@@ -29,7 +29,8 @@
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     // Set down over the pit again by the bay, on its four wheels, as its board's "Bring all vehicles home" does (the
     // build shoves it about: it sat rolled 10 degrees with its front right and rear left wheels off the floor, and a
-    // front wheel in the air takes all the drive).
+    // front wheel in the air takes all the drive). Not "stand": that sets the body down only in an MSC session that
+    // hasn't yet. MSC's log then has "garage: the Satsuma settled: roll, pitch, wheels" 2 s after it lands.
     { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "wait", "seconds": 3 },
 
