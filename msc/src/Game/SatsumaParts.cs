@@ -619,6 +619,12 @@ namespace PerkeleRim.Game
                     if (waits == null && fsm.name == CamshaftChainPlace && !CamshaftGearBolted(fsm)) waits = "the camshaft gear on and bolted, to time it";
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
+                    if (Array.IndexOf(BoltUpFirst, fsm.name) >= 0)
+                    {
+                        var before = new int[2];
+                        foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", before)) yield return step;
+                        if (before[0] > 0) log($"satsuma: full: {before[0]} bolts turned in before {fsm.name} closes them in");
+                    }
                     tried++;
                     var t = new Try();
                     foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
@@ -938,6 +944,12 @@ namespace PerkeleRim.Game
                 ? $"satsuma: full: camshaft timed, its gear from {from} to {angle.Value} in {turns} turns of its bolt"
                 : $"satsuma: full: camshaft gear still at {angle.Value} after {turns} turns of its bolt (from {from}): the engine won't run long");
         }
+
+        // Places whose part closes in bolts of the parts before it, so every bolt showing is turned in first, as a player
+        // bolts up before closing up (the pass-end turn came too late: the camshaft gear went on over the camshaft's two,
+        // the oil pan under the pistons', the gearbox over the clutch cover plate's six, and the car revved in gear
+        // without moving).
+        static readonly string[] BoltUpFirst = { "trigger_camshaft gear", "trigger_oilpan", "trigger_gearbox" };
 
         // Places fitted only after every pass, the heavy work done: the battery's joint broke (MSC took it back out)
         // when it went in before the engine (a 1.1e9 shove 4 s after the block hung on its mounts).
