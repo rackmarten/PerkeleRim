@@ -62,6 +62,7 @@ namespace PerkeleRim.Spike
     //                        path ends with the last word, look door left(Clone)$ for the part's own collider)
     //   jack <corner> [in] [back]  the floor jack, its lift down, rolled under that corner of the Satsuma (jack fl), its
     //                        handle out to the side (ToolSpike)
+    //   hoist aside          the engine hoist rolled 2.2 m to the Satsuma's left, off its lane, to drive out
     //   hoist <words>        the engine hoist to the job: with an empty hook, that part lined up under it (hoist block:
     //                        set upright under it when loose, the hoist rolled over it when in the car); with the block on
     //                        it, rolled so the block hangs over that place (hoist CarMotorPivot); hoist check logs what
