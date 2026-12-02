@@ -94,7 +94,9 @@
     { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
 
     // Down onto the road, east to the signpost, north toward Whiterun.
-    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17550 -13300 17372 -12285 17213 -10941 16259 -8852 15936 -6976 kmh=25" },
+    // Two points along the left-hand curve to the signpost: autodrive heads for the next point 8 m before it reaches one
+    // (Autopilot.Reached), and from 17350 -13820 straight to 17550 -13300 it cut the inside of the curve onto the rocks.
+    { "cmd": "pr.send", "line": "autodrive 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17213 -10941 16259 -8852 15936 -6976 kmh=25" },
     { "cmd": "wait", "seconds": 15 },
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 200"] },
     { "cmd": "wait", "seconds": 30 },
@@ -103,7 +105,7 @@
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
 
     // And back to the ramp's foot.
-    { "cmd": "pr.send", "line": "autodrive 16259 -8852 17213 -10941 17372 -12285 17550 -13300 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
+    { "cmd": "pr.send", "line": "autodrive 16259 -8852 17213 -10941 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=25" },
     { "cmd": "wait", "seconds": 50 },
     { "cmd": "pr.send", "line": "autodrive off" },
     { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "fuel > 0", "allDrawn == true"] },
