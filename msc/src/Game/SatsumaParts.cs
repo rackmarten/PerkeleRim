@@ -35,6 +35,7 @@ namespace PerkeleRim.Game
         public Func<string> Doing;
         public Transform Car;
         bool off;
+        bool onCar;  // under the car when first seen: parts fitted onto the loose engine block aren't, until it goes in
 
         string When => $"t={Time.realtimeSinceStartup:0.0}, full {(Doing != null ? Doing() : "?")}";
 
@@ -45,14 +46,15 @@ namespace PerkeleRim.Game
 
         void Update()
         {
-            if (off || Car == null || transform.IsChildOf(Car)) return;
+            if (Car != null && transform.IsChildOf(Car)) { onCar = true; return; }
+            if (off || Car == null || !onCar) return;
             off = true;
             if (Log != null) Log($"satsuma: {name}: came off the car ({When})");
         }
 
         void OnDisable()
         {
-            if (off || Car == null || Log == null) return;
+            if (off || Car == null || Log == null || !onCar) return;
             off = true;
             Log($"satsuma: {name}: switched off on the car ({When})");
         }
