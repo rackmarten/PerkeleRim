@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -138,29 +139,33 @@ namespace PerkeleRim.Spike
             SpikeLog.Write("cmd: drive: no active vehicle named " + prefix + "* with a DriveTrigger");
         }
 
-        // A vehicle's DriveTrigger :: PlayerTrigger, if it waits in "Press return" (the player in the trigger, not yet in
-        // the seat), gets the "Key DOWN" its GetButtonDown(DrivingMode) sends on Return: MSC's own way into the seat. In
-        // any other state nothing happens, so it's safe after a Return that already took.
-        static void Seat(string prefix)
+        // A vehicle's DriveTrigger :: PlayerTrigger, for a Return that didn't take: waiting for the player (he slid out of
+        // the trigger), he's put back in it as "drive" does; then, once it waits in "Press return", it gets the "Key DOWN"
+        // its GetButtonDown(DrivingMode) sends on Return: MSC's own way into the seat. In any other state (in the car)
+        // nothing happens, so it's safe after a Return that already took.
+        IEnumerator Seat(string prefix)
         {
-            if (prefix.Length == 0) { SpikeLog.Write("cmd: seat: no vehicle"); return; }
+            if (prefix.Length == 0) { SpikeLog.Write("cmd: seat: no vehicle"); yield break; }
+            PlayMakerFSM fsm = null;
+            Transform vehicle = null;
             foreach (Transform t in FindObjectsOfType<Transform>())
             {
                 if (t.parent != null || !t.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 foreach (var child in t.GetComponentsInChildren<Transform>())
-                {
-                    if (child.name != "DriveTrigger") continue;
-                    foreach (var fsm in child.GetComponents<PlayMakerFSM>())
-                    {
-                        if (fsm.FsmName != "PlayerTrigger") continue;
-                        if (fsm.ActiveStateName != "Press return") { SpikeLog.Write($"cmd: seat: {t.name}'s DriveTrigger in {fsm.ActiveStateName}, left alone"); return; }
-                        fsm.SendEvent("Key DOWN");
-                        SpikeLog.Write($"cmd: seat: {t.name}'s DriveTrigger sent Key DOWN, now {fsm.ActiveStateName}");
-                        return;
-                    }
-                }
+                    if (child.name == "DriveTrigger")
+                        foreach (var f in child.GetComponents<PlayMakerFSM>())
+                            if (f.FsmName == "PlayerTrigger") { fsm = f; vehicle = t; }
+                if (fsm != null) break;
             }
-            SpikeLog.Write("cmd: seat: no active vehicle named " + prefix + "* with a DriveTrigger");
+            if (fsm == null) { SpikeLog.Write("cmd: seat: no active vehicle named " + prefix + "* with a DriveTrigger"); yield break; }
+            if (fsm.ActiveStateName == "Wait for player")
+            {
+                Drive(prefix);
+                for (int i = 0; i < 60 && fsm.ActiveStateName != "Press return"; i++) yield return null;
+            }
+            if (fsm.ActiveStateName != "Press return") { SpikeLog.Write($"cmd: seat: {vehicle.name}'s DriveTrigger in {fsm.ActiveStateName}, left alone"); yield break; }
+            fsm.SendEvent("Key DOWN");
+            SpikeLog.Write($"cmd: seat: {vehicle.name}'s DriveTrigger sent Key DOWN, now {fsm.ActiveStateName}");
         }
 
         // Teleports MSC's player next to a scene object, for filming MSC itself (the pub, the shop).
@@ -1304,7 +1309,7 @@ namespace PerkeleRim.Spike
                         Drive(words.Length > 1 ? words[1] : "");
                         break;
                     case "seat":  // "seat SATSUMA": if its driving trigger still waits for Return, what Return does there (a missed key press, for the test kit)
-                        Seat(words.Length > 1 ? words[1] : "");
+                        StartCoroutine(Seat(words.Length > 1 ? words[1] : ""));
                         break;
                     case "pocket":  // "pocket Y", "pocket 1"
                         var pocketLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
