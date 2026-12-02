@@ -448,10 +448,11 @@ namespace PerkeleRim.Game
         // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
         // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
         // probe: the watch and probe lines below (costly each frame: for finding out why a part won't stay on).
-        public IEnumerator AssembleAll(bool leaveLoose = false, bool probe = false)
+        // withEngine false: the engine is built on its block but the block stays loose (for the hoist to put it in).
+        public IEnumerator AssembleAll(bool leaveLoose = false, bool probe = false, bool withEngine = true)
         {
             probing = probe;
-            return Building(AssembleAllSteps(leaveLoose));
+            return Building(AssembleAllSteps(leaveLoose, withEngine));
         }
 
         bool probing;
@@ -558,7 +559,7 @@ namespace PerkeleRim.Game
             }
         }
 
-        IEnumerator AssembleAllSteps(bool leaveLoose)
+        IEnumerator AssembleAllSteps(bool leaveLoose, bool withEngine)
         {
             if (car == null) { log("satsuma: not found"); yield break; }
             var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
@@ -570,7 +571,7 @@ namespace PerkeleRim.Game
             fitted.Clear();
             turning = false;
             int pass = 0, turned = 0;
-            engineIn = false;
+            engineIn = !withEngine;  // left out: as if in, so it's never tried
             engineTries = 0;
             awayStock = null;
             loggedAway.Clear();

@@ -10,7 +10,9 @@ namespace PerkeleRim.Game
     // where they are. An item is a Rigidbody object that is one of MSC's items (named "...(itemx)" or
     // kept under ITEMS) or any small loose physics object (a thrown bottle). Each direct child of an
     // item that has meshes is sent as an item of its own, posed on its own: a beer case's bottles are
-    // its children, so drinking one takes just that bottle away and all bottles share one model.
+    // its children, so drinking one takes just that bottle away and all bottles share one model. The
+    // floor jack and the engine hoist send every mesh as a piece of its own, as their moving parts sit
+    // deeper than that.
     public unsafe class ItemLink
     {
         const float Radius = 15f;         // meters from the player's feet to pick an item up
@@ -139,15 +141,29 @@ namespace PerkeleRim.Game
         // Puts items back where a snapshot had them, on the current island, by instance id (so only
         // within the MSC session that took it). Items in the player's hands now stay there; ones
         // without ground yet are held until it arrives. Beer cases get their bottle count back.
-        public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the spanner set
+        public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the bay's tools
+
+        static int Depth(Transform t)
+        {
+            int d = 0;
+            for (; t.parent != null; t = t.parent) d++;
+            return d;
+        }
 
         public void Restore(List<Snapshot.Body> saved, Transform player)
         {
             var byId = new Dictionary<int, Snapshot.Body>();
             foreach (var b in saved) byId[b.Id] = b;
             int moved = 0, held = 0;
+            // Roots before the bodies below them (the jack's lift pad, the hoist's hook, a block hung on it), so moving a
+            // root afterwards never drags a restored child off its pose.
+            var bodies = new List<KeyValuePair<int, Rigidbody>>();
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
+                if (byId.ContainsKey(body.transform.GetInstanceID())) bodies.Add(new KeyValuePair<int, Rigidbody>(Depth(body.transform), body));
+            bodies.Sort((x, y) => x.Key.CompareTo(y.Key));
+            foreach (var pair in bodies)
             {
+                var body = pair.Value;
                 var t = body.transform;
                 Snapshot.Body b;
                 if (!byId.TryGetValue(t.GetInstanceID(), out b)) continue;
@@ -198,7 +214,7 @@ namespace PerkeleRim.Game
             foreach (var t in items)
             {
                 if (t == null || t.IsChildOf(player) || (t.position + delta - feet).sqrMagnitude > keep) continue;
-                if (t.root.name == "CARPARTS" || GarageMover.IsSpannerSet(t)) continue;  // the Satsuma's parts and the spanner set keep their place in Skyrim themselves (GarageMover)
+                if (t.root.name == "CARPARTS" || GarageMover.UnderBayTool(t)) continue;  // the Satsuma's parts and the bay's tools (the hoist's hook too) keep their place in Skyrim themselves (GarageMover)
                 t.position += delta;
                 var body = t.GetComponent<Rigidbody>();
                 if (body != null)
@@ -285,6 +301,19 @@ namespace PerkeleRim.Game
                     continue;
                 }
                 var root = item;
+                if (GarageMover.IsArticulatedTool(item))
+                {
+                    // The floor jack and the engine hoist move inside: the jack's lift, arm and lever, the
+                    // hoist's arm, piston and pump handle, its chain. Every mesh is a piece of its own, posed live;
+                    // inactive ones too (the hook's bolts show only once its hook is in use).
+                    foreach (var r in item.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (entries.Count >= Wire.ItemCapacity) break;
+                        var mesh = r.transform;
+                        if (!InsideItem(mesh, item, known)) Add(mesh, t => t == mesh);
+                    }
+                    continue;
+                }
                 Add(item, t => t == root);
                 foreach (Transform child in item)
                 {

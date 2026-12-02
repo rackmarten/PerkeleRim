@@ -99,6 +99,7 @@ namespace PerkeleRim.Game
         StallGoods stall;
         ItemLink items;
         PartLink parts;
+        ToolLink tools;
         readonly BoltFocus bolt = new BoltFocus();
         ParticleLink particles;
         ActorLink actors;
@@ -197,6 +198,7 @@ namespace PerkeleRim.Game
             models = new ModelSender(this, log);
             items = new ItemLink(island, models, ground, log);
             parts = new PartLink(island, log);
+            tools = new ToolLink(island, log);
             items.KeptRestored = garage.Restored;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
@@ -249,7 +251,8 @@ namespace PerkeleRim.Game
         // Spike command "satsuma": "satsuma" lists its parts, "satsuma here" brings it in front of the
         // player as it is, "satsuma half" puts half its parts on, "satsuma full" builds and bolts a whole stock car
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
-        // lines), "satsuma bare" takes them off.
+        // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
+        // takes them off.
         public void SatsumaCommand(string what)
         {
             satsuma.Find();
@@ -264,6 +267,7 @@ namespace PerkeleRim.Game
                 case "full": StartCoroutine(satsumaParts.AssembleAll()); break;
                 case "full loose": StartCoroutine(satsumaParts.AssembleAll(true)); break;
                 case "full probe": StartCoroutine(satsumaParts.AssembleAll(false, true)); break;
+                case "full noengine": StartCoroutine(satsumaParts.AssembleAll(false, false, false)); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
                 default: satsumaParts.Dump(); break;
             }
@@ -469,6 +473,7 @@ namespace PerkeleRim.Game
             windUp.Update(charge, Time.realtimeSinceStartup);
             items.Update(link, playing, player, player != null ? Feet() : Vector3.zero, satsumaParts.DrawsLit(boltMesh) ? null : boltMesh);
             parts.Update(link, playing, player != null ? Feet() : Vector3.zero);
+            tools.Update(link, playing, player != null ? Feet() : Vector3.zero);
             particles.Update(link, playing, player, player != null ? Feet() : Vector3.zero);
             var driven = playing ? Driven() : null;
             // MSC's push stance (J toggles it): PlayerFunctions holds both hands up in its On state.
