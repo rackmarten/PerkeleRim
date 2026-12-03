@@ -2,10 +2,15 @@
 // Satsuma's body over the pit in the bay (bay v2, `pr.garage.ask stand`) under the hall's own lanterns, put out in an A/B
 // pair of one paused frame (`ab`, `light off` every Skyrim light within reach, held until `light on`): its roof has to go
 // darker. `pr.lit` counts the active and shadow lights' own shape lists: after three round trips of the Satsuma's parts
-// through the pool a light added by the car lists no shape twice, and after a save load the bay's lanterns still light it.
-// Not covered: the van in the garage (a light placed by it doesn't light it either), models moved into a light's reach, and
-// a cell change (the van's lamps across one: scenarios/lamps-cell-change.json).
-// No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Run it in a fresh session.
+// through the pool a light added by the car lists no shape twice. After a save load the garage board brings the Satsuma's
+// body (left in front of Kumpo by the round trips, its parts shown after its registration) and the van home under lanterns
+// lit before they came (ModelView::Follow has the engine gather those lanterns again): both roofs go about as dark as the
+// Satsuma's at the start, and `pr.lit.who` shows the lanterns reaching each list its shapes. Without Follow the Satsuma came
+// to -29 there. Whether the van was registered away from its pit after the load depends on MSC's layout at the load's first
+// anchor; shown away first, then towed, it was unlit without Follow (+5.5, its lanterns listing none of its shapes).
+// Not covered: a cell change (the van's lamps across one: scenarios/lamps-cell-change.json).
+// No A/B after `pr.satsuma half` alone: MSC's assembly moves the body and turns Kumpo, and `stand` sets the body down over
+// the pit once a session. Run it in a fresh session; the save load in it takes 20 s to well over a minute.
 {
   "name": "model-lighting",
   "steps": [
@@ -30,7 +35,7 @@
       "timeout": 30
     },
     {
-      "label": "the van onto the garage's pit (the board's bring all vehicles home)",
+      "label": "the van onto the garage's pit (the board's bring all vehicles home; without it a save load with the van far off takes over a minute)",
       "cmd": "pr.garage.board",
       "what": "vehicles"
     },
@@ -313,24 +318,71 @@
       ]
     },
     {
-      "label": "after the load, the Satsuma over the pit again and held",
-      "cmd": "pr.garage.ask",
-      "what": "stand"
+      "label": "where the van and the Satsuma are before the board (the Satsuma where the round trips left it, stand sets it down once a session)",
+      "cmd": "wait",
+      "until": "drawn == true",
+      "for": "pr.vehicle van",
+      "timeout": 30
+    },
+    {
+      "cmd": "pr.vehicle",
+      "vehicle": "satsuma"
+    },
+    {
+      "label": "a clear night, then the garage board's bring all vehicles home: the van towed onto its pit, the Satsuma's body set down over the bay's, both under lanterns lit before they came",
+      "cmd": "scene",
+      "presets": "23 clear"
+    },
+    {
+      "cmd": "pr.garage.board",
+      "what": "vehicles"
+    },
+    {
+      "cmd": "wait",
+      "seconds": 3
     },
     {
       "cmd": "pr.send",
       "line": "freeze SATSUMA"
     },
     {
-      "cmd": "scene",
-      "presets": "23 clear"
-    },
-    {
       "cmd": "wait",
       "seconds": 2
     },
     {
-      "label": "the bay's lanterns still light it after the load (registered after they were added)",
+      "cmd": "pr.vehicle",
+      "vehicle": "satsuma",
+      "expect": [
+        "position.x ~ 14505 +- 400",
+        "position.y ~ -15920 +- 400"
+      ]
+    },
+    {
+      "cmd": "pr.vehicle",
+      "vehicle": "van",
+      "expect": [
+        "drawn == true",
+        "position.x ~ 14556 +- 400",
+        "position.y ~ -16265 +- 400"
+      ]
+    },
+    {
+      "label": "the lanterns reaching each list its shapes (the engine gathered them again once they moved)",
+      "cmd": "pr.lit.who",
+      "vehicle": "satsuma",
+      "expect": [
+        "listingLights > 0"
+      ]
+    },
+    {
+      "cmd": "pr.lit.who",
+      "vehicle": "van",
+      "expect": [
+        "listingLights > 0"
+      ]
+    },
+    {
+      "label": "the bay's lanterns light the Satsuma after the load as at the start: put out, its roof goes darker",
       "cmd": "ab",
       "name": "satsuma-lanterns-after-load",
       "b": "light off pr.vehicle:satsuma radius=600",
@@ -352,7 +404,34 @@
         "all"
       ],
       "expect": [
-        "regions.0.delta < -3"
+        "regions.0.delta < -40"
+      ]
+    },
+    {
+      "label": "the garage's lanterns light the towed van: put out, its roof goes darker",
+      "cmd": "ab",
+      "name": "van-towed-lanterns",
+      "b": "light off pr.vehicle:van radius=600",
+      "then": "light on",
+      "camera": "top pr.vehicle:van distance=900 near=700",
+      "regions": [
+        {
+          "name": "roof",
+          "at": "pr.vehicle:van",
+          "offset": "0,0,110",
+          "worldRadius": 60
+        },
+        "all"
+      ],
+      "expect": [
+        "regions.0.delta < -35"
+      ]
+    },
+    {
+      "label": "no shape twice in a light's list after the gathers",
+      "cmd": "pr.lit",
+      "expect": [
+        "duplicates == 0"
       ]
     },
     {

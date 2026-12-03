@@ -30,6 +30,7 @@ namespace PerkeleRim::VehicleView
             bool                      mismatchLogged = false;
             bool                      shown = false;
             std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since last attached (ModelView::Lit)
+            ModelView::Follower       follow;  // Skyrim's static lights gathering it again as it moves or its parts change
             Lamp                      lamps[(Protocol::kLightBeacon + 1) * 2];  // by kLight* role x 2 (the second for the right headlight), see UpdateLamps
         };
         std::array<View, Protocol::kVehicleCount> views;
@@ -324,7 +325,9 @@ namespace PerkeleRim::VehicleView
                 const auto& in = a_parts.parts[i];
                 SetRotation(node->local.rotate, in.rotation);
                 node->local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
-                node->SetAppCulled((in.flags & Protocol::kPartVisible) == 0);
+                const bool hidden = (in.flags & Protocol::kPartVisible) == 0;
+                a_view.follow.changed |= node->GetAppCulled() != hidden;  // shown or hidden now (a lamp, the key)
+                node->SetAppCulled(hidden);
             }
         }
 
@@ -484,6 +487,15 @@ namespace PerkeleRim::VehicleView
                 }
             }
         }
+        // Towed, driven or pushed under a lantern, or parts shown since (hidden ones aren't taken at the registration):
+        // the static lights in reach gather it again. Not while a load screen is open or the lamps are held for one: the
+        // scene's lights and rooms are changing then. What changed meanwhile is gathered once it has closed (a new epoch
+        // after a load; a move, or the follower's changed flag, which waits).
+        auto*      ui = RE::UI::GetSingleton();
+        const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+        if (view.lit == ModelView::LitEpoch() && !held && !loading) {
+            ModelView::Follow(view.node.get(), view.follow);
+        }
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
         if (!view.shown) {
@@ -530,6 +542,7 @@ namespace PerkeleRim::VehicleView
         const auto changes = PartSets::Diff(parts.built, a_set);
         for (const auto id : changes.gone) {
             if (auto it = parts.nodes.find(id); it != parts.nodes.end()) {
+                view.follow.changed = true;
                 PutBack(parts, it->second);
                 parts.nodes.erase(it);
             }
@@ -585,6 +598,7 @@ namespace PerkeleRim::VehicleView
             }
             swaps += swap ? 1 : 0;
             view.node->AttachChild(node.get(), true);
+            view.follow.changed = true;
             parts.nodes[in.part] = PartNode{ node, in.model };
             parts.built[in.part] = in.model;
             built++;
@@ -612,6 +626,7 @@ namespace PerkeleRim::VehicleView
             auto& node = *part.node;
             SetRotation(node.local.rotate, in.rotation);
             node.local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
+            view.follow.changed |= node.GetAppCulled() == visible;  // shown or hidden now
             node.SetAppCulled(!visible);
             RE::NiUpdateData update{};
             node.Update(update);  // the body was updated before the parts were posed
