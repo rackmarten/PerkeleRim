@@ -37,5 +37,15 @@ namespace PerkeleRim
             }
             return length;
         }
+
+        // The same in metres: how far from (x, y) (Skyrim units) along (dx, dy) a dash of `metres`
+        // may go on built chunks. Exactly `metres` when they all are: converted to units and back,
+        // the float came back a hair short and every dash looked blocked.
+        public static float Metres(float x, float y, float dx, float dy, float metres, Func<long, bool> built)
+        {
+            float units = metres * (float)Coords.UnitsPerMeter;
+            float clear = Clear(x, y, dx, dy, units, built);
+            return clear >= units ? metres : Math.Min(clear * (float)Coords.MetersPerUnit, metres);
+        }
     }
 }

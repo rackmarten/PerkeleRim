@@ -30,7 +30,7 @@
     // waited ... s for the ground ahead"), so it gets the whole way. seconds: 3 leaves room for that wait.
     { "cmd": "wait", "seconds": 0.2 },
     { "label": "one word right after the handover dashes about 15 m", "cmd": "pr.shout", "words": 1, "seconds": 3, "expect": "moved ~ 15 +- 2" },
-    { "label": "three words dash about 30 m", "cmd": "pr.shout", "words": 3, "expect": "moved ~ 30 +- 3" },
+    { "label": "three words dash about 30 m", "cmd": "pr.shout", "words": 3, "seconds": 3, "expect": "moved ~ 30 +- 3" },
     { "label": "Fire Breath doesn't move him", "cmd": "pr.shout", "words": 3, "shout": "03F9EA", "expect": "moved < 1" }
   ]
 }

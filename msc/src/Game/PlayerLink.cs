@@ -1220,7 +1220,7 @@ namespace PerkeleRim.Game
             if (!playing || Driven() != null || forward.sqrMagnitude < 1e-4f || !dash.Start(s.shout, s.words)) return;
             dashDirection = forward.normalized;
             dashLength = ShoutDash.Distance(s.words);
-            dashShoutedAt = Time.realtimeSinceStartup;
+            dashHeld = 0f;
             dashWaiting = true;
             log($"player: Whirlwind Sprint, {s.words} words, dashing {dashLength:0} m");
         }
@@ -1233,7 +1233,7 @@ namespace PerkeleRim.Game
         const float DashWait = 1f;
         const float DashEdge = 0.5f;
         float dashLength;  // m, the whole dash
-        float dashShoutedAt;
+        float dashHeld;  // s of physics time held so far: a pause (Freeze) doesn't count
         bool dashWaiting;  // not moved yet: waiting for the chunks along it
         Func<long, bool> chunkBuilt;
 
@@ -1245,7 +1245,7 @@ namespace PerkeleRim.Game
             var to = island.IslandToSkyrim(ToVec3(from + dashDirection));
             float dx = to.x - at.x, dy = to.y - at.y, length = (float)Math.Sqrt(dx * dx + dy * dy);
             if (length < 1e-3f) return metres;
-            return DashPath.Clear(at.x, at.y, dx / length, dy / length, metres * (float)Coords.UnitsPerMeter, chunkBuilt) * (float)Coords.MetersPerUnit;
+            return DashPath.Metres(at.x, at.y, dx / length, dy / length, metres, chunkBuilt);
         }
 
         // Moves the player along its dash this physics step, through the controller so a wall stops
@@ -1264,19 +1264,23 @@ namespace PerkeleRim.Game
             if (dashWaiting)
             {
                 float need = dashLength + DashEdge, clear = BuiltAhead(from, need);
-                float waited = Time.realtimeSinceStartup - dashShoutedAt;
-                if (clear < need && waited < DashWait) return false;
+                if (clear < need && dashHeld < DashWait)
+                {
+                    dashHeld += Time.fixedDeltaTime;
+                    return false;
+                }
+                float waited = dashHeld;
                 dashWaiting = false;
                 if (clear < need)
                     log($"player: Whirlwind Sprint: the ground {Mathf.Max(clear - DashEdge, 0f):0.0} m ahead still isn't built after {waited:0.0} s, dashing to its edge");
-                else if (waited > 0.02f)
+                else if (waited > 0f)
                     log($"player: Whirlwind Sprint waited {waited:0.00} s for the ground ahead");
             }
             float step = dash.Step(Time.fixedDeltaTime);
-            float room = BuiltAhead(from, step + DashEdge) - DashEdge;
-            if (room < step)
+            float reach = step + DashEdge, ahead = BuiltAhead(from, reach);  // reach itself when all built
+            if (ahead < reach)
             {
-                step = Mathf.Max(room, 0f);
+                step = Mathf.Max(ahead - DashEdge, 0f);
                 dash.Stop();
                 log("player: Whirlwind Sprint stopped at the edge of the built ground");
             }
