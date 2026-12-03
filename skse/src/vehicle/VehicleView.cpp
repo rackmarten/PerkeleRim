@@ -1,6 +1,7 @@
 #include "vehicle/VehicleView.h"
 
 #include "coords.h"
+#include "lamp_hold.h"
 #include "model/ModelView.h"
 #include "part_set.h"
 #include "vehicle/Hitbox.h"
@@ -18,6 +19,7 @@ namespace PerkeleRim::VehicleView
         {
             RE::NiPointer<RE::NiPointLight> light;
             std::uint32_t                   mode = 0;  // 0 = off, else the kLight* role that is lit
+            const RE::BSPortalGraph*        graph = nullptr;  // the scene's portal graph (the cell's rooms) when it was added
         };
 
         struct View
@@ -60,6 +62,9 @@ namespace PerkeleRim::VehicleView
             std::size_t                                                               pooled = 0;  // nodes in pool
         };
         Parts satsumaParts;
+        // The lamps stay out from a load screen until the player's new place is set (lamp_hold.h): a light keeps the
+        // rooms of the cell it was added in, and the culling jobs crashed on an interior's freed rooms right after it.
+        LampHold::Hold lampHold;
         std::vector<RE::NiPointer<RE::NiNode>> retired;  // vehicle nodes replaced (MSC restarted): kept so they are never freed
 
         // Part nodes built a frame at most: a fully built car arriving at once (a link-up) spreads
@@ -200,11 +205,18 @@ namespace PerkeleRim::VehicleView
                 Aim(light.local.rotate, a_where.direction);
             }
             light.GetLightRuntimeData().fade = a_look.fade * a_level;
-            if (a_lamp.mode == a_mode) {
-                return;
-            }
             auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
             if (!scene) {
+                return;
+            }
+            const RE::BSPortalGraph* graph = scene->GetRuntimeData().portalGraph;
+            if (a_lamp.mode == a_mode) {
+                // Another cell's rooms under it (a cell change no load screen announced): out this frame, added again
+                // with the new ones the next (a removal and an addition of one light in one frame drop it).
+                if (a_lamp.graph != graph) {
+                    SKSE::log::info("vehicle view: the scene's rooms changed under a lit lamp ({} -> {})", static_cast<const void*>(a_lamp.graph), static_cast<const void*>(graph));
+                    TurnOff(a_lamp);
+                }
                 return;
             }
             TurnOff(a_lamp);
@@ -227,6 +239,7 @@ namespace PerkeleRim::VehicleView
             params.depthBias = 1.0f;
             scene->AddLight(&light, params);
             a_lamp.mode = a_mode;
+            a_lamp.graph = graph;
             SKSE::log::info("vehicle view: lamp role {} ({} shadow lights, {} lights in the scene) on at ({:.0f},{:.0f},{:.0f}) aimed ({:.2f},{:.2f},{:.2f}), reach {:.0f}, fade {:.1f}{}", a_mode, scene->GetRuntimeData().activeShadowLights.size(), scene->GetRuntimeData().activeLights.size(),
                 a_where.position.x, a_where.position.y, a_where.position.z, a_where.direction.x, a_where.direction.y, a_where.direction.z,
                 a_look.radius, a_look.fade, spot ? ", shadow spot" : "");
@@ -327,6 +340,27 @@ namespace PerkeleRim::VehicleView
             return RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         }
 
+        std::uintptr_t PlayerCell()
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            return reinterpret_cast<std::uintptr_t>(player ? player->GetParentCell() : nullptr);
+        }
+
+        // Whether the lamps stay out this frame (lampHold), for vehicles drawn for a_generation.
+        bool LampsHeld(std::uint32_t a_generation)
+        {
+            if (!lampHold.Active()) {
+                return false;
+            }
+            auto*      ui = RE::UI::GetSingleton();
+            const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+            if (lampHold.Held(a_generation, loading, PlayerCell())) {
+                return true;
+            }
+            SKSE::log::info("vehicle view: lamps may come on again (anchor gen {})", a_generation);
+            return false;
+        }
+
         // Built once the vehicle's model has arrived, and again when MSC sent a different one (MSC
         // restarted: new ids). Nodes are never destroyed (ModelView): an old one is detached and kept (retired).
         bool Load(View& a_view, std::string_view a_name)
@@ -406,9 +440,13 @@ namespace PerkeleRim::VehicleView
         auto& node = *view.node;
         SetRotation(node.local.rotate, a_state->rotation);
         node.local.translate = RE::NiPoint3(a_state->position[0], a_state->position[1], a_state->position[2]);
+        const bool held = LampsHeld(a_generation);
+        if (held) {
+            LampsOff(view);
+        }
         if (a_parts && a_parts->vehicle == a_vehicle && a_parts->generation == a_generation) {
             PoseNodes(view, name, *a_parts);
-            if (view.node && a_parts->model == view.model) {
+            if (view.node && a_parts->model == view.model && !held) {
                 UpdateLamps(view, *a_parts, a_vehicle == Protocol::kVehicleJonnez ? a_state->steer : 0.0f);
             }
         }
@@ -612,6 +650,24 @@ namespace PerkeleRim::VehicleView
             Hitbox::Hide(i + 1);
             Hide(views[i], kModelNames[i]);
         }
+        lampHold.Reset();
+    }
+
+    void HoldLamps(std::uint32_t a_generation)
+    {
+        if (!lampHold.Start(a_generation, PlayerCell())) {
+            return;
+        }
+        std::uint32_t lit = 0;
+        for (auto& view : views) {
+            for (const auto& lamp : view.lamps) {
+                lit += lamp.mode != 0 ? 1 : 0;
+            }
+            LampsOff(view);
+        }
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        SKSE::log::info("vehicle view: a load screen: {} lamps out until the new place (anchor gen {}, rooms {})", lit, a_generation,
+            static_cast<const void*>(scene ? scene->GetRuntimeData().portalGraph : nullptr));
     }
 
     RE::NiNode* Node(std::uint32_t a_vehicle)

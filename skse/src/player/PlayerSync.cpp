@@ -1349,6 +1349,11 @@ namespace PerkeleRim::PlayerSync
                         });
                     }
                 }
+                // A load screen (a load door, coc, fast travel, a save loading): the vehicles' lamps leave the scene
+                // while the cell they shine in is still loaded (VehicleView::HoldLamps).
+                if (state.owned && a_event && a_event->opening && a_event->menuName == RE::LoadingMenu::MENU_NAME) {
+                    VehicleView::HoldLamps(state.generation);
+                }
                 if (state.owned && a_event) {
                     // The game may not count as paused yet while the menu is still opening.
                     bool pauses = false;

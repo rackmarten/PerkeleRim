@@ -1,0 +1,86 @@
+// The van's lamps across a cell change (skse/src/vehicle/VehicleView.cpp): with MSC's lights on, Kumpo goes into Bleak
+// Falls Barrow and out again three times by `coc`, then once through its load doors. A lamp added to Skyrim's scene in
+// one cell kept that cell's rooms and portals, and the first frames after the change culled with them: a crash on a
+// culling job (BSGeometryListCullingProcess) right after `coc Riverwood` out of the barrow. The run passes when Skyrim
+// survives every change and the lamps are on again by the van each time it comes. The run's `exit 2` is the crash.
+{
+  "name": "lamps-cell-change",
+  "steps": [
+    // Riverwood, the van called in front of Kumpo and its lights on.
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "coc Riverwood" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "MSC takes him in Riverwood", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "the van comes", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "MSC's lights on", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "Skyrim's lamps are on by the van", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+
+    // Three round trips by coc, MSC holding Kumpo all the while: the van called to him inside, its lamps on there too.
+    { "label": "1: into the barrow", "cmd": "console", "command": "coc BleakFallsBarrow01" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "1: the van comes into the barrow", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "1: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "1: its lamps on in the barrow", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+    { "label": "1: out to Riverwood", "cmd": "console", "command": "coc Riverwood" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "1: Skyrim still runs, MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "1: the van comes to Riverwood", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "1: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "1: its lamps on in Riverwood", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+
+    { "label": "2: into the barrow", "cmd": "console", "command": "coc BleakFallsBarrow01" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "2: the van comes into the barrow", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "2: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "2: its lamps on in the barrow", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+    { "label": "2: out to Riverwood", "cmd": "console", "command": "coc Riverwood" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "2: Skyrim still runs, MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "2: the van comes to Riverwood", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "2: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "2: its lamps on in Riverwood", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+
+    { "label": "3: into the barrow", "cmd": "console", "command": "coc BleakFallsBarrow01" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "3: the van comes into the barrow", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "3: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "3: its lamps on in the barrow", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+    { "label": "3: out to Riverwood", "cmd": "console", "command": "coc Riverwood" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "3: Skyrim still runs, MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "3: the van comes to Riverwood", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "3: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "3: its lamps on in Riverwood", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+
+    // Through the barrow's load doors: its outer door (00015DA5) in, the inner one (00037603) out, as a player walks.
+    { "label": "door: to the barrow's outer door", "cmd": "console", "command": "player.moveto 15DA5" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "door: the van comes to the door", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "door: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "door: its lamps on outside", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+    { "label": "door: in through the outer door", "cmd": "console", "ref": "15DA5", "command": "activate player" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "door: inside the barrow", "cmd": "state", "ref": "player", "expect": ["cell == BleakFallsBarrow01"] },
+    { "label": "door: the van comes inside", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "door: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "door: its lamps on inside", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+    { "label": "door: out through the inner door", "cmd": "console", "ref": "37603", "command": "activate player" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "door: outside again, MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "door: the van comes outside", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "label": "door: MSC's lights on again (a new anchor resets them)", "cmd": "pr.send", "line": "lightson 1" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "door: its lamps on outside again", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:van", "radius": 800, "expect": ["on >= 4"] },
+
+    { "label": "MSC's lights off", "cmd": "pr.send", "line": "lightson 0" }
+  ]
+}

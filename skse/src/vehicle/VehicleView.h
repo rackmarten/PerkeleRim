@@ -30,6 +30,10 @@ namespace PerkeleRim::VehicleView
     std::uint32_t PartsWaiting(std::uint32_t a_vehicle);
     // Hides every vehicle.
     void Hide();
+    // A load screen opened while the vehicles are drawn for anchor a_generation: their lamps' lights leave Skyrim's
+    // scene now, while the cell they shine in is still loaded, and stay out until the vehicles are drawn for a new
+    // anchor or the load screen closed with the player where it opened (protocol/cpp/lamp_hold.h). Hide ends it.
+    void HoldLamps(std::uint32_t a_generation);
     // The node vehicle a_vehicle is drawn under while it is shown (its lamps' lights hang under it too), else null:
     // for the test kit's pr.vehicle target.
     RE::NiNode* Node(std::uint32_t a_vehicle);
