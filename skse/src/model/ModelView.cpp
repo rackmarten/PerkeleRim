@@ -714,6 +714,17 @@ namespace PerkeleRim::ModelView
         // update queue as the engine processes the removal (address library 106336). Returns how many were queued.
         std::size_t QueueLights(const RE::NiBound& a_now, const RE::NiBound* a_before, bool a_shadowOnly = false)
         {
+            // Only on the runtime the queue was read and tested on (Anniversary Edition, 106341). Special Edition's id
+            // (99707, by function sizes and neighbours in the address libraries) hasn't run on a 1.5.97 game, and the wrong
+            // function would crash at a vehicle's first move: there models stay lit only by the registration.
+            if (!REL::Module::IsAE()) {
+                static bool logged = false;
+                if (!logged) {
+                    logged = true;
+                    SKSE::log::info("model view: SE: moving-model relight off until verified");
+                }
+                return 0;
+            }
             auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
             if (!scene) {
                 return 0;
