@@ -340,10 +340,25 @@ namespace PerkeleRim::VehicleView
             return RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         }
 
-        std::uintptr_t PlayerCell()
+        bool InCell()
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
-            return reinterpret_cast<std::uintptr_t>(player ? player->GetParentCell() : nullptr);
+            auto* cell = player ? player->GetParentCell() : nullptr;
+            return cell && cell->IsAttached();
+        }
+
+        // How many of the vehicles' lamp lights Skyrim's scene still lists (a removal waits in its queue until the scene
+        // takes it): logged as a load screen opens and as the hold ends.
+        std::uint32_t LampsInScene()
+        {
+            auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+            std::uint32_t count = 0;
+            for (const auto& view : views) {
+                for (const auto& lamp : view.lamps) {
+                    count += scene && lamp.light && scene->GetLight(lamp.light.get()) ? 1 : 0;
+                }
+            }
+            return count;
         }
 
         // Whether the lamps stay out this frame (lampHold), for vehicles drawn for a_generation.
@@ -354,10 +369,10 @@ namespace PerkeleRim::VehicleView
             }
             auto*      ui = RE::UI::GetSingleton();
             const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
-            if (lampHold.Held(a_generation, loading, PlayerCell())) {
+            if (lampHold.Held(a_generation, loading, InCell())) {
                 return true;
             }
-            SKSE::log::info("vehicle view: lamps may come on again (anchor gen {})", a_generation);
+            SKSE::log::info("vehicle view: lamps may come on again (anchor gen {}, {} still in the scene)", a_generation, LampsInScene());
             return false;
         }
 
@@ -655,7 +670,7 @@ namespace PerkeleRim::VehicleView
 
     void HoldLamps(std::uint32_t a_generation)
     {
-        if (!lampHold.Start(a_generation, PlayerCell())) {
+        if (!lampHold.Start(a_generation)) {
             return;
         }
         std::uint32_t lit = 0;
@@ -666,8 +681,8 @@ namespace PerkeleRim::VehicleView
             LampsOff(view);
         }
         auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-        SKSE::log::info("vehicle view: a load screen: {} lamps out until the new place (anchor gen {}, rooms {})", lit, a_generation,
-            static_cast<const void*>(scene ? scene->GetRuntimeData().portalGraph : nullptr));
+        SKSE::log::info("vehicle view: a load screen: {} lamps out until the new place (anchor gen {}, rooms {}, {} still in the scene)", lit,
+            a_generation, static_cast<const void*>(scene ? scene->GetRuntimeData().portalGraph : nullptr), LampsInScene());
     }
 
     RE::NiNode* Node(std::uint32_t a_vehicle)
