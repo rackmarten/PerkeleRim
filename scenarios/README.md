@@ -67,7 +67,10 @@ in a hidden session:
 - `whirlwind-sprint.json` (23 November 2026, 3 runs, one right after `hitbox.json`): 15.0 and 30.0 m on open grass, 3.0 to 3.2 m into the van (MSC logs `stopped by a wall`), 0 for Fire Breath.
   On 3 December 2026 (after the big garage) it got 1.5 m for one word: shouted right after `pr.msc`, the dash ran off the
   collision chunk under Kumpo into the next one south-east, not built yet, and MSC put him back where he stood (`fell into a
-  hole`). It now waits 2 s after the handover; 2 runs, one in a fresh session: 15.0 and 30.0 m, 3.7 m into the van.
+  hole`). It waited 2 s after the handover for a while; 2 runs, one in a fresh session: 15.0 and 30.0 m, 3.7 m into the van.
+  Now the dash waits for the chunks along it and Skyrim builds those first, so it shouts 0.2 s after `pr.msc` again
+  (3 December 2026, 3 runs in one session): 15.0 and 30.0 m each time, 3.7 m into the van, MSC holding the one-word dash
+  0.04 to 0.10 s (`Whirlwind Sprint waited ... s for the ground ahead`), no `fell into a hole`.
 - `fuel-hint.json` (23 November 2026, 1 run): 27 of 27 steps; with the van 481 m south of the Whiterun pump spot (bearing
   352 degrees) the line read "Fuel 6.0 / 40 L. Whiterun Dwemer Oil 480 m north", then "Fuel 0.1 / ..." with the tow tip top
   left, above the needs bars; the fuel line on its box above the gear, clear of everything else.
