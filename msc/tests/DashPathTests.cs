@@ -29,16 +29,22 @@ namespace PerkeleRim.Tests
             // whole, never a hair short (the round trip through units lost an ulp).
             var built = Built((-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1));
             foreach (float m in new[] { 0.5f, 1f, 1.0000001f, 15.5f, 23.5f, 30.5f, 0.37f, 12.3456f })
-                Assert.That(DashPath.Metres(1024f, 1024f, 0.6f, 0.8f, m, built), Is.EqualTo(m), $"{m} m");
+            {
+                float clear;
+                Assert.That(DashPath.Metres(1024f, 1024f, 0.6f, 0.8f, m, built, out clear), Is.True, $"{m} m");
+                Assert.That(clear, Is.EqualTo(m), $"{m} m");
+            }
         }
 
         [Test]
         public void MetresStopAtTheEdge()
         {
             var built = Built((0, 0));
-            float edge = (Size - 100f) * (float)Coords.MetersPerUnit;
-            Assert.That(DashPath.Metres(100f, 100f, 1f, 0f, 30f, built), Is.EqualTo(edge).Within(1e-3f));
-            Assert.That(DashPath.Metres(100f, 100f, 1f, 0f, 30f, Built()), Is.EqualTo(0f));
+            float edge = (Size - 100f) * (float)Coords.MetersPerUnit, clear;
+            Assert.That(DashPath.Metres(100f, 100f, 1f, 0f, 30f, built, out clear), Is.False);
+            Assert.That(clear, Is.EqualTo(edge).Within(1e-3f));
+            Assert.That(DashPath.Metres(100f, 100f, 1f, 0f, 30f, Built(), out clear), Is.False);
+            Assert.That(clear, Is.EqualTo(0f));
         }
 
         [Test]

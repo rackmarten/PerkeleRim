@@ -13,11 +13,18 @@ namespace PerkeleRim
         // Distance from (x, y) along the unit direction (dx, dy), at most length, before the line
         // enters a chunk built() says isn't there: length when every chunk on the way is built, 0
         // when the one at (x, y) isn't. A line through a chunk corner counts the diagonal chunk.
-        public static float Clear(float x, float y, float dx, float dy, float length, Func<long, bool> built)
+        public static float Clear(float x, float y, float dx, float dy, float length, Func<long, bool> built) =>
+            Clear(x, y, dx, dy, length, built, out _);
+
+        // whole: every chunk within length is built. Said outright, not by comparing the float
+        // returned with length: old Mono may keep one of the two in double precision.
+        public static float Clear(float x, float y, float dx, float dy, float length, Func<long, bool> built, out bool whole)
         {
+            whole = false;
             float size = Wire.CollisionChunkUnits;
             int cx = CollisionChunk.ChunkIndex(x), cy = CollisionChunk.ChunkIndex(y);
             if (!built(CollisionChunk.KeyOf(cx, cy))) return 0f;
+            whole = true;
             if (length <= 0f) return Math.Max(length, 0f);
 
             int stepX = Math.Sign(dx), stepY = Math.Sign(dy);
@@ -33,19 +40,25 @@ namespace PerkeleRim
                 if (t >= length) return length;
                 if (nextX <= nextY) { cx += stepX; nextX += everyX; }
                 if (nextY <= t) { cy += stepY; nextY += everyY; }
-                if (!built(CollisionChunk.KeyOf(cx, cy))) return Math.Max(t, 0f);
+                if (!built(CollisionChunk.KeyOf(cx, cy)))
+                {
+                    whole = false;
+                    return Math.Max(t, 0f);
+                }
             }
             return length;
         }
 
-        // The same in metres: how far from (x, y) (Skyrim units) along (dx, dy) a dash of `metres`
-        // may go on built chunks. Exactly `metres` when they all are: converted to units and back,
-        // the float came back a hair short and every dash looked blocked.
-        public static float Metres(float x, float y, float dx, float dy, float metres, Func<long, bool> built)
+        // The same in metres: true when a dash of `metres` from (x, y) (Skyrim units) along (dx, dy)
+        // stays on built chunks all the way, with clear = metres; otherwise clear is how far it
+        // gets. Compared as floats, metres turned into units and back came out a hair short and
+        // every dash looked blocked.
+        public static bool Metres(float x, float y, float dx, float dy, float metres, Func<long, bool> built, out float clear)
         {
-            float units = metres * (float)Coords.UnitsPerMeter;
-            float clear = Clear(x, y, dx, dy, units, built);
-            return clear >= units ? metres : Math.Min(clear * (float)Coords.MetersPerUnit, metres);
+            bool whole;
+            float units = Clear(x, y, dx, dy, metres * (float)Coords.UnitsPerMeter, built, out whole);
+            clear = whole ? metres : Math.Min(units * (float)Coords.MetersPerUnit, metres);
+            return whole;
         }
     }
 }
