@@ -57,3 +57,15 @@ if ($Target -in 'all', 'msc') {
     $outDir = if ($UseStubs) { "msc/bin/stubs/$Configuration" } else { "msc/bin/$Configuration" }
     Write-Host "MSCLoader mod: $outDir/net35/PerkeleRim.dll"
 }
+
+# A PerkeleRim.esp older than esp-gen's code or layout (a merge that moved the garage) is built again, since a test
+# session deploys it with the rest (scripts/esp-stale.ps1). About a minute, reading your Skyrim.esm; an ESP never built
+# stays build-esp.ps1's job, so CI and a clone without one don't need Skyrim.
+if ($Target -eq 'all') {
+    . "$PSScriptRoot/esp-stale.ps1"
+    $stale = Get-StaleEspReason
+    if ($stale) {
+        Write-Host "${stale}: building it again (scripts/build-esp.ps1)." -ForegroundColor Yellow
+        & "$PSScriptRoot/build-esp.ps1"
+    }
+}

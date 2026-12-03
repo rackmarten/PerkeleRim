@@ -85,12 +85,12 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ## 4. Build, deploy, check logs
 
 ```powershell
-scripts/build.ps1                  # both halves, Release
+scripts/build.ps1                  # both halves, Release; also builds PerkeleRim.esp again when it's older than esp-gen's code or layout
 scripts/build.ps1 -Target skse     # SKSE plugin only (-Configuration Debug for a debug build)
 scripts/build.ps1 -Target msc      # MSCLoader mod only
 scripts/test.ps1                   # unit tests: C++ protocol (doctest), C# link (NUnit), launcher (Pester 5, on pwsh and Windows PowerShell 5.1), no games needed
 scripts/test.sh                    # the same on Linux, minus the shared memory link tests (see below)
-scripts/deploy-local.ps1           # copy both DLLs, MscMenu.swf (and PerkeleRim.esp once built) into the games (close the games first)
+scripts/deploy-local.ps1           # copy both DLLs, MscMenu.swf (and PerkeleRim.esp once built) into the games (close the games first); refuses a stale ESP
 scripts/build-esp.ps1 -Deploy       # generate PerkeleRim.esp (garage, beer drinks, drunk blur) from your Skyrim.esm, copy and enable it (close Skyrim first)
 scripts/build-esp.ps1 -WriteLayout  # first write esp-gen's own computed garage site to tools/esp-gen/layout/garage.json (overwrites it; layout/README.md)
 scripts/logs.ps1                   # tail of the plugin, SKSE and My Summer Car logs
@@ -143,10 +143,12 @@ Checking something in game doesn't need either game in front, or anyone at the k
 ```powershell
 git submodule update --init --checkout skse/extern/skse-test-kit
 scripts/build.ps1                  # links the kit into the SKSE plugin when the submodule is there (a dev build)
-scripts/build-esp.ps1              # PerkeleRim.esp from your Skyrim.esm: build.ps1 doesn't make it, the session deploys it
+scripts/build-esp.ps1              # PerkeleRim.esp from your Skyrim.esm, once: build.ps1 doesn't make the first one, the session deploys it
 ```
 
 The ESP matters: without it the session still starts, but the plugin finds none of its forms (`PerkeleRim.log`: `punch spells missing (PerkeleRim.esp not loaded or too old)`), so punches and throws do nothing (`hits.json` fails with no attack reaching Skyrim), drinking has no effect, and the garage and the fuel pumps are missing.
+
+An old ESP is worse, since nothing says so: after a merge that moves a garage piece, the session would place the garage as it was (a Satsuma bay outside behind the shed). So once the ESP is built, `scripts/build.ps1` builds it again whenever it's older than esp-gen's code (with `msc/src/Link/SatsumaBay.cs`, which esp-gen compiles in) or `tools/esp-gen/layout/*.json` (about a minute; `scripts/esp-stale.ps1` has the rule), and the deploy scripts (a test session's `test-deploy.ps1`, `deploy-local.ps1`, `restart-games.ps1`) and `package.ps1` refuse a stale one: `PerkeleRim.esp is older than tools/esp-gen/layout/garage.json: run scripts/build-esp.ps1`. Run that, or `build.ps1`, then start the session again. A session shows that message only after about 20 seconds, since skse-test-kit tries a failed deploy again a few times (a locked DLL is the usual reason). The rule goes by the files' times: a merge or checkout that writes one of those sources counts, even when the ESP would come out the same, and one that only deletes a source doesn't.
 
 Then, from PowerShell (or `pwsh -NoProfile -File scripts/skytest.ps1 ...` from Git Bash):
 

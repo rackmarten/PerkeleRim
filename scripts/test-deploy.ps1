@@ -25,6 +25,7 @@ param(
 
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/test-session.ps1"
+. "$PSScriptRoot/esp-stale.ps1"
 $config = Get-LocalConfig
 $skyrim = Get-RequiredSetting $config 'SkyrimPath'
 $mods = Get-RequiredSetting $config 'MscModsPath'
@@ -46,6 +47,8 @@ $mscSaveDir = Join-Path $env:USERPROFILE 'AppData\LocalLow\Amistech\My Summer Ca
 
 switch ($Mode) {
     'deploy' {
+        # A stale PerkeleRim.esp is refused before anything is kept or set aside (deploy-local.ps1 checks it again).
+        Assert-EspFresh
         $mscSave = Resolve-MscSave $env:PERKELERIM_MSC_SAVE
         $mscPaths = @(if ($mscSave) { Get-MscSavePaths $mscSaveDir $mscSave })
         $keep = $ours + $mscPaths
