@@ -5,8 +5,10 @@
     Satsuma brought in front of Kumpo bare, as the starter save has it, then half built through MSC's own assembly) and
     copies MSC's own views of it (PerkeleRim_shot_bare.png, PerkeleRim_shot_half.png) and MSC's log next to Skyrim's
     pictures in out/<time>-satsuma/, as msc-bare.png and msc-half.png beside bare-kumpo.png and half-kumpo.png. A session
-    this script started is stopped at the end (-Keep leaves it up); MSC is closed without saving, so the parts put on
-    never reach its save. Run it in a fresh session: a session's Satsuma stays half built.
+    this script started is stopped at the end (-Keep leaves it up). A session it starts plays a copy of the starter MSC
+    save (launcher/saves/MSC, as %LOCALAPPDATA%\PerkeleRim\msc-saves\satsuma-fresh, scripts/satsuma-garage-test.ps1's;
+    PERKELERIM_MSC_SAVE when set names another), so the player's own save is kept aside and put back at the stop
+    whatever MSC writes meanwhile. Run it in a fresh session: a session's Satsuma stays half built.
     -Full runs scenarios/satsuma-full.json instead (the stock car built and bolted, its engine and wheels in, checked through MSC's database,
     then moved) into out/<time>-satsuma-full/, with MSC's view as msc-full.png.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
@@ -32,6 +34,15 @@ $views = if ($Full) { @('full') } else { @('bare', 'half') }
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
+if (-not $env:PERKELERIM_MSC_SAVE) {
+    $fresh = Join-Path $env:LOCALAPPDATA 'PerkeleRim\msc-saves\satsuma-fresh'
+    if (-not (Test-Path (Join-Path $fresh 'defaultES2File.txt'))) {
+        New-Item -ItemType Directory -Force $fresh | Out-Null
+        Copy-Item (Join-Path $RepoRoot 'launcher/saves/MSC/*') $fresh
+        Write-Host "Made the fresh MSC save in $fresh."
+    }
+    $env:PERKELERIM_MSC_SAVE = 'satsuma-fresh'  # this process's and the session's only
+}
 
 $json = & $skytest session -Json -WaitForLock $WaitForLock
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

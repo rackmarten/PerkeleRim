@@ -1142,38 +1142,84 @@ namespace PerkeleRim.Game
         static float Roll(Quaternion q) { var z = q.eulerAngles.z; return z > 180f ? z - 360f : z; }
         static float Pitch(Quaternion q) { var x = q.eulerAngles.x; return x > 180f ? x - 360f : x; }
 
-        // Down until the lowest fitted tyre is JackClear off what lies under it (never below where it lay), then let go.
+        // Let down onto its wheels as MSC's own wheels feel the ground (Wheel.onGroundDown, by reflection as GarageMover reads
+        // it): first up, slowly, until no fitted wheel touches (a wheel still touching at the top has its spring pressed, and
+        // let go there the car shot up at over 1 m/s and the battery's joint broke), then down until one does (or a tyre's rim
+        // is JackClear off the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
+        // from each rim) stands in. Never below where it lay.
         IEnumerable JackDown()
         {
             var j = jack;
             jack = null;
             if (j == null || j.Body == null || car == null) yield break;
             Doing("letting the car down onto its wheels");
-            float clear = float.NaN, speed = 0f;
-            int tyres = 0;
-            // Held until it is down (by physics steps, never by a clock that runs on through MSC's pause: let go mid-air,
-            // it would drop onto its new wheels).
+            int fitted, touching = WheelsTouching(out fitted);
+            int tyres;
+            float clear = TyreClearance(out tyres);
+            log($"satsuma: full: jack: {fitted} wheels fitted, {(touching < 0 ? "their ground contact unreadable" : touching + " touching")}, the lowest tyre {clear * 100f:0.0} cm off the ground, {j.Body.position.y - j.From.y:0.00} m up");
+            float speed = 0f, raised = 0f;
+            // By physics steps (never a clock that runs on through MSC's pause: let go mid-air, it would drop onto its wheels).
+            for (int i = 0; i < 1500 && touching > 0 && raised < 0.5f && car != null && j.Body != null; i++)
+            {
+                while (Paused && car != null) yield return null;
+                if (car == null || j.Body == null) yield break;
+                float step = 0.1f * Time.fixedDeltaTime;  // 10 cm/s
+                j.Body.MovePosition(j.Body.position + Vector3.up * step);
+                raised += step;
+                yield return new WaitForFixedUpdate();
+                touching = WheelsTouching(out fitted);
+            }
             for (int i = 0; i < 3000 && car != null && j.Body != null; i++)
             {
                 while (Paused && car != null) yield return null;
                 if (car == null || j.Body == null) yield break;
+                touching = WheelsTouching(out fitted);
                 clear = TyreClearance(out tyres);
                 float room = j.Body.position.y - j.From.y;
-                float down = Mathf.Min(float.IsNaN(clear) ? room : clear - JackClear, room);
-                if (down <= 0.002f) break;
-                // Speeding up and slowing to rest at JackAccel: what hangs on it never feels a jerk.
+                // The first wheel to touch, or a tyre's rim JackClear off the ground: level, the others are as near. Waiting for all
+                // four flags had the tyres 5.6 cm into the ground by their rims, and let go there the car sprang up and the
+                // battery swung into the front at 1 m/s.
+                bool down = touching > 0 || (!float.IsNaN(clear) && clear <= JackClear);
+                if (down || room <= 0.002f) break;
+                // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
                 float dt = Time.fixedDeltaTime;
-                speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Sqrt(2f * JackAccel * down));
-                j.Body.MovePosition(j.Body.position + Vector3.down * Mathf.Min(down, Mathf.Max(speed, 0.002f / dt) * dt));
+                float near = float.IsNaN(clear) ? room : Mathf.Max(clear, 0f);
+                speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Max(0.03f, Mathf.Sqrt(2f * JackAccel * near)));
+                j.Body.MovePosition(j.Body.position + Vector3.down * Mathf.Min(room, speed * dt));
                 yield return new WaitForFixedUpdate();
             }
             while (Paused && car != null) yield return null;
             if (j.Body == null) yield break;
             j.Body.isKinematic = false;
-            log($"satsuma: full: the car let down onto its {tyres} wheels ({(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground")}, " +
+            log($"satsuma: full: the car let down onto its {fitted} wheels ({(touching < 0 ? "contact unread" : touching + " touching")}, " +
+                $"{(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground by its rim")}, raised {raised:0.00} m first, " +
                 $"{j.Body.position.y - j.From.y:0.00} m above where it lay)");
             for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until && car != null; ) yield return null;  // settled before the next part
             if (j.Body != null) log($"satsuma: full: on its wheels, the car {j.Body.velocity.magnitude:0.00} m/s, {j.Body.angularVelocity.magnitude:0.00} rad/s");
+        }
+
+        // How many of the wheels with a rim on touch the ground (MSC's Wheel.onGroundDown), -1 when unreadable; fitted: those
+        // with a rim on.
+        int WheelsTouching(out int fitted)
+        {
+            fitted = 0;
+            int touching = 0;
+            bool read = false;
+            foreach (var c in car.GetComponentsInChildren<Component>())
+            {
+                if (c == null || c.GetType().Name != "Wheel") continue;
+                bool rim = false;
+                foreach (var t in c.GetComponentsInChildren<Transform>())
+                    if (t.name == "wheel_regula" || t.name == "wheel_offset") { rim = true; break; }
+                if (!rim) continue;
+                fitted++;
+                var f = c.GetType().GetField("onGroundDown");
+                var on = f != null ? f.GetValue(c) as bool? : null;
+                if (on == null) continue;
+                read = true;
+                if (on.Value) touching++;
+            }
+            return read ? touching : -1;
         }
 
         // The least room under a fitted rim's tyre (its centre less the stock tyre radius, down to the first collider that
@@ -1190,7 +1236,9 @@ namespace PerkeleRim.Game
                 float ground = float.NaN;
                 foreach (var hit in Physics.RaycastAll(from, Vector3.down, 3f))
                 {
-                    if (hit.collider == null || hit.collider.isTrigger || hit.collider.transform.IsChildOf(car)) continue;
+                    // The ground: never a body (a loose part lying under the car read as ground 33 cm too high, and the car was
+                    // let go there and dropped onto its wheels).
+                    if (hit.collider == null || hit.collider.isTrigger || hit.collider.attachedRigidbody != null || hit.collider.transform.IsChildOf(car)) continue;
                     if (float.IsNaN(ground) || hit.distance < ground) ground = hit.distance;
                 }
                 if (float.IsNaN(ground)) continue;
