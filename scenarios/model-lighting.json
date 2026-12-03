@@ -4,7 +4,7 @@
 // darker. `pr.lit` counts the active and shadow lights' own shape lists: after three round trips of the Satsuma's parts
 // through the pool a light added by the car lists no shape twice, and after a save load the bay's lanterns still light it.
 // Not covered: the van in the garage (a light placed by it doesn't light it either), models moved into a light's reach, and
-// a cell change (`coc` out of Bleak Falls Barrow crashes a culling job with the van's lamps on, also without this code).
+// a cell change (the van's lamps across one: scenarios/lamps-cell-change.json).
 // No A/B after `pr.satsuma half`: MSC's assembly moves the body and turns Kumpo. Run it in a fresh session.
 {
   "name": "model-lighting",
