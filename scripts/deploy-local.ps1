@@ -4,15 +4,20 @@
     PerkeleRim.esp if scripts/build-esp.ps1 has generated it (also enabling it in plugins.txt).
     Run scripts/build.ps1 first. Close both games before deploying. Refuses, deploying nothing, an ESP older
     than esp-gen's code or layout (scripts/esp-stale.ps1).
+    Refuses too while someone else holds the games lock, and while a test session's files are kept unless this checkout
+    holds it (scripts/games-lock.ps1); -Force goes ahead all the same.
 #>
 param(
     [ValidateSet('all', 'skse', 'msc', 'esp')] [string] $Target = 'all',
-    [ValidateSet('Release', 'Debug')] [string] $Configuration = 'Release'
+    [ValidateSet('Release', 'Debug')] [string] $Configuration = 'Release',
+    [switch] $Force
 )
 
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/esp-stale.ps1"
+. "$PSScriptRoot/games-lock.ps1"
 $config = Get-LocalConfig
+Assert-GamesLock 'scripts/deploy-local.ps1' -KeptToo -Force:$Force
 if ($Target -in 'all', 'esp') { Assert-EspFresh }
 
 function Copy-Built($source, $destDir) {

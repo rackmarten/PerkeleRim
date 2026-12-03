@@ -10,27 +10,33 @@
     build) keeps the first ones, so the player's own files are what comes back. Both refuse when the game's files
     changed since the session deployed (a session never stopped, and a new PerkeleRim installed meanwhile):
     "restore-anyway" puts the old ones back all the same, "forget" drops the copies and leaves the games as they are.
-    Run it with both games closed.
+    Run it with both games closed. deploy, restore and restore-anyway refuse unless this checkout holds the games lock,
+    which skytest takes around them (scripts/games-lock.ps1; restore also goes on a stale lock, and with nothing kept
+    whenever nobody else has the games); forget refuses while someone else holds it. -Force goes ahead all the same, for
+    running one by hand when no session is using the games.
 .EXAMPLE
-    scripts/test-deploy.ps1 deploy AhShitRim   # the build into the games, AhShitRim's plugin aside
-    scripts/test-deploy.ps1 restore            # everything as before
+    scripts/test-deploy.ps1 deploy AhShitRim   # the build into the games, AhShitRim's plugin aside (skytest's deploy)
+    scripts/test-deploy.ps1 restore -Force     # by hand, without the games lock: everything as before
     scripts/test-deploy.ps1 status
     scripts/test-deploy.ps1 forget             # a kept session that's out of date: drop it, change nothing in the games
 #>
 param(
     [ValidateSet('deploy', 'restore', 'restore-anyway', 'forget', 'status')] [string] $Mode = 'status',
     # Other mods whose SKSE plugin (<Name>.dll, <Name>.pdb in Data/SKSE/Plugins) stays out of the game meanwhile.
-    [Parameter(ValueFromRemainingArguments)] [string[]] $Aside = @()
+    [Parameter(ValueFromRemainingArguments)] [string[]] $Aside = @(),
+    # Go ahead without the games lock, or over someone else's.
+    [switch] $Force
 )
 
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/test-session.ps1"
 . "$PSScriptRoot/esp-stale.ps1"
+. "$PSScriptRoot/games-lock.ps1"
 $config = Get-LocalConfig
 $skyrim = Get-RequiredSetting $config 'SkyrimPath'
 $mods = Get-RequiredSetting $config 'MscModsPath'
 $msc = Get-RequiredSetting $config 'MscPath'
-$store = Join-Path $env:LOCALAPPDATA 'PerkeleRim\test-session'
+$store = $TestSessionStore
 
 # What deploy-local.ps1 writes (PerkeleRim.ini is the kit's: skytest keeps and restores it itself).
 $plugins = Join-Path $skyrim 'Data\SKSE\Plugins'
@@ -45,6 +51,19 @@ $others = @($Aside | Where-Object { $_ } | ForEach-Object { (Join-Path $plugins 
 # A session's own My Summer Car save (PERKELERIM_MSC_SAVE: a snapshot name or folder), the player's kept meanwhile.
 $mscSaveDir = Join-Path $env:USERPROFILE 'AppData\LocalLow\Amistech\My Summer Car'
 
+# Before anything is read for writing: the session holding the games lock is the one these write for.
+$doing = "scripts/test-deploy.ps1 $Mode"
+switch ($Mode) {
+    'deploy' { Assert-GamesLock $doing -MustHold -Force:$Force }
+    'restore' {
+        # With nothing kept there's nothing to undo: skytest stop with no session runs this, and stays quiet.
+        $something = (Test-Path -LiteralPath (Join-Path $store 'list.json')) -or (Test-Path -LiteralPath $MscDoorstopKept)
+        Assert-GamesLock $doing -MustHold:$something -StaleToo -Force:$Force
+    }
+    'restore-anyway' { Assert-GamesLock $doing -MustHold -Force:$Force }
+    'forget' { Assert-GamesLock $doing -Force:$Force }  # changes nothing in the games, but another's way back
+}
+
 switch ($Mode) {
     'deploy' {
         # A stale PerkeleRim.esp is refused before anything is kept or set aside (deploy-local.ps1 checks it again).
@@ -57,7 +76,7 @@ switch ($Mode) {
         } else {
             Write-Host "The game's own files from before this session are still kept in $store."
         }
-        & "$PSScriptRoot/deploy-local.ps1"
+        & "$PSScriptRoot/deploy-local.ps1" -Force:$Force
         if ($mscSave) {
             Use-MscSave $mscSaveDir $mscSave
             Write-Host "My Summer Car plays the save in $mscSave (the player's own comes back on restore)."
