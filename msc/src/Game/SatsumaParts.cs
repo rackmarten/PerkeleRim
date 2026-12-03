@@ -671,6 +671,7 @@ namespace PerkeleRim.Game
             int pass = 0, turned = 0;
             engineIn = !withEngine;  // left out: as if in, so it's never tried
             engineTries = 0;
+            camshaftTried = false;
             awayStock = null;
             loggedAway.Clear();
             var stuck = new HashSet<int>();
@@ -706,6 +707,11 @@ namespace PerkeleRim.Game
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits == null && fsm.name == CamshaftChainPlace && !CamshaftGearBolted(fsm)) waits = "the camshaft gear on and bolted, to time it";
+                    if (waits == null && fsm.name == TimingCoverPlace)
+                    {
+                        var chainPlace = places.Find(f => f != null && f.name == CamshaftChainPlace && f.gameObject.activeInHierarchy);
+                        if (chainPlace != null && !HasItsPart(chainPlace) && !CamshaftTimed(chainPlace) && !camshaftTried) waits = "the camshaft timed (the cover closes in its gear)";
+                    }
                     bool wheel = fsm.name.StartsWith(WheelPlace, StringComparison.Ordinal);
                     if (waits == null && wheel && !wheelsAnyway && !WheelsReady(places))
                     {
@@ -714,7 +720,7 @@ namespace PerkeleRim.Game
                     }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (wheel && jack == null) foreach (var step in JackUp()) yield return step;
-                    if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
+                    if (fsm.name == CamshaftChainPlace && !CamshaftTimed(fsm)) foreach (var step in TimeCamshaft(fsm)) yield return step;
                     if (Array.IndexOf(BoltUpFirst, fsm.name) >= 0)
                     {
                         var before = new int[2];
@@ -747,6 +753,12 @@ namespace PerkeleRim.Game
                 var bolts = new int[2];
                 foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
                 turned += bolts[0];
+                // The camshaft timed as soon as its gear is bolted, not when its chain's turn comes: the timing cover went on
+                // over the gear in between (the chain waiting for its own parts), and the gear's bolt then turned it no more.
+                foreach (var chainPlace in places)
+                    if (chainPlace != null && chainPlace.name == CamshaftChainPlace && chainPlace.gameObject.activeInHierarchy && !HasItsPart(chainPlace)
+                        && CamshaftGearBolted(chainPlace) && !CamshaftTimed(chainPlace))
+                        foreach (var step in TimeCamshaft(chainPlace)) yield return step;
                 if (jack != null) foreach (var step in JackDown()) yield return step;  // the wheels on and their nuts in
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
                 if (!engineIn && engineTries < MaxEngineTries)
@@ -1002,6 +1014,8 @@ namespace PerkeleRim.Game
         // (SatsumaBuild.CamshaftTimed). Set the player's way once the gear is bolted on, before its chain goes on: the starter save's gear sat
         // at 95, and the engine ran half a second before the worn-through rocker shaft shut it off.
         const string CamshaftChainPlace = "trigger_timing chain";
+        const string TimingCoverPlace = "trigger_timing cover";
+        bool camshaftTried;  // this build: a cover waits for one try, not for a timing that never comes
 
         // The chain's place sits on the gear, so it takes the chain while the gear still lies loose (the first try put the
         // chain on there, and the gear went on after it, untimed): it waits for the gear on the camshaft and bolted.
@@ -1022,6 +1036,13 @@ namespace PerkeleRim.Game
             return entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
         }
 
+        static bool CamshaftTimed(PlayMakerFSM chainPlace)
+        {
+            var data = CamshaftGearData(chainPlace);
+            var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
+            return angle != null && SatsumaBuild.CamshaftTimed(angle.Value);
+        }
+
         IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
         {
             var gear = chainPlace.transform.parent;
@@ -1036,6 +1057,7 @@ namespace PerkeleRim.Game
             }
             float from = angle.Value;
             int turns = 0;
+            camshaftTried = true;
             turning = true;
             Doing("timing the camshaft");
             // Up to 8 turns to bring the bolt tight, then a stage a turn on past it.
