@@ -23,11 +23,13 @@
     { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him, facing south-east", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
-    // pr.msc answers once he stands on the collision chunk under him; the chunks around it come over the next second.
-    // The next chunk south-east starts about a metre from him, and a dash into it before it's there falls through, so
-    // MSC puts him back where he stood (1.5 m) and stops the dash. The van's dash needs no wait: pr.call takes 2 s.
-    { "cmd": "wait", "seconds": 2 },
-    { "label": "one word dashes about 15 m", "cmd": "pr.shout", "words": 1, "expect": "moved ~ 15 +- 2" },
+    // Shouted right after the handover, as a player might: pr.msc answers once he stands on the collision chunk under
+    // him, and the chunks around it come over the next second. The next chunk south-east starts about a metre from him;
+    // a dash into it before it's there fell through, and MSC put him back where he stood (1.5 m, "fell into a hole").
+    // Now Skyrim builds the dash's chunks first and MSC holds the dash until they're there (msc.log: "Whirlwind Sprint
+    // waited ... s for the ground ahead"), so it gets the whole way. seconds: 3 leaves room for that wait.
+    { "cmd": "wait", "seconds": 0.2 },
+    { "label": "one word right after the handover dashes about 15 m", "cmd": "pr.shout", "words": 1, "seconds": 3, "expect": "moved ~ 15 +- 2" },
     { "label": "three words dash about 30 m", "cmd": "pr.shout", "words": 3, "expect": "moved ~ 30 +- 3" },
     { "label": "Fire Breath doesn't move him", "cmd": "pr.shout", "words": 3, "shout": "03F9EA", "expect": "moved < 1" }
   ]
