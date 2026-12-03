@@ -41,6 +41,8 @@ Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Sky
 $code = 1
 try {
     $ranAt = Get-Date
+    $mscLog = Join-Path $msc 'output_log.txt'
+    $logFrom = if (Test-Path $mscLog) { @(Get-Content $mscLog).Count } else { 0 }  # a reused session's MSC log has earlier runs in it
     & $skytest run $file -Timeout $TimeoutSeconds
     $code = $LASTEXITCODE
     $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$scenario" -ErrorAction SilentlyContinue |
@@ -54,6 +56,11 @@ try {
         $log = Join-Path $msc 'output_log.txt'
         if (Test-Path $log) { Copy-Item -Force $log (Join-Path $run.FullName 'msc.log') }
         Get-Content (Join-Path $msc 'output_log.txt') -ErrorAction SilentlyContinue | Select-String 'PerkeleRim: satsuma: ' | Select-Object -Last 30 | ForEach-Object { $_.Line }
+        # The joint watch: a fitted part whose joint broke, what hit it, and parts that came off (none in a good build).
+        $joints = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
+            Select-String 'PerkeleRim: satsuma: .*(joint broke|hit before its joint|came off the car|switched off on the car)' | ForEach-Object { $_.Line })
+        Write-Host "Joint watch: $(if ($joints) { "$($joints.Count) lines" } else { 'no joint broke, nothing came off' })"
+        $joints | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }
         Write-Host "Results and pictures: $($run.FullName)"
     }
 } finally {
