@@ -24,6 +24,9 @@ $skyrim = Get-RequiredSetting $config 'SkyrimPath'
 $msc = Get-RequiredSetting $config 'MscPath'
 
 if ($Build) { & "$PSScriptRoot/build.ps1" }
+# A stale PerkeleRim.esp is refused before the games are closed (deploy-local.ps1 would refuse it after).
+. "$PSScriptRoot/esp-stale.ps1"
+Assert-EspFresh
 
 $running = Get-Process mysummercar, SkyrimSE, skse64_loader -ErrorAction SilentlyContinue
 if ($running) {

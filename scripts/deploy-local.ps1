@@ -2,7 +2,8 @@
 .SYNOPSIS
     Copies the built DLLs into the local game installs (paths from local.props), and
     PerkeleRim.esp if scripts/build-esp.ps1 has generated it (also enabling it in plugins.txt).
-    Run scripts/build.ps1 first. Close both games before deploying.
+    Run scripts/build.ps1 first. Close both games before deploying. Refuses, deploying nothing, an ESP older
+    than esp-gen's code or layout (scripts/esp-stale.ps1).
 #>
 param(
     [ValidateSet('all', 'skse', 'msc', 'esp')] [string] $Target = 'all',
@@ -10,7 +11,9 @@ param(
 )
 
 . "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/esp-stale.ps1"
 $config = Get-LocalConfig
+if ($Target -in 'all', 'esp') { Assert-EspFresh }
 
 function Copy-Built($source, $destDir) {
     if (-not (Test-Path $source)) { throw "$source not found. Run scripts/build.ps1 first." }

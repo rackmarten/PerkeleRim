@@ -62,8 +62,9 @@ if ($scenario -match '\{[@A-Za-z][^{}"]*\}') { throw "scenarios/layout-preview.j
 [IO.File]::WriteAllText($file, $scenario)
 if ($PrepareOnly) { Write-Host "Cameras: $file"; exit 0 }
 
-if ($Build) { & "$PSScriptRoot/build.ps1" }
+# The ESP first: build.ps1 would build a stale one again itself.
 if (-not $NoEsp) { & "$PSScriptRoot/build-esp.ps1" }
+if ($Build) { & "$PSScriptRoot/build.ps1" }
 
 $json = & $skytest session -Json -WaitForLock $WaitForLock
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
