@@ -124,8 +124,11 @@ Describe 'the scripts that write into the games' {
 
         # Runs a script of the fake checkout in a PowerShell of its own (this edition), where no process command can
         # reach the machine's real processes: the guard failing here mustn't close or start anyone's games.
-        function Invoke-Fake([string] $Script, [string] $Arguments = '') {
-            $stubs = "function Get-Process { }; function Stop-Process { throw 'STUB: Stop-Process' }; function Start-Process { throw 'STUB: Start-Process' }; function dotnet { throw 'STUB: dotnet' }"
+        # -GameRunning: the stubbed Get-Process reports a My Summer Car, so a script that got as far as closing it would
+        # fail on the stubbed Stop-Process instead.
+        function Invoke-Fake([string] $Script, [string] $Arguments = '', [switch] $GameRunning) {
+            $found = if ($GameRunning) { "if (`$args -notcontains '-Id') { [pscustomobject]@{ Name = 'mysummercar' } }" } else { '' }
+            $stubs = "function Get-Process { $found }; function Wait-Process { }; function Stop-Process { throw 'STUB: Stop-Process' }; function Start-Process { throw 'STUB: Start-Process' }; function dotnet { throw 'STUB: dotnet' }"
             $command = "$stubs; try { & '$(Join-Path $repo $Script)' $Arguments *>&1 | Out-String -Width 4096; exit 0 } catch { `$_.Exception.Message; exit 1 }"
             $output = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -Command $command
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output -join ' ') -replace '\s+', ' ' }
@@ -201,7 +204,7 @@ Describe 'the scripts that write into the games' {
         Remove-Item -Recurse -Force $lock
         $run = Invoke-Fake 'scripts\test-deploy.ps1' $_
         $run.Code | Should -Be 1
-        $run.Text | Should -BeLike "*doesn't hold the games lock*"
+        $run.Text | Should -BeLike "*doesn't hold the games lock*'scripts/test-deploy.ps1 $_ -Force' goes ahead anyway*"
         [IO.File]::ReadAllText($plugin) | Should -Be 'the test build'
         $forced = Invoke-Fake 'scripts\test-deploy.ps1' "$_ -Force"
         $forced.Code | Should -Be 0
@@ -261,9 +264,9 @@ Describe 'the scripts that write into the games' {
         @{ Script = 'tools\convert-vehicle.ps1'; Arguments = '-Deploy' }
     ) {
         Set-Lock $lock $theirs
-        $run = Invoke-Fake $Script $Arguments
+        $run = Invoke-Fake $Script $Arguments -GameRunning
         $run.Code | Should -Be 1
-        $run.Text | Should -BeLike "*refused: the games lock is 'skytest AhShitRim*"
+        $run.Text | Should -BeLike "$($Script.Replace('\', '/'))*refused: the games lock is 'skytest AhShitRim*"
         [IO.File]::ReadAllText($plugin) | Should -Be "the player's own"
         [IO.File]::ReadAllText($save) | Should -Be "the player's save"
         Test-Path (Join-Path $msc 'PerkeleRim_cmd.txt') | Should -BeFalse
@@ -275,9 +278,9 @@ Describe 'the scripts that write into the games' {
         @{ Script = 'tools\convert-vehicle.ps1'; Arguments = '-Deploy' }
     ) {
         New-File (Join-Path $store 'list.json') '[]'
-        $run = Invoke-Fake $Script $Arguments
+        $run = Invoke-Fake $Script $Arguments -GameRunning
         $run.Code | Should -Be 1
-        $run.Text | Should -BeLike "*refused: a test session's files are kept*"
+        $run.Text | Should -BeLike "$($Script.Replace('\', '/'))*refused: a test session's files are kept*"
     }
 
     It 'restores an MSC save by hand with the lock free, and over another lock only forced' {

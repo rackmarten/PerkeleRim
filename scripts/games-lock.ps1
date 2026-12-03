@@ -71,7 +71,7 @@ function Get-GamesLockRefusal {
     if ($Lock.State -eq 'stale' -and $StaleToo) { return $null }
     $state = if ($Lock.State -eq 'stale') { "$($Lock.Path) is a stale one of '$($Lock.Holder)'" } else { "$($Lock.Path) is free" }
     if ($MustHold) {
-        return "this checkout doesn't hold the games lock ($state). scripts/skytest.ps1 session and stop take it, and deploy and restore under it."
+        return "this checkout doesn't hold the games lock ($state), which skytest's sessions deploy and restore under."
     }
     if ($Kept) {
         return "a test session's files are kept ($Kept) and this checkout doesn't hold the games lock ($state). scripts/test-deploy.ps1 restore -Force puts the game's own files back first (forget drops the copies instead)."
@@ -90,7 +90,7 @@ function Assert-GamesLock {
     $kept = if ($KeptToo -and (Test-Path -LiteralPath (Join-Path $TestSessionStore 'list.json'))) { $TestSessionStore } else { '' }
     $refusal = Get-GamesLockRefusal $lock -MustHold:$MustHold -Kept $kept -StaleToo:$StaleToo
     if ($refusal) {
-        if (-not $Force) { throw "$Doing refused: $refusal With no session using the games, $ForceName goes ahead anyway." }
+        if (-not $Force) { throw "$Doing refused: $refusal With no session using the games, '$Doing $ForceName' goes ahead anyway." }
         Write-Warning "${Doing}: $ForceName, going ahead although $refusal"
     } elseif ($lock.State -eq 'stale' -and $StaleToo) {
         Write-Host "${Doing}: the games lock is a stale one of '$($lock.Holder)', going ahead." -ForegroundColor Yellow

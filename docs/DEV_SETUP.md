@@ -189,7 +189,7 @@ Every checkout and session on a machine shares the two game installs, so the scr
 
 `-Force` (`-ForceGamesLock` for `layout.ps1`, whose `-Force` means something else) goes ahead anyway, with a warning that says what it overrode. Use it only once you know no session is using the games.
 
-By hand, with the lock free and nothing kept, `deploy-local.ps1`, `restart-games.ps1`, `launch-msc.ps1` and `msc-save.ps1` work without it. The one time you need `-Force` in the ordinary course is when a session's files are still kept after its lock has gone (a start that failed with a game still running, an undeploy that failed during `stop`, `skytest stop -Force` on someone else's session): `skytest stop` then warns that the mod's undeploy was refused, and `scripts/test-deploy.ps1 restore -Force` puts the game's own files back.
+By hand, with the lock free and nothing kept, `deploy-local.ps1`, `restart-games.ps1`, `launch-msc.ps1` and `msc-save.ps1` work without it. The one time you need `-Force` in the ordinary course is when a session's files are still kept after its lock has gone (a start that failed with a game still running, an undeploy that failed during `stop`, `skytest stop -Force` on someone else's session): `skytest stop` then warns that the mod's undeploy was refused, and `scripts/test-deploy.ps1 restore -Force` puts the game's own files back. skse-test-kit tries a refused deploy or undeploy again a few times, as it does a locked DLL, so a session shows the refusal only some seconds later.
 
 The check runs when a script starts. A script run by hand with the lock free doesn't take it, so it doesn't hold back a session that starts while it runs. The player launcher (`launcher/`) doesn't look at the lock.
 

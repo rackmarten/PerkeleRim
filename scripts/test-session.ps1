@@ -40,7 +40,7 @@ function Save-SessionFiles([string] $Store, [string[]] $Keep = @(), [string[]] $
     } else {
         $changed = @(Get-ChangedSinceDeploy $Store)
         if ($changed) {
-            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now). Without the games lock, restore needs -Force."
+            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore-anyway (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now). Without the games lock, restore-anyway needs -Force."
         }
     }
     $n = @($list).Count
