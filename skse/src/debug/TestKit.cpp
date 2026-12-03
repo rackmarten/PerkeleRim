@@ -2,6 +2,7 @@
 #include "debug/TestKit.h"
 
 #include "Ini.h"
+#include "collision/CollisionSampler.h"
 #include "coords.h"
 #include "debug/HitTest.h"
 #include "fuel/Fuel.h"
@@ -45,7 +46,7 @@ namespace PerkeleRim::TestKit
         constexpr float kModelQuiet = 8.0f;    // seconds without a ModelChunk: MSC has sent its models (gaps measured up to 4.7 s)
         constexpr float kModelWait = 60.0f;    // and ready anyway after this long standing
         constexpr float kHandAgain = 5.0f;     // seconds between handovers asked for while play mode hasn't done it
-        constexpr std::uint32_t kWhirlwindSprint = 0x2F7BA;  // Skyrim.esm's shout (pr.shout's default)
+        constexpr std::uint32_t kWhirlwindSprint = Shout::kWhirlwindSprint;  // pr.shout's default
 
         bool g_active = false;
         bool g_exiting = false;  // the process is tearing down: the game can't be driven any more
@@ -711,6 +712,9 @@ namespace PerkeleRim::TestKit
                             }
                             *sentAt = a_call.Seconds();
                             SKSE::log::info("test kit: told MSC the player shouted {:08X}, {} words", message.shout, message.words);
+                            if (message.shout == Shout::kWhirlwindSprint) {
+                                CollisionSampler::Dash(RE::PlayerCharacter::GetSingleton());  // as Combat does
+                            }
                         }
                         if (a_call.Seconds() - *sentAt < seconds) {
                             return std::nullopt;

@@ -1219,7 +1219,35 @@ namespace PerkeleRim.Game
             var forward = Vector3.ProjectOnPlane(player.forward, Vector3.up);
             if (!playing || Driven() != null || forward.sqrMagnitude < 1e-4f || !dash.Start(s.shout, s.words)) return;
             dashDirection = forward.normalized;
-            log($"player: Whirlwind Sprint, {s.words} words, dashing {ShoutDash.Distance(s.words):0} m");
+            dashLength = ShoutDash.Distance(s.words);
+            dashHeld = 0f;
+            dashWaiting = true;
+            log($"player: Whirlwind Sprint, {s.words} words, dashing {dashLength:0} m");
+        }
+
+        // Right after a handover or a load only the collision chunk under the player is built; the
+        // ones around it follow over a second or so (Skyrim builds a dash's chunks first). A dash
+        // into one not built yet fell through it and CatchFall put the player back where it stood.
+        // So the dash waits up to DashWait for the chunks along its whole length, then goes, and
+        // stops DashEdge short of any chunk still missing instead of running off the island.
+        const float DashWait = 1f;
+        const float DashEdge = 0.5f;
+        float dashLength;  // m, the whole dash
+        float dashHeld;  // s of physics time held so far: a pause (Freeze) doesn't count
+        bool dashWaiting;  // not moved yet: waiting for the chunks along it
+        Func<long, bool> chunkBuilt;
+
+        // True when the collision chunks along the dash are built for `metres` from `from`; clear is
+        // how far they reach (metres when they all are).
+        bool BuiltAhead(Vector3 from, float metres, out float clear)
+        {
+            if (chunkBuilt == null) chunkBuilt = chunks.ContainsKey;
+            var at = island.IslandToSkyrim(ToVec3(from));
+            var to = island.IslandToSkyrim(ToVec3(from + dashDirection));
+            float dx = to.x - at.x, dy = to.y - at.y, length = (float)Math.Sqrt(dx * dx + dy * dy);
+            clear = metres;
+            if (length < 1e-3f) return true;
+            return DashPath.Metres(at.x, at.y, dx / length, dy / length, metres, chunkBuilt, out clear);
         }
 
         // Moves the player along its dash this physics step, through the controller so a wall stops
@@ -1235,14 +1263,37 @@ namespace PerkeleRim.Game
                 return false;
             }
             var from = Feet();
+            if (dashWaiting)
+            {
+                float clear;
+                bool whole = BuiltAhead(from, dashLength + DashEdge, out clear);
+                if (!whole && dashHeld < DashWait)
+                {
+                    dashHeld += Time.fixedDeltaTime;
+                    return false;
+                }
+                float waited = dashHeld;
+                dashWaiting = false;
+                if (!whole)
+                    log($"player: Whirlwind Sprint: the ground {Mathf.Max(clear - DashEdge, 0f):0.0} m ahead still isn't built after {waited:0.0} s, dashing to its edge");
+                else if (waited > 0f)
+                    log($"player: Whirlwind Sprint waited {waited:0.00} s for the ground ahead");
+            }
             float step = dash.Step(Time.fixedDeltaTime);
+            float ahead;
+            if (!BuiltAhead(from, step + DashEdge, out ahead))
+            {
+                step = Mathf.Max(ahead - DashEdge, 0f);
+                dash.Stop();
+                log("player: Whirlwind Sprint stopped at the edge of the built ground");
+            }
             controller.Move(dashDirection * step);
             var moved = Vector3.ProjectOnPlane(Feet() - from, Vector3.up).magnitude;
             RaycastHit hit;
             if (!controller.isGrounded && islandObject != null && Physics.Raycast(Feet() + Vector3.up * 0.05f, Vector3.down, out hit, step + 0.05f) &&
                 hit.collider.transform.parent == islandObject.transform)
                 controller.Move(Vector3.down * hit.distance);
-            if (step > 0.01f && moved < step * 0.3f)
+            if (dash.Active && step > 0.01f && moved < step * 0.3f)
             {
                 dash.Stop();
                 log("player: Whirlwind Sprint stopped by a wall");

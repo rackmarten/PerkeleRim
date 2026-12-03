@@ -73,6 +73,22 @@ TEST_CASE("chunk index floors toward negative infinity")
     CHECK(ChunkIndex(-2048.5f) == -2);
 }
 
+TEST_CASE("the chunks along a dash, in order")
+{
+    using Keys = std::vector<std::pair<std::int32_t, std::int32_t>>;
+    const float d = 0.70710678f;
+    // Short of the border: only the chunk it starts in.
+    CHECK(ChunksAlong(100.0f, 100.0f, 1.0f, 0.0f, 1000.0f) == Keys{ { 0, 0 } });
+    // East across two borders.
+    CHECK(ChunksAlong(100.0f, 100.0f, 1.0f, 0.0f, 4200.0f) == Keys{ { 0, 0 }, { 1, 0 }, { 2, 0 } });
+    // West from negative coordinates.
+    CHECK(ChunksAlong(-100.0f, -100.0f, -1.0f, 0.0f, 2100.0f) == Keys{ { -1, -1 }, { -2, -1 } });
+    // South-east from near the south-east corner: south first, then east.
+    CHECK(ChunksAlong(1748.0f, 100.0f, d, -d, 1000.0f) == Keys{ { 0, 0 }, { 0, -1 }, { 1, -1 } });
+    // Through a corner: straight into the diagonal chunk.
+    CHECK(ChunksAlong(1948.0f, 1948.0f, d, d, 1000.0f) == Keys{ { 0, 0 }, { 1, 1 } });
+}
+
 TEST_CASE("heightfield samples cover the chunk edge to edge")
 {
     Heightfield f;

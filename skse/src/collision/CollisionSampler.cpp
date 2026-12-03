@@ -2,7 +2,9 @@
 
 #include "collision.h"
 #include "collision/StaticMeshes.h"
+#include "coords.h"
 #include "link/LinkService.h"
+#include "shout.h"
 
 namespace PerkeleRim::CollisionSampler
 {
@@ -21,6 +23,8 @@ namespace PerkeleRim::CollisionSampler
         constexpr float         kRayBelow = 10000.0f;  // ...to this far below
         constexpr int           kMaxPassThrough = 32;  // other surfaces a ray may pass through on its way to the terrain (roofs, floors, bridges)
         constexpr auto          kBudget = 2ms;         // sampling time per frame
+        constexpr auto          kDashFor = 2s;         // a dash's chunks go first this long (MSC waits up to 1 s for them)
+        constexpr float         kDashMargin = 2.0f;    // m past the longest dash
         constexpr auto          kRetryAfter = 2s;      // before sampling an unfinished chunk again
         constexpr int           kMaxTries = 5;
         constexpr auto          kDoorSwing = 1500ms;   // a door's collision is where it stops after this
@@ -53,6 +57,8 @@ namespace PerkeleRim::CollisionSampler
             std::uint32_t generation = 0;
             std::uint32_t worldspace = 0;
             std::map<Key, Known> known;
+            std::vector<Key>     dash;  // a Whirlwind Sprint's chunks, in order (Dash)
+            Clock::time_point    dashUntil{};
 
             bool                 sampling = false;
             bool                 interior = false;  // no terrain: the chunk is its statics only
@@ -100,24 +106,36 @@ namespace PerkeleRim::CollisionSampler
         }
 
         // The player's chunks first, then those around the point ahead of it; nearest first in each.
+        // A dash's chunks (Dash) first, while it lasts.
         bool Pick(const Key& a_center, const Key& a_ahead, const RE::NiPoint3& a_player, bool a_interior)
         {
             const auto now = Clock::now();
+            const auto start = [&](const Key& a_key) {
+                const auto it = state.known.find(a_key);
+                if (it != state.known.end() && (it->second.done || it->second.tries >= kMaxTries || now < it->second.retryAt)) {
+                    return false;
+                }
+                state.field.Reset(a_key.first, a_key.second, kCells);
+                state.interior = a_interior;
+                state.next = a_interior ? state.field.Samples() : 0;  // interiors have no terrain to sample
+                state.rayTop = a_player.z + kRayAbove;
+                state.rayBottom = a_player.z - kRayBelow;
+                state.stats = {};
+                state.sampling = true;
+                return true;
+            };
+            if (now < state.dashUntil) {
+                for (const Key& key : state.dash) {
+                    if (Distance(key, a_center) <= kRadius && start(key)) {
+                        return true;
+                    }
+                }
+            }
             for (const Key& center : { a_center, a_ahead }) {
                 for (const auto& [dx, dy] : Order()) {
-                    const Key  key{ center.first + dx, center.second + dy };
-                    const auto it = state.known.find(key);
-                    if (it != state.known.end() && (it->second.done || it->second.tries >= kMaxTries || now < it->second.retryAt)) {
-                        continue;
+                    if (start({ center.first + dx, center.second + dy })) {
+                        return true;
                     }
-                    state.field.Reset(key.first, key.second, kCells);
-                    state.interior = a_interior;
-                    state.next = a_interior ? state.field.Samples() : 0;  // interiors have no terrain to sample
-                    state.rayTop = a_player.z + kRayAbove;
-                    state.rayBottom = a_player.z - kRayBelow;
-                    state.stats = {};
-                    state.sampling = true;
-                    return true;
                 }
             }
             return false;
@@ -421,6 +439,7 @@ namespace PerkeleRim::CollisionSampler
         state.pending.clear();
         state.doors.clear();
         state.movers.clear();
+        state.dash.clear();
     }
 
     void Stop()
@@ -431,6 +450,26 @@ namespace PerkeleRim::CollisionSampler
         state.known.clear();
         state.doors.clear();
         state.movers.clear();
+        state.dash.clear();
+    }
+
+    void Dash(RE::PlayerCharacter* a_player)
+    {
+        if (!state.active || !a_player) {
+            return;
+        }
+        // Right after a handover only the chunk under the player is there, and a dash into one
+        // not built yet fell through it. MSC waits for them, so they go next. Skyrim's heading
+        // is MSC's while MSC has the player: 0 north (+Y), clockwise.
+        const auto  pos = a_player->GetPosition();
+        const float heading = a_player->GetAngleZ();
+        const float length = static_cast<float>((Shout::kLongestDash + kDashMargin) * Coords::kUnitsPerMeter);
+        state.dash.clear();
+        for (const auto& [x, y] : Collision::ChunksAlong(pos.x, pos.y, std::sin(heading), std::cos(heading), length)) {
+            state.dash.emplace_back(x, y);
+        }
+        state.dashUntil = Clock::now() + kDashFor;
+        SKSE::log::info("collision: a dash from chunk ({},{}), {} chunks along it go first", state.dash.front().first, state.dash.front().second, state.dash.size());
     }
 
     void Update(RE::PlayerCharacter* a_player, const RE::NiPoint3& a_velocity)
