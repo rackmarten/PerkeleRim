@@ -10,7 +10,8 @@
     does. The torque peaks are for reading only: at full throttle they are mostly the wheel's own drive (12 and more
     setting off in first on a flat floor). Results in out/<time>-satsuma-drive/, with MSC's log of the run (msc.log).
     The session plays a copy of the starter My Summer Car save (launcher/saves/MSC, PERKELERIM_MSC_SAVE unless already
-    set), never your own. A session this script started is stopped at the end (-Keep leaves it up).
+    set), never your own: a test session of yours already up is stopped first, since a running one is reused whatever
+    save it plays. The session is stopped at the end (-Keep leaves it up).
     Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
     creep's wheels are missing or one left the ground; 2 Skyrim crashed, exited or hung.
 .EXAMPLE
@@ -32,15 +33,18 @@ $file = Join-Path $RepoRoot 'scenarios/satsuma-drive.json'
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 
 $ownSave = -not $env:PERKELERIM_MSC_SAVE
-if ($ownSave) { $env:PERKELERIM_MSC_SAVE = Join-Path $RepoRoot 'launcher/saves/MSC' }  # a copy of the starter save, not yours
-$json = & $skytest session -Json -WaitForLock $WaitForLock
-if ($LASTEXITCODE) { if ($ownSave) { Remove-Item Env:PERKELERIM_MSC_SAVE }; exit $LASTEXITCODE }
-$session = $json | ConvertFrom-Json
-$ours = -not $session.Reused
-Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
 $code = 1
-$mscLog = Join-Path (Get-RequiredSetting (Get-LocalConfig) 'MscPath') 'output_log.txt'
+$ours = $false
 try {
+    try { & $skytest stop | Out-Null } catch { }  # yours, up on another save, would be reused; another's is left alone
+    if ($ownSave) { $env:PERKELERIM_MSC_SAVE = Join-Path $RepoRoot 'launcher/saves/MSC' }  # a copy of the starter save, not yours
+    $global:LASTEXITCODE = 0  # the kit's session sets no exit code of its own: the last command's would read as a failed start
+    $json = & $skytest session -Json -WaitForLock $WaitForLock
+    if ($LASTEXITCODE) { $code = $LASTEXITCODE; exit $code }  # the finally below still runs
+    $session = $json | ConvertFrom-Json
+    $ours = -not $session.Reused
+    Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
+    $mscLog = Join-Path (Get-RequiredSetting (Get-LocalConfig) 'MscPath') 'output_log.txt'
     $from = @(Get-Content $mscLog -ErrorAction SilentlyContinue).Count  # this run's lines only
     $ranAt = Get-Date
     & $skytest run $file -Timeout $TimeoutSeconds

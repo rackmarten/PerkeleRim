@@ -31,7 +31,7 @@ namespace PerkeleRim
         // and the clutch slipped to hold the revs about SlipRpm (down below it, let out above it, every frame: MSC smooths
         // its clutch input, so that is a partly let-out clutch), not the revs sagging to the floor. A step in the bay's
         // floor stopped the built Satsuma at 8 km/h in first gear about half the time; letting the revs sag, it stalled.
-        // Only while it loses speed: slipping at any crawl, it held the revs up and crept at 4 km/h on a flat road.
+        // Otherwise only while it loses speed: slipping at any crawl, it held the revs up and crept at 4 km/h on a flat road.
         // Setting off (LaunchSeconds after the shift) it slips the clutch the same way even gaining speed: on the starter
         // save's freshly built Satsuma (idling at about 875) the revs fell from 2400 to nothing in the first metre of a
         // launch on the road, still gaining speed, so the rule above never came in.

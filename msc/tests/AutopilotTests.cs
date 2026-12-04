@@ -108,10 +108,13 @@ namespace PerkeleRim.Tests
             Assert.That(keys, Does.Contain(Autopilot.Clutch), "slipped, the revs held up");
             s.Rpm = 2000f;
             Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch), "let out above SlipRpm");
-            // Long after the launch, gaining speed: no slipping (it would crawl on it).
+            // Past the launch, gaining speed: no slipping (it would crawl on it).
             s.Rpm = 1200f;
-            s.SinceShift = 30f;
+            s.SinceShift = Autopilot.LaunchSeconds + 1f;
             Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch));
+            // Creeping too, past the launch and losing speed under the slip revs: the clutch slipped as without creep.
+            s.Accel = -2f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Clutch));
         }
 
         [Test]
