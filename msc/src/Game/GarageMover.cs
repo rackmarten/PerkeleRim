@@ -330,9 +330,9 @@ namespace PerkeleRim.Game
             return yard != null ? yard.transform.position : (Vector3?)null;
         }
 
-        // The Satsuma's loose parts: MSC keeps them under CARPARTS (PartsCar, PartsMotor, PartsGT, ...)
-        // tagged PART while off the car, named like a part (SatsumaModel.IsPart, as SatsumaParts has
-        // them); at home (within HomeRadius of it, in MSC's own map) or, with island, on the island
+        // The Satsuma's loose parts: MSC keeps them under CARPARTS (PartsCar, PartsMotor, PartsGT, ...), or at the
+        // scene's root once the player took one off or carried it (IsSatsumaPart), tagged PART while off the car,
+        // named like a part (SatsumaModel.IsPart, as SatsumaParts has them); at home (within HomeRadius of it, in MSC's own map) or, with island, on the island
         // too, and the lost ones (fallen below MSC's map, or waiting below for another space). The car's own
         // stock rims (wheel_regula under CARPARTS/PartsCar) wherever they lie in MSC's map: a new game has them
         // away from home; never the junkyard's (PartsGT). Not the ones in Kumpo's hands, nor the parts' own
@@ -389,12 +389,20 @@ namespace PerkeleRim.Game
             return "";
         }
 
-        // A Satsuma part lying loose: under CARPARTS, tagged PART, named like a part, and not bolted to
+        // Where a Satsuma part lies loose: under CARPARTS, as a save's load puts every loose part, or at the scene's
+        // root, where MSC's Remove part and its hand's drop leave one (a part the player took off or carried), known
+        // there by MSC's part database or by a bay slot for its name (the stock rims have no database entry). Not
+        // anything else at the root (a thrown bottle is a "(Clone)" tagged PART too).
+        public static bool IsSatsumaPart(Transform t) =>
+            t.root.name == "CARPARTS" ||
+            (t.parent == null && t.CompareTag("PART") && (SatsumaBay.Listed(t.name) || SatsumaDatabase.Has(t.gameObject)));
+
+        // A Satsuma part lying loose: where IsSatsumaPart has it, tagged PART, named like a part, and not bolted to
         // another loose part (the pistons or the head on a block at home go where the block goes).
         public static bool IsLoosePart(Rigidbody body)
         {
             var t = body.transform;
-            if (!body.gameObject.activeInHierarchy || !t.CompareTag("PART") || t.root.name != "CARPARTS") return false;
+            if (!body.gameObject.activeInHierarchy || !t.CompareTag("PART") || !IsSatsumaPart(t)) return false;
             for (var a = t.parent; a != null && a != t.root; a = a.parent)
                 if (a.GetComponent<Rigidbody>() != null || a.CompareTag("PART")) return false;
             return SatsumaModel.IsPart(t.name, HasRemoval(t));
@@ -611,7 +619,7 @@ namespace PerkeleRim.Game
                 else
                 {
                     off++;
-                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot} (at {b.transform.position})");
+                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot} (at {b.transform.position}{(b.transform.parent == null ? ", at the scene's root" : "")})");
                 }
             }
         }
@@ -671,7 +679,7 @@ namespace PerkeleRim.Game
                 if (body == null || !body.gameObject.activeInHierarchy) { gone.Add(body); continue; }
                 var t = body.transform;
                 // In Kumpo's hands, or on the car: not ours until it lies loose again.
-                if ((p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car)) || (t.root.name != "CARPARTS" && !IsBayTool(t)))
+                if ((p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car)) || (!IsSatsumaPart(t) && !IsBayTool(t)))
                 {
                     bool mscHas = (p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car));
                     if (k.Held)

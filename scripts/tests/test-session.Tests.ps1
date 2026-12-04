@@ -184,12 +184,32 @@ Describe 'A session''s own My Summer Car save' {
         Test-Path (Join-Path $saves 'new.txt') | Should -BeFalse
         Test-Path (Join-Path $saves 'options.txt') | Should -BeTrue
         Test-Path (Join-Path $saves 'defaultES2File.txt') | Should -BeTrue
-        Remove-MscStrayFiles $saves @() | Should -BeNullOrEmpty  # a session with the player's own save: nothing goes
+        Remove-MscStrayFiles $saves @() | Should -BeNullOrEmpty  # nothing kept (a session from before saves were kept): nothing goes
     }
 
     It 'takes a folder, and refuses one without a save' {
         Resolve-MscSave $chosen | Should -Be (Resolve-Path $chosen).Path
-        Resolve-MscSave '' | Should -BeNullOrEmpty
         { Resolve-MscSave (Join-Path $root 'nothing') } | Should -Throw '*no My Summer Car save*'
+    }
+
+    It 'is the starter save unless set, and the player''s own only as player' {
+        Resolve-MscSave '' $chosen | Should -Be (Resolve-Path $chosen).Path
+        Resolve-MscSave $null $chosen | Should -Be (Resolve-Path $chosen).Path
+        { Resolve-MscSave '' } | Should -Throw '*starter*'
+        { Resolve-MscSave '' (Join-Path $root 'nothing') } | Should -Throw '*no My Summer Car save*'
+        Resolve-MscSave 'player' $chosen | Should -BeNullOrEmpty
+    }
+
+    It 'keeps the player''s own save files and puts them back as they were' {
+        $was = (Get-Date).AddDays(-30)
+        (Get-Item (Join-Path $saves 'defaultES2File.txt')).LastWriteTime = $was
+        Save-SessionFiles $store -Keep @(Get-MscSavePaths $saves $saves) | Should -BeTrue
+        [IO.File]::WriteAllText((Join-Path $saves 'defaultES2File.txt'), 'msc wrote it')
+        [IO.File]::WriteAllText((Join-Path $saves 'options.txt'), 'msc settings')
+        [void] (Restore-SessionFiles $store)
+        [IO.File]::ReadAllText((Join-Path $saves 'defaultES2File.txt')) | Should -Be 'player defaultES2File.txt'
+        (Get-Item (Join-Path $saves 'defaultES2File.txt')).LastWriteTime | Should -Be $was
+        [IO.File]::ReadAllText((Join-Path $saves 'options.txt')) | Should -Be 'msc settings'  # settings stay MSC's
+        Get-MscSavePaths (Join-Path $root 'none') (Join-Path $root 'none') | Should -BeNullOrEmpty  # no MSC save folder yet
     }
 }
