@@ -1045,6 +1045,7 @@ namespace PerkeleRim.Game
 
         IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
         {
+            camshaftTried = true;  // whatever comes of it: the cover waits for one try, never for good
             var gear = chainPlace.transform.parent;
             var data = CamshaftGearData(chainPlace);
             var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
@@ -1057,7 +1058,6 @@ namespace PerkeleRim.Game
             }
             float from = angle.Value;
             int turns = 0;
-            camshaftTried = true;
             turning = true;
             Doing("timing the camshaft");
             // Up to 8 turns to bring the bolt tight, then a stage a turn on past it.
@@ -1075,7 +1075,7 @@ namespace PerkeleRim.Game
         // The wheels go on together, the car up on a jack, as a player fits them: each fitted onto a car lying on its
         // belly found the ground under it and the suspension threw that corner up at once (the car turning at over 1
         // rad/s), and the battery's joint broke as the last went on. So a wheel waits until every empty wheel place's
-        // brake is on and bolted (WaitsFor), then the car is lifted level and held (JackUp) while they go on and their
+        // brake is on and bolted (WaitsFor), then the car is lifted as it lay and held (JackUp) while they go on and their
         // nuts are turned in, and let down onto them (JackDown).
         const string WheelPlace = "TriggerWheel";
         const float JackLift = 0.35f;     // m: a bare body's wheels hang free of the ground at that
@@ -1152,9 +1152,8 @@ namespace PerkeleRim.Game
         // from each rim) stands in. Never below where it lay.
         IEnumerable JackDown()
         {
-            var j = jack;
-            jack = null;
-            if (j == null || j.Body == null || car == null) yield break;
+            var j = jack;  // cleared once it is let go: a build stopped meanwhile lets go of it (Guarded)
+            if (j == null || j.Body == null || car == null) { jack = null; yield break; }
             Doing("letting the car down onto its wheels");
             int fitted, touching = WheelsTouching(out fitted);
             int tyres;
@@ -1170,6 +1169,7 @@ namespace PerkeleRim.Game
                 j.Body.MovePosition(j.Body.position + Vector3.up * step);
                 raised += step;
                 yield return new WaitForFixedUpdate();
+                if (car == null) yield break;
                 touching = WheelsTouching(out fitted);
             }
             for (int i = 0; i < 3000 && car != null && j.Body != null; i++)
@@ -1192,8 +1192,10 @@ namespace PerkeleRim.Game
                 yield return new WaitForFixedUpdate();
             }
             while (Paused && car != null) yield return null;
-            if (j.Body == null) yield break;
+            if (j.Body == null) { jack = null; yield break; }
             j.Body.isKinematic = false;
+            jack = null;
+            if (fitted < 4) log($"satsuma: full: only {fitted} of the car's wheels on (a brake never came): the others' corners on bare hubs");
             log($"satsuma: full: the car let down onto its {fitted} wheels ({(touching < 0 ? "contact unread" : touching + " touching")}, " +
                 $"{(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground by its rim")}, raised {raised:0.00} m first, " +
                 $"{j.Body.position.y - j.From.y:0.00} m above where it lay)");
@@ -1591,11 +1593,12 @@ namespace PerkeleRim.Game
             // held there shoved the car itself), else the loose part's body it is on (the block in CARPARTS).
             Transform onto = car != null && fsm.transform.IsChildOf(car) ? car : null;
             if (onto == null) { var b = fsm.GetComponentInParent<Rigidbody>(); onto = b != null ? b.transform : null; }
+            var ontoColliders = onto != null ? onto.GetComponentsInChildren<Collider>() : new Collider[0];
             if (onto != null)
                 foreach (var mine in part.GetComponentsInChildren<Collider>())
                 {
                     if (!mine.enabled || mine.isTrigger) continue;
-                    foreach (var theirs in onto.GetComponentsInChildren<Collider>())
+                    foreach (var theirs in ontoColliders)
                     {
                         if (!theirs.enabled || theirs.isTrigger || theirs.transform.IsChildOf(part)) continue;
                         Physics.IgnoreCollision(mine, theirs, true);

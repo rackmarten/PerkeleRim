@@ -34,6 +34,7 @@ $views = if ($Full) { @('full') } else { @('bare', 'half') }
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
+$setSave = $false
 if (-not $env:PERKELERIM_MSC_SAVE) {
     $fresh = Join-Path $env:LOCALAPPDATA 'PerkeleRim\msc-saves\satsuma-fresh'
     if (-not (Test-Path (Join-Path $fresh 'defaultES2File.txt'))) {
@@ -41,11 +42,16 @@ if (-not $env:PERKELERIM_MSC_SAVE) {
         Copy-Item (Join-Path $RepoRoot 'launcher/saves/MSC/*') $fresh
         Write-Host "Made the fresh MSC save in $fresh."
     }
-    $env:PERKELERIM_MSC_SAVE = 'satsuma-fresh'  # this process's and the session's only
+    $env:PERKELERIM_MSC_SAVE = 'satsuma-fresh'
+    $setSave = $true  # taken off again at the end: in an interactive shell it would outlive the script
 }
 
 $json = & $skytest session -Json -WaitForLock $WaitForLock
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($LASTEXITCODE) {
+    $failed = $LASTEXITCODE
+    if ($setSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
+    exit $failed
+}
 $session = $json | ConvertFrom-Json
 $ours = -not $session.Reused
 Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
@@ -76,5 +82,6 @@ try {
     }
 } finally {
     if (($ours -and -not $Keep) -or $code -eq 2) { & $skytest stop }
+    if ($setSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
 }
 exit $code
