@@ -60,6 +60,35 @@ namespace PerkeleRim
         // Turns of the gear (5 degrees a turn) before timing gives up: a whole round and some.
         public const int CamshaftTurns = 80;
 
+        // The valve clearances (the rocker shaft's database entry: cyl1intake .. cyl4exhaust), as MSC's Engine/Valves reads
+        // them: an intake under 6 spits and over 8 backfires, an exhaust likewise outside 5 to 7, each taking power and
+        // wearing its piston. Set to the middle by their ValveAdjust bolts, whose TIGHTEN takes 0.3 off and UNTIGHTEN adds
+        // 0.3: the turn toward it, or null within half a turn (or for a name that's neither).
+        public const float ValveStep = 0.3f;
+        public const int ValveTurns = 30;  // the bolt's whole range (3 to 9) and some
+
+        public static float ValveTarget(string valve) =>
+            valve == null ? float.NaN : valve.EndsWith("intake", System.StringComparison.Ordinal) ? 7f
+                : valve.EndsWith("exhaust", System.StringComparison.Ordinal) ? 6f : float.NaN;
+
+        public static string ValveTurn(string valve, float clearance)
+        {
+            float target = ValveTarget(valve);
+            if (float.IsNaN(target) || System.Math.Abs(clearance - target) <= ValveStep / 2f + 0.01f) return null;
+            return clearance > target ? "TIGHTEN" : "UNTIGHTEN";
+        }
+
+        // The distributor's spark timing (its database entry's SparkAngle), as MSC's Combustion reads it: under 5 retarded
+        // (a third of the power), over 15 advanced (pinging, three quarters, and piston wear), between them angle / 15 of
+        // the power. So just short of 15, where a player sets it by ear, with room for a hand's turn (0.2 a scroll of its
+        // HandRotate). The turn toward it: "CLOCKWISE" adds 0.2, "COUNTERWISE" takes 0.2 off; null within half a turn.
+        public const float SparkTarget = 14.6f;
+        public const float SparkStep = 0.2f;
+        public const int SparkTurns = 120;  // its whole range (0 to 20) and some
+
+        public static string SparkTurn(float angle) =>
+            System.Math.Abs(angle - SparkTarget) <= SparkStep / 2f + 0.01f ? null : angle < SparkTarget ? "CLOCKWISE" : "COUNTERWISE";
+
         // The fitted parts with a bolt not all the way in, for the log ("clutch cover plate(Clone) 0/6, ..."), or "none":
         // names[i] with tight[i] of total[i] bolts in. Bolts hidden under a later part count too: those are the ones a
         // build can't reach any more (the gearbox over the clutch cover plate's).
