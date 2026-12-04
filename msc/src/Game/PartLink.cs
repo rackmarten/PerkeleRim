@@ -292,7 +292,7 @@ namespace PerkeleRim.Game
         }
 
         // A scene root by name that has that child, active or not (GameObject.Find finds only active objects).
-        static GameObject RootWith(string name, string child)
+        internal static GameObject RootWith(string name, string child)
         {
             foreach (GameObject go in Resources.FindObjectsOfTypeAll(typeof(GameObject)))
                 if (go.transform.parent == null && go.hideFlags == HideFlags.None && go.name == name && go.transform.Find(child) != null) return go;
