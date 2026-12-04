@@ -378,14 +378,24 @@ namespace PerkeleRim.Spike
         // whose size fits the nearest bolt with those words in its path: the player stood at it, looking at it, for the
         // left click with the tools out that takes it (2Spanner/Pick, which sets ToolWrenchSize from the spanner's "mesh"
         // scale, as the bolt's size is its own scale; docs/FSM_MAP.md, "Building the Satsuma"). The real path to a wrench
-        // size; "wrench" is the shortcut.
+        // size; "wrench" is the shortcut. "spanner size 0.8": the spanner of that size, for a scenario's start (picking one
+        // puts the one held back in the box, so the next pick of any other size finds it there).
         void Spanner(string text)
         {
             var player = GameObject.Find("PLAYER");
-            if (player == null || text.Length == 0) { SpikeLog.Write("cmd: spanner <words in a part's path>, in game"); return; }
+            if (player == null || text.Length == 0) { SpikeLog.Write("cmd: spanner <words in a part's path> | size <x scale>, in game"); return; }
             float size;
-            var bolt = NearestBolt(text, player.transform, out size);
-            if (bolt == null) { SpikeLog.Write($"cmd: spanner: no bolt with '{text}' in its path"); return; }
+            Transform bolt = null;
+            if (text.StartsWith("size ", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!float.TryParse(text.Substring(5).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out size))
+                { SpikeLog.Write("cmd: spanner size <x scale>: " + text); return; }
+            }
+            else
+            {
+                bolt = NearestBolt(text, player.transform, out size);
+                if (bolt == null) { SpikeLog.Write($"cmd: spanner: no bolt with '{text}' in its path"); return; }
+            }
             Collider best = null;
             float bestMiss = 0.02f;  // MSC's own tolerance
             foreach (var c in FindObjectsOfType<Collider>())
@@ -397,7 +407,7 @@ namespace PerkeleRim.Spike
                 if (miss <= bestMiss) { best = c; bestMiss = miss; }
             }
             if (best == null) { SpikeLog.Write($"cmd: spanner: no {size:0.###} spanner out in the spanner set (is it open?)"); return; }
-            SpikeLog.Write($"cmd: spanner: {FullPath(best.transform)} for {FullPath(bolt)} (size {size:0.###})");
+            SpikeLog.Write($"cmd: spanner: {FullPath(best.transform)} for {(bolt != null ? FullPath(bolt) : "its size")} (size {size:0.###})");
             aims++;
             StartCoroutine(AimAt(best, null, player.transform, true));
         }
@@ -1365,7 +1375,7 @@ namespace PerkeleRim.Spike
                     case "close":  // "close bootlid Handles": that Use FSM to its own "Close ..." state, as a click on it does
                         OpenUse(lines[0].Trim().Substring(5).Trim(), true);
                         break;
-                    case "spanner":  // "spanner door left(Clone)": the player at the spanner in the open spanner set that fits that part's bolts, looking at it
+                    case "spanner":  // "spanner door left(Clone)": the player at the spanner in the open spanner set that fits that part's bolts, looking at it; "spanner size 0.8": the one of that size
                         Spanner(lines[0].Trim().Substring(7).Trim());
                         break;
                     case "wrench":  // "wrench door left(Clone)": MSC's wrench the size of that part's nearest bolt, as if picked from the spanner set
