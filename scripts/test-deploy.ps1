@@ -11,7 +11,8 @@
     in %LOCALAPPDATA%\PerkeleRim\test-session until a restore; a second deploy before it (a session restarted for a new
     build) keeps the first ones, so the player's own files are what comes back. Both refuse when the game's files
     changed since the session deployed (a session never stopped, and a new PerkeleRim installed meanwhile):
-    "restore-anyway" puts the old ones back all the same, "forget" drops the copies and leaves the games as they are.
+    "restore-anyway" puts the old ones back all the same, "forget" drops the copies and leaves the games as they are,
+    except the player's My Summer Car save, which it puts back first (it's never out of date).
     Run it with both games closed. deploy, restore and restore-anyway refuse unless this checkout holds the games lock,
     which skytest takes around them (scripts/games-lock.ps1; restore also goes on a stale lock, and with nothing kept
     whenever nobody else has the games); forget refuses while someone else holds it. -Force goes ahead all the same, for
@@ -20,7 +21,7 @@
     scripts/test-deploy.ps1 deploy AhShitRim   # the build into the games, AhShitRim's plugin aside (skytest's deploy)
     scripts/test-deploy.ps1 restore -Force     # by hand, without the games lock: everything as before
     scripts/test-deploy.ps1 status
-    scripts/test-deploy.ps1 forget             # a kept session that's out of date: drop it, change nothing in the games
+    scripts/test-deploy.ps1 forget             # a kept session that's out of date: drop it, only the player's MSC save comes back
 #>
 param(
     [ValidateSet('deploy', 'restore', 'restore-anyway', 'forget', 'status')] [string] $Mode = 'status',
@@ -63,7 +64,7 @@ switch ($Mode) {
         Assert-GamesLock $doing -MustHold:$something -StaleToo -Force:$Force
     }
     'restore-anyway' { Assert-GamesLock $doing -MustHold -Force:$Force }
-    'forget' { Assert-GamesLock $doing -Force:$Force }  # changes nothing in the games, but another's way back
+    'forget' { Assert-GamesLock $doing -Force:$Force }  # the player's MSC save only, but another's way back
 }
 
 switch ($Mode) {
@@ -73,7 +74,10 @@ switch ($Mode) {
         $mscSave = Resolve-MscSave $env:PERKELERIM_MSC_SAVE (Join-Path $RepoRoot 'launcher\saves\MSC')
         # The player's own save (PERKELERIM_MSC_SAVE=player) is kept too: MSC writes it even in a session it's killed at.
         $mscPaths = @(Get-MscSavePaths $mscSaveDir $(if ($mscSave) { $mscSave } else { $mscSaveDir }))
-        $keep = $ours + $mscPaths
+        # A second deploy of a session that kept the player's save: a file MSC added meanwhile isn't the player's, so it
+        # isn't kept (restore deletes it as a stray).
+        $mscListed = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
+        $keep = $ours + @(if ($mscListed) { $mscPaths | Where-Object { $mscListed -contains $_ } } else { $mscPaths })
         if (Save-SessionFiles $store -Keep $keep -Move $others) {
             Write-Host "Kept the game's own files in $store$(if ($others) { "; set aside $(@($Aside) -join ', ')" })."
         } else {
@@ -110,6 +114,13 @@ switch ($Mode) {
     }
     'forget' {
         if (Test-Path -LiteralPath $store) {
+            # The player's MSC save is never out of date: it comes back, and only the game's files are dropped.
+            $saveKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') })
+            if ($saveKept -and (Get-Process mysummercar -ErrorAction SilentlyContinue)) {
+                throw "scripts/test-deploy.ps1 forget refused: My Summer Car is running, and forget puts the player's save back. Close it first."
+            }
+            $saveBack = @(Restore-MscSaveFiles $store $mscSaveDir)
+            if ($saveBack) { Write-Host "Put back the player's My Summer Car save ($($saveBack.Count) files)." }
             Remove-Item -LiteralPath $store -Recurse -Force
             Write-Host "Dropped the kept files in $store; the games stay as they are."
         } else {

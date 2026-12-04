@@ -217,6 +217,41 @@ Describe 'the scripts that write into the games' {
         Test-Path $stray | Should -BeFalse
     }
 
+    It "puts the player's MSC save back on forget, and drops only the game's files" {
+        Set-Lock $lock $ours
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        $stray = Join-Path (Split-Path $save) 'new.txt'
+        [IO.File]::WriteAllText($stray, 'a file msc added')
+        $run = Invoke-Fake 'scripts\test-deploy.ps1' 'forget'
+        $run.Code | Should -Be 0
+        $run.Text | Should -BeLike "*Put back the player's My Summer Car save*"
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+        (Get-Item -LiteralPath $save).LastWriteTime | Should -Be $saveTime
+        Test-Path $stray | Should -BeFalse
+        [IO.File]::ReadAllText($plugin) | Should -Be 'the test build'  # the game's files stay as they are
+        Test-Path $store | Should -BeFalse
+    }
+
+    It "doesn't keep a file MSC added as the player's when the session deploys again" {
+        Set-Lock $lock $ours
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        $stray = Join-Path (Split-Path $save) 'new.txt'
+        [IO.File]::WriteAllText($stray, 'a file msc added')
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0  # restarted for a new build
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        Test-Path $stray | Should -BeFalse
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+    }
+
+    It 'plays the starter save where MSC has no save folder yet, and leaves none of it behind' {
+        Set-Lock $lock $ours
+        Remove-Item -Recurse -Force (Split-Path $save)
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        [IO.File]::ReadAllText($save) | Should -Be 'the starter save'
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        Test-Path $save | Should -BeFalse
+    }
+
     It 'refuses a session whose starter MSC save is missing, touching nothing' {
         Set-Lock $lock $ours
         Remove-Item -Recurse -Force (Join-Path $repo 'launcher\saves')

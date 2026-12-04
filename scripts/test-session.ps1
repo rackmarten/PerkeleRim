@@ -40,7 +40,7 @@ function Save-SessionFiles([string] $Store, [string[]] $Keep = @(), [string[]] $
     } else {
         $changed = @(Get-ChangedSinceDeploy $Store)
         if ($changed) {
-            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore-anyway (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now). Without the games lock, restore-anyway needs -Force."
+            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore-anyway (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now; the player's My Summer Car save still comes back). Without the games lock, restore-anyway needs -Force."
         }
     }
     $n = @($list).Count
@@ -148,6 +148,7 @@ function Get-MscSavePaths([string] $SaveDir, [string] $Source) {
 
 # Makes $SaveDir's save the one in $Source: its files copied in, the other save files there deleted, settings kept.
 function Use-MscSave([string] $SaveDir, [string] $Source) {
+    New-Item -ItemType Directory -Force $SaveDir | Out-Null  # MSC never run on this machine yet
     foreach ($path in Get-MscSavePaths $SaveDir $Source) {
         $from = Join-Path $Source (Split-Path -Leaf $path)
         if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from $path -Force }
@@ -162,6 +163,28 @@ function Remove-MscStrayFiles([string] $SaveDir, [string[]] $Kept) {
     $stray = @(Get-ChildItem -LiteralPath $SaveDir -File | Where-Object { $MscSettingsFiles -notcontains $_.Name -and $Kept -notcontains $_.FullName })
     $stray | Remove-Item -Force
     return @($stray | ForEach-Object { $_.Name })
+}
+
+# The player's MSC save files kept in $Store (the list's paths in $SaveDir) put back, with what MSC wrote beside them
+# deleted, for test-deploy.ps1 forget: it drops a session's out-of-date game files, but the save is never out of date.
+# Leaves $Store as it is. The paths put back or deleted.
+function Restore-MscSaveFiles([string] $Store, [string] $SaveDir) {
+    $entries = @(Read-SessionList $Store | Where-Object { $_.path -like (Join-Path $SaveDir '*') })
+    if (-not $entries) { return @() }
+    foreach ($entry in $entries) {  # every copy there before any file is touched
+        if (-not $entry.absent -and -not (Test-Path -LiteralPath (Join-Path $Store $entry.copy))) { throw "The kept copy of $($entry.path) is missing: the player's save is left as it is, the kept files too." }
+    }
+    $done = @()
+    foreach ($entry in $entries) {
+        if ($entry.absent) {
+            if (Test-Path -LiteralPath $entry.path) { Remove-Item -LiteralPath $entry.path -Force; $done += $entry.path }
+            continue
+        }
+        Copy-Item -LiteralPath (Join-Path $Store $entry.copy) $entry.path -Force
+        $done += $entry.path
+    }
+    $stray = @(Remove-MscStrayFiles $SaveDir @($entries | ForEach-Object { $_.path }))
+    return @($done) + @($stray | ForEach-Object { Join-Path $SaveDir $_ })
 }
 
 # PERKELERIM_MSC_SAVE as the folder of the save a session plays: unset, the starter save $Starter (launcher/saves/MSC);
