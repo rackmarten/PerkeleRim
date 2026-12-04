@@ -10,7 +10,12 @@ namespace PerkeleRim.Game
     // passing it; the last one stops it 8 m short whatever reach says, Autopilot.Reached, so a stop lands where a
     // scenario planned it): the vehicle Kumpo sits in driven through
     // those waypoints by MSC's own driving keys (Autopilot has the rules), for the test kit's drive out of the
-    // garage; "autodrive ahead 40" one waypoint 40 m straight ahead of where it faces. "autodrive off" lets go. It stops itself at the last waypoint (brake and handbrake held) and when
+    // garage; "autodrive ahead 40" one waypoint 40 m straight ahead of where it faces; "creep" among the words drives as a
+    // player creeping in first (Autopilot.Keys). When the drive ends it logs, for each wheel, how many frames it was off
+    // the ground (MSC's Wheel.onGroundDown: a wheel dropping into a crack or off a lip) and its peak MSC roadTorqueImpulse
+    // ("autodrive: wheels ...": at full throttle that is mostly the wheel's own drive, setting off in first it reads 12
+    // and more on a flat floor, so a step shows best as a wheel off the ground). "autodrive off" lets go. It stops itself
+    // at the last waypoint (brake and handbrake held) and when
     // Kumpo leaves the vehicle; the keys it holds replace the player's driving keys meanwhile.
     public class AutoDrive
     {
@@ -32,6 +37,21 @@ namespace PerkeleRim.Game
         int spotLogs;  // "revving on the spot" detail lines logged this drive
         float lastSpeed, accel;  // km/h along its forward, last frame; its change a second, smoothed
         float reach = Autopilot.Reached;  // how near a waypoint counts as passed ("reach=" meters)
+        bool creep;  // "creep": Autopilot.Keys' creep
+        // Each of the car's MSC wheels this drive: frames off the ground and the peak roadTorqueImpulse, with where.
+        sealed class WheelWatch
+        {
+            public string Name;
+            public Component Wheel;
+            public System.Reflection.FieldInfo Torque, Ground;
+            public float Peak;
+            public string PeakAt = "";
+            public int Off;
+            public string OffAt = "";
+        }
+        Transform wheelsOf;
+        readonly List<WheelWatch> wheels = new List<WheelWatch>();
+        bool watched;  // a frame watched since the last log
 
         public AutoDrive(Action<string> log)
         {
@@ -42,6 +62,7 @@ namespace PerkeleRim.Game
 
         public void Set(string args)
         {
+            LogWheels();
             points.Clear();
             index = 0;
             arrived = false;
@@ -51,12 +72,14 @@ namespace PerkeleRim.Game
             spotLogs = 0;
             reach = Autopilot.Reached;
             speed = 15f;  // each drive's own kmh=, not the last one's
+            creep = false;
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 float v;
                 if (word.StartsWith("kmh=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(4), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) speed = v;
                 else if (word.StartsWith("reach=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(6), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0f) reach = v * (float)Coords.UnitsPerMeter;
+                else if (word.Equals("creep", StringComparison.OrdinalIgnoreCase)) creep = true;
                 else if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) numbers.Add(v);
             }
             if (args.TrimStart().StartsWith("ahead", StringComparison.OrdinalIgnoreCase) && numbers.Count > 0)
@@ -66,7 +89,7 @@ namespace PerkeleRim.Game
             }
             else
                 for (int i = 0; i + 1 < numbers.Count; i += 2) points.Add(new[] { numbers[i], numbers[i + 1] });
-            log(points.Count > 0 ? $"autodrive: {points.Count} waypoints at {speed:0} km/h" : "autodrive: off");
+            log(points.Count > 0 ? $"autodrive: {points.Count} waypoints at {speed:0} km/h{(creep ? ", creeping" : "")}" : "autodrive: off");
         }
 
         // In FeedInput, while Kumpo drives: the driving keys this frame, the player's own taken out.
@@ -77,6 +100,7 @@ namespace PerkeleRim.Game
             if (car == null)
             {
                 log("autodrive: Kumpo isn't driving, off");
+                LogWheels();
                 points.Clear();
                 return;
             }
@@ -117,11 +141,16 @@ namespace PerkeleRim.Game
             step.Accel = accel;
             index = Autopilot.Next(points, index, step.X, step.Y, reach, step.Heading);
             bool last = index == points.Count - 1;
-            var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed);
+            var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed, creep);
+            if (!drive.Contains(Autopilot.Handbrake)) WatchWheels(car, at, step.Speed);  // the way, not the stop at its end
             keys.RemoveAll(k => Array.IndexOf(Owned, k) >= 0);
             keys.AddRange(drive);
             bool there = last && drive.Contains(Autopilot.Handbrake);
-            if (there && !arrived) log($"autodrive: at the last waypoint ({at.x:0},{at.y:0}), stopping");
+            if (there && !arrived)
+            {
+                log($"autodrive: at the last waypoint ({at.x:0},{at.y:0}), stopping");
+                LogWheels();
+            }
             arrived = there;
             if (Time.realtimeSinceStartup >= nextLog)
             {
@@ -135,8 +164,50 @@ namespace PerkeleRim.Game
                 {
                     spotLogs++;
                     log($"autodrive: {(revving ? "on the spot" : "crawling with the throttle on")}: tank:{driven.TankFloats()}; {Spot(car)}");
+                    LogWheels(false);  // so far, in case the drive never ends
                 }
             }
+        }
+
+        // Each wheel this frame (MSC's Wheel, by reflection): off the ground counted, the roadTorqueImpulse's peak kept.
+        void WatchWheels(Transform car, Vec3 at, float kmh)
+        {
+            if (wheelsOf != car)
+            {
+                wheelsOf = car;
+                wheels.Clear();
+                foreach (var c in car.GetComponentsInChildren<Component>())
+                {
+                    if (c == null || c.GetType().Name != "Wheel") continue;
+                    var torque = c.GetType().GetField("roadTorqueImpulse");
+                    var ground = c.GetType().GetField("onGroundDown");
+                    if (torque != null && torque.FieldType == typeof(float) && ground != null && ground.FieldType == typeof(bool))
+                        wheels.Add(new WheelWatch { Name = c.transform.name, Wheel = c, Torque = torque, Ground = ground });
+                }
+                if (wheels.Count == 0) log("autodrive: no MSC Wheel with roadTorqueImpulse and onGroundDown on this vehicle, its wheels aren't watched");
+            }
+            foreach (var w in wheels)
+            {
+                if (w.Wheel == null) continue;
+                watched = true;
+                if (!(bool)w.Ground.GetValue(w.Wheel) && w.Off++ == 0) w.OffAt = $" from ({at.x:0},{at.y:0}) {kmh:0.0} km/h";
+                float v = Mathf.Abs((float)w.Torque.GetValue(w.Wheel));
+                if (v <= w.Peak) continue;
+                w.Peak = v;
+                w.PeakAt = $"at ({at.x:0},{at.y:0}) {kmh:0.0} km/h";
+            }
+        }
+
+        // The wheels of the drive that ends, once ("so far" while it goes on): frames each was off the ground, its peak.
+        void LogWheels(bool ends = true)
+        {
+            if (!watched) return;
+            var parts = new List<string>();
+            foreach (var w in wheels) parts.Add($"{w.Name} off the ground {w.Off} frames{w.OffAt}, road torque peak {w.Peak:0.00} {w.PeakAt}");
+            log($"autodrive: wheels{(creep ? " creeping" : "")}{(ends ? "" : " so far")}: {string.Join("; ", parts.ToArray())}");
+            if (!ends) return;
+            watched = false;
+            foreach (var w in wheels) { w.Off = 0; w.OffAt = ""; w.Peak = 0f; w.PeakAt = ""; }
         }
 
         // MSC's car simulation by reflection (its fields differ between its classes, and the CI's stubs have none of
