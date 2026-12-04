@@ -39,6 +39,7 @@
     {"label": "the Satsuma in its bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
     {"label": "the floor jack let down, should an earlier scenario have left it raised (a right click on its handle; nothing on a jack that is down)", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},
     {"cmd": "wait", "seconds": 1.5},
+    {"label": "MSC's hand over its handle, so the right click lands there", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4},
     {"cmd": "pr.key", "key": 324},
     {"label": "the jack down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6},
     {"cmd": "pr.send", "line": "aim stop"},
