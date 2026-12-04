@@ -3,7 +3,8 @@
 // wheel keeps its wheels off the pit's edge), Kumpo at its handle (`look floor jack(itemx) Trigger`: MSC's hand icon
 // reaches Skyrim) pumping it with left clicks, 1.5 cm each, until the body rises and the front left wheel leaves the
 // ground (MSC takes a wheel off only then); the wheel's nuts out with MSC's wrench, the wheel off with a right click on
-// MSC's disassemble icon, picked up again, put back on, its nuts in, and the jack let down with a right click. The
+// MSC's disassemble icon (its stock hubcap off first: it covers the wheel's face), picked up again, put back on, the
+// hubcap back on (`fit trigger_hubcap`), its nuts in, and the jack let down with a right click. The
 // hoist, where the bay stands it: its empty arm let all the way down (the right button held on its handle), the built
 // engine block (left loose by `pr.satsuma full noengine`) set upright under the lowered hook (`hoist block`, lined up
 // again while it settles), the arm pumped up three clicks until both hook triggers sit on the block's hoist points,
@@ -171,6 +172,14 @@
     {"cmd": "pr.wheel", "notches": -14, "every": 0.45},
     {"label": "every nut out", "cmd": "wait", "until": "boltsOut == true", "for": "pr.part wheelfl", "timeout": 5},
     {"label": "his hand again (1)", "cmd": "pr.key", "key": 49},
+    // The hubcap off first, as a player takes it: "satsuma full" puts the stock hubcaps on, and its collider covers the
+    // wheel's face, so the right click meant for the wheel took the hubcap off and left the wheel on. Lying by the wheel
+    // now (standing at the jack it was out of the hand's 1 m reach).
+    {"label": "Kumpo at the front left wheel's hubcap", "cmd": "pr.send", "line": "look wheelFL hubcap(Clone)$"},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "MSC shows its disassemble icon on the hubcap", "cmd": "wait", "until": "disassemble == true", "for": "pr.lookat", "timeout": 6},
+    {"label": "a right click takes the hubcap off", "cmd": "pr.key", "key": 324},
+    {"cmd": "wait", "seconds": 1.5},
     {"label": "Kumpo at the wheel", "cmd": "pr.send", "line": "look wheelFL wheel_regula$"},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "MSC shows its disassemble icon: the wheel is off the ground", "cmd": "wait", "until": "disassemble == true", "for": "pr.lookat", "timeout": 6},
@@ -190,6 +199,10 @@
     {"label": "MSC's assemble icon, in Skyrim too", "cmd": "wait", "until": "assemble == true", "for": "pr.lookat", "timeout": 4},
     {"label": "a left click puts it on", "cmd": "pr.key", "key": 323},
     {"label": "MSC has it on the car", "cmd": "wait", "until": "installed == true", "for": "pr.part wheelfl", "timeout": 5},
+    // The hubcap back on before the nuts, as satsuma full puts it on (its place wants MSC's hand within 10 cm, which a
+    // test can't hold by aim): left lying by the wheel, it took the spots the aim needs to reach the nuts.
+    {"label": "the hubcap back on the wheel", "cmd": "pr.send", "line": "fit trigger_hubcap"},
+    {"cmd": "wait", "seconds": 4},
     {"label": "the tools out (2), the spanner still in hand", "cmd": "pr.key", "key": 50},
     {"cmd": "wait", "seconds": 1},
     {"label": "nut 1 in", "cmd": "pr.send", "line": "look wheelFL wheel_regula BoltPM #1"},
@@ -393,7 +406,9 @@
     {"cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 0.8},
     {"label": "the jack back on its spot and the loose parts on their slots (the board's parts request), out of the next scenario's way", "cmd": "pr.garage.ask", "what": "parts"},
-    {"label": "MSC's next tool report (every 0.25 s) has the jack on its spot (by x: the car and the jack under it may have moved along the lane)", "cmd": "wait", "until": "x < 14240", "for": "pr.tool jack", "timeout": 3},
+    // By y near the spot's: by x alone it passed at once, the jack still under the car (a car "satsuma full" no longer
+    // shoves along the lane stands where the bay set it, and the jack under its front left corner is west of 14240 too).
+    {"label": "MSC's next tool report (every 0.25 s) has the jack on its spot", "cmd": "wait", "until": "y ~ -15666 +- 15", "for": "pr.tool jack", "timeout": 3},
     {"label": "the jack back on its spot (SatsumaBay.JackX, JackY from the bay marker at Skyrim (14505, -15920): (14225, -15666)), not where it stood under the car", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "raised == false", "x > 14210", "x < 14240", "y > -15681", "y < -15651"]},
     {"cmd": "pr.tool", "name": "hoist", "expect": ["placed == true", "hooked == false"]},
     {"label": "Skyrim's view: tools-home", "cmd": "screenshot", "name": "tools-home", "hud": true, "camera": "orbit pr.tool:hoist yaw=90 distance=320 pitch=20"},
