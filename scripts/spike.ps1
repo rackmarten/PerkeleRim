@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Drives the hidden-MSC spike (msc/src/Spike): sends a command to the running game and shows its log.
-    The mod polls <MSC>/PerkeleRim_cmd.txt once per second, runs it and deletes it.
+    The mod polls <MSC>/PerkeleRim_cmd.txt once per second, runs it and deletes it. Sending refuses while someone
+    else holds the games lock (scripts/games-lock.ps1), unless -Force.
 .EXAMPLE
     scripts/spike.ps1 -Command 'dump'                     # FSM index + detail files
     scripts/spike.ps1 -Command 'dump Drink Piss'          # detail only for matching FSMs
@@ -12,11 +13,14 @@ param(
     [string] $Command,
     [string] $ScriptFile,
     [int] $Wait = 3,
-    [int] $Lines = 30
+    [int] $Lines = 30,
+    [switch] $Force
 )
 
 . "$PSScriptRoot/common.ps1"
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'
+. "$PSScriptRoot/games-lock.ps1"
+if ($Command -or $ScriptFile) { Assert-GamesLock 'scripts/spike.ps1' -Force:$Force }
 
 if ($ScriptFile) {
     $body = @('script') + (Get-Content $ScriptFile)
