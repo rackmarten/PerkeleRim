@@ -1729,9 +1729,10 @@ namespace PerkeleRim.Game
                 yield return null;
                 yield return null;
             }
-            // MSC's Remove part leaves the loose part at the scene's root; the starter save keeps them under CARPARTS, where
-            // the board, the keeper and `full` look for them, so the ones taken off go back there (a second for the
-            // removals that wait a moment before they let their part go).
+            // MSC's Remove part leaves the loose part at the scene's root; the starter save keeps them under CARPARTS, so the
+            // ones taken off go back there and a scenario's strip leaves the bay as a fresh session has it (the board and
+            // the keeper find a part at the root too, GarageMover.IsSatsumaPart; a second for the removals that wait a
+            // moment before they let their part go).
             foreach (var step in ASecond()) yield return step;
             int homed = Rehome(carparts, own, taken);
             // And what is fitted onto a loose part of the player's (the engine built on its block, `full noengine`; never
