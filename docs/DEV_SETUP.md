@@ -111,6 +111,7 @@ scripts/hit-test.ps1               # unattended combat check in a test session, 
 scripts/hitbox-test.ps1            # the van's hitbox with nobody at the keys, in a test session
 scripts/model-read-test.ps1        # MSC's worst frame while it reads and sends its models, and the vehicles pictured, in a test session
 scripts/satsuma-test.ps1           # the Satsuma bare and half built, pictured in both games, in a test session
+scripts/satsuma-drive-test.ps1     # the built Satsuma crept out of the garage and driven along the road, in a test session
 scripts/voice-picker.ps1           # page for listening to MSC's voice lines by group and copying which one you mean (offline); see section 5
 ```
 
@@ -224,6 +225,8 @@ It writes one folder, `out/<time>-layout-preview/`, with a numbered picture per 
 The cameras are in `scenarios/layout-preview.json`, a template the script fills in from the layout: `{PieceName}` is that piece's position, `{@x,y,z}` a point in the hall's own frame (from the Satsuma bay marker: x toward the open front, y toward the Satsuma's lane, as in `SatsumaBay.cs`) and `{H}` (or `{H+90}`) the garage's heading, so the views follow the pieces and the hall wherever they move. Renaming a piece a camera uses stops the script with its name; add a view by adding a line there.
 
 Two things esp-gen checks when it builds: every piece with an `id` is there (the plugin and old saves look those up by it), and a `CommonShelf01` stands at each shelf of the Satsuma's slot map (`msc/src/Link/SatsumaBay.cs`, `Shelves`, measured from the bay marker). Moving a Satsuma shelf or the bay marker means changing the slot map with it.
+
+Floor tiles (`RifRmBgKeepFloorStone01`, the hall's and the ramps') carry `"scale": 1.01` (`SatsumaBay.FloorTileScale`) so each overlaps its neighbours by about 2.5. My Summer Car's collision island takes a tile's Havok shape without the skin Havok adds round it, so tiles laid edge to edge leave a crack about 1 wide at the seam, and a car wheel drops into it. esp-gen's tests (`GarageLayoutTests`) check every tile in `garage.json` overlaps its neighbours, the ramps' tiles end to end in one plane (the last one runs on past the foot into the ground rather than lying lower over the one before it, a step) and over the floor's edge. To measure the floor as My Summer Car has it, `pr.send surfaces <x0> <y0> <x1> <y1> <step> <z>` logs its height along a line (MSC's log, `island profile`).
 
 #### Optional: arranging pieces in the Creation Kit
 
