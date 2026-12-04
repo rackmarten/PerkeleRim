@@ -1130,9 +1130,16 @@ namespace PerkeleRim.Spike
                     case "satsumadump":  // the Satsuma, its loose parts and MSC's part database, to PerkeleRim_satsuma.txt
                         SatsumaDump.Run();
                         break;
-                    case "surfaces":  // "surfaces 15000 -14500": the island's surfaces at that Skyrim x, y (a shelf's boards)
+                    case "surfaces":  // "surfaces 15000 -14500": the island's surfaces at that Skyrim x, y (a shelf's boards); with x1 y1 step z, the floor's profile along that line
                         var surfaceLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
-                        if (surfaceLink == null || words.Length < 3) { SpikeLog.Write("cmd: surfaces <x> <y>, with PlayerLink"); break; }
+                        if (surfaceLink == null || words.Length < 3) { SpikeLog.Write("cmd: surfaces <x> <y> [<x1> <y1> <step> <z>], with PlayerLink"); break; }
+                        if (words.Length >= 7)  // "surfaces 14700 -15560 16200 -13930 8 -4551": the floor's profile along that line
+                        {
+                            var p = new float[6];
+                            for (int i = 0; i < 6; i++) p[i] = float.Parse(words[i + 1], CultureInfo.InvariantCulture);
+                            surfaceLink.LogProfile(p[0], p[1], p[2], p[3], p[4], p[5]);
+                            break;
+                        }
                         surfaceLink.LogSurfaces(float.Parse(words[1], CultureInfo.InvariantCulture), float.Parse(words[2], CultureInfo.InvariantCulture));
                         break;
                     case "handlayer":

@@ -986,6 +986,30 @@ namespace PerkeleRim.Game
             log($"player: island surfaces at ({x:0},{y:0}): {(heights.Count > 0 ? string.Join(", ", heights.ToArray()) : "none")}");
         }
 
+        // Spike "surfaces x0 y0 x1 y1 step z": the floor along that line (Skyrim units), every step: at each point the
+        // highest island surface no more than 60 above the last one found (z to start with), so a roof overhead is
+        // skipped and a ramp is followed down. A tile seam's lip or a ramp's foot shows as a jump between points.
+        public void LogProfile(float x0, float y0, float x1, float y1, float step, float z)
+        {
+            float length = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            int n = step > 0f ? Mathf.Min(2000, (int)(length / step)) : 0;
+            var points = new List<string>();
+            for (int i = 0; i <= n; i++)
+            {
+                float t = n > 0 ? i / (float)n : 0f, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+                var at = island.SkyrimToIsland(new Vec3(x, y, z));
+                float? top = null;
+                foreach (var h in IslandSurfaces(new Vector3(at.x, at.y, at.z)))
+                {
+                    float sz = island.IslandToSkyrim(new Vec3(at.x, h, at.z)).z;
+                    if (sz <= z + 60f && (top == null || sz > top.Value)) top = sz;
+                }
+                if (top != null) z = top.Value;
+                points.Add($"{(length * t).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}:{(top != null ? top.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "none")}");
+            }
+            log($"player: island profile ({x0:0},{y0:0}) to ({x1:0},{y1:0}) every {step.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}: {string.Join(" ", points.ToArray())}");
+        }
+
         // Spike "island steps [radius]": the island triangles within radius (m, default 8) of the
         // player steeper than 30 degrees with their top within 1 m of the feet, steepest first, with
         // the top relative to the feet and their height, so a bridge lip

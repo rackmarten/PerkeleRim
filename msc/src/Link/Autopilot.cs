@@ -59,8 +59,11 @@ namespace PerkeleRim
             return d;
         }
 
-        // The keys to hold this frame toward waypoint (tx, ty), the last one when last; speed in km/h.
-        public static List<int> Keys(Step s, float tx, float ty, bool last, float speed)
+        // The keys to hold this frame toward waypoint (tx, ty), the last one when last; speed in km/h. creep: as a player
+        // creeps in first, gas up to the speed asked for and off above it, never the full-gas climb with the clutch slipped
+        // (the check that the way out of the garage has no step a creeping car stalls on). At idle alone MSC's clutch doesn't
+        // take up: in first, clutch out, the built Satsuma stood still at 950 rpm.
+        public static List<int> Keys(Step s, float tx, float ty, bool last, float speed, bool creep = false)
         {
             var keys = new List<int>();
             float dx = tx - s.X, dy = ty - s.Y;
@@ -86,7 +89,7 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && s.Accel < 0f;
+            bool climbing = !creep && s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && s.Accel < 0f;
             bool slip = climbing && s.Rpm < SlipRpm;
             if (s.SinceShift < ClutchOutSeconds || dying || slip) keys.Add(Clutch);  // let out after the shift; slipped climbing; down about to stall
             if (s.Speed < want || lugging || climbing) keys.Add(Throttle);

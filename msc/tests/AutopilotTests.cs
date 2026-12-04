@@ -84,6 +84,27 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void CreepingItNeverSlipsTheClutch()
+        {
+            // Slow, losing speed, under the slip revs (a step): a creep gives gas as a player would, but doesn't slip the clutch.
+            var s = Rolling(0f, 2f);
+            s.Rpm = 1200f;
+            s.Accel = -2f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "no slipping");
+            // Over the speed asked for: off the gas; well over it (down the ramp): the brake.
+            s.Speed = 9f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Not.Contain(Autopilot.Throttle));
+            s.Speed = 15f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Brake));
+            // About to stall: the clutch down, as without creep.
+            s.Speed = 1f;
+            s.Rpm = 300f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Clutch));
+        }
+
+        [Test]
         public void InNeutralItClutchesAndShiftsBeforeGas()
         {
             var s = Rolling(0f, 0f);
