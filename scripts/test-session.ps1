@@ -5,6 +5,9 @@
     scripts/test.ps1 covers them (scripts/tests). Dot-source it. Runs on Windows PowerShell 5.1 too.
 #>
 
+# Where a test session's kept files are (scripts/test-deploy.ps1), one store for every checkout on the machine.
+$TestSessionStore = Join-Path $env:LOCALAPPDATA 'PerkeleRim\test-session'
+
 # The list of kept files in $Store (list.json): one entry per path, with absent (wasn't there) or moved (set aside), and
 # the copy's file name.
 function Read-SessionList([string] $Store) {
@@ -37,7 +40,7 @@ function Save-SessionFiles([string] $Store, [string[]] $Keep = @(), [string[]] $
     } else {
         $changed = @(Get-ChangedSinceDeploy $Store)
         if ($changed) {
-            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now)."
+            throw "The game's files changed since an earlier test session deployed (it was never stopped): $($changed -join ', '). Look at them, then run scripts/test-deploy.ps1 restore-anyway (puts back what was there before that session) or scripts/test-deploy.ps1 forget (keeps them as they are now). Without the games lock, restore-anyway needs -Force."
         }
     }
     $n = @($list).Count
@@ -47,7 +50,7 @@ function Save-SessionFiles([string] $Store, [string[]] $Keep = @(), [string[]] $
         $entry = @($list | Where-Object { $_.path -eq $path }) | Select-Object -First 1
         if ($entry) {
             # Set aside before, and there again: someone put it back meanwhile, so the kept copy may be older.
-            if ($moved -and (Test-Path -LiteralPath $path)) { throw "$path was set aside by this test session and is back: look at it, then scripts/test-deploy.ps1 restore or forget." }
+            if ($moved -and (Test-Path -LiteralPath $path)) { throw "$path was set aside by this test session and is back: look at it, then scripts/test-deploy.ps1 restore or forget. Without the games lock, restore needs -Force." }
             continue
         }
         if ($moved -and -not (Test-Path -LiteralPath $path)) { continue }  # not there: nothing to set aside
@@ -81,13 +84,21 @@ function Save-DeployStamps([string] $Store, [string[]] $Skip = @()) {
     [IO.File]::WriteAllText((Join-Path $Store 'deployed.json'), (ConvertTo-Json -InputObject $stamps), (New-Object Text.UTF8Encoding $false))
 }
 
-# The kept paths whose file isn't what the session's deploy wrote there.
+# The kept paths whose file is neither what the session's deploy wrote there nor the original again. A restore that
+# stopped partway (a game's DLL still held just after it was closed) has put some originals back already: counting
+# those as changed would refuse every further try, and every later session's deploy.
 function Get-ChangedSinceDeploy([string] $Store) {
     $file = Join-Path $Store 'deployed.json'
     if (-not (Test-Path -LiteralPath $file)) { return @() }
     $stamps = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+    $list = @(Read-SessionList $Store)
     foreach ($property in $stamps.PSObject.Properties) {
-        if ((Get-FileStamp $property.Name) -ne $property.Value) { $property.Name }
+        $now = Get-FileStamp $property.Name
+        if ($now -eq $property.Value) { continue }
+        $entry = @($list | Where-Object { $_.path -eq $property.Name }) | Select-Object -First 1
+        if ($entry -and $entry.absent -and -not $now) { continue }
+        if ($entry -and $entry.copy -and $now -and $now -eq (Get-FileStamp (Join-Path $Store $entry.copy))) { continue }
+        $property.Name
     }
 }
 
@@ -97,9 +108,12 @@ function Get-ChangedSinceDeploy([string] $Store) {
 function Restore-SessionFiles([string] $Store, [switch] $Force) {
     if (-not (Test-Path -LiteralPath (Join-Path $Store 'list.json'))) { return @() }
     $list = @(Read-SessionList $Store)
-    $changed = @(Get-ChangedSinceDeploy $Store)
+    # And a set-aside file that's there again as something else: another mod's newer build, installed meanwhile.
+    $replaced = @($list | Where-Object { $_.moved -and (Test-Path -LiteralPath $_.path) -and
+            (Get-FileStamp $_.path) -ne (Get-FileStamp (Join-Path $Store $_.copy)) } | ForEach-Object { $_.path })
+    $changed = @(Get-ChangedSinceDeploy $Store) + $replaced
     if ($changed -and -not $Force) {
-        throw "Not put back: $($changed -join ', ') changed since the test session deployed (a new PerkeleRim installed?). Look at them, then scripts/test-deploy.ps1 restore-anyway or forget."
+        throw "Not put back: $($changed -join ', ') changed since the test session deployed (a newer build installed meanwhile?). Look at them, then scripts/test-deploy.ps1 restore-anyway or forget. Without the games lock, restore-anyway needs -Force."
     }
     $done = @()
     foreach ($entry in $list) {

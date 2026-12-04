@@ -5,6 +5,7 @@
     configuration dialog if it appears, then presses Space past the news screen, so a test run needs no clicks. Combine with the spike's auto-load
     (<MSC>/PerkeleRim_autoload.txt) to go straight into the saved game. MSC's own screen settings
     are saved first and put back once it closes, as the player launcher does (launcher/install.ps1).
+    Refuses while someone else holds the games lock (it writes into MSC's folder; scripts/games-lock.ps1), unless -Force.
 .EXAMPLE
     scripts/launch-msc.ps1
     scripts/launch-msc.ps1 -Width 1280 -Height 720
@@ -31,14 +32,17 @@ param(
     [switch] $NoPlace,
     [switch] $Hidden,
     [switch] $Sound,
-    [int] $TimeoutSeconds = 60
+    [int] $TimeoutSeconds = 60,
+    [switch] $Force
 )
 
 . "$PSScriptRoot/common.ps1"
 . "$RepoRoot/launcher/checks.ps1"
 . "$RepoRoot/launcher/install.ps1"
 . "$PSScriptRoot/test-session.ps1"
+. "$PSScriptRoot/games-lock.ps1"
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'
+Assert-GamesLock 'scripts/launch-msc.ps1' -Force:$Force
 
 # -Hidden: MSCLoader's own switches skip the dialog and the news screen; the player's doorstop_config.ini is kept
 # meanwhile ($MscDoorstopKept, test-session.ps1; scripts/test-deploy.ps1 restore puts it back too).
