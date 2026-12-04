@@ -1587,7 +1587,10 @@ namespace PerkeleRim.Game
             // all that hangs there), so a solid kinematic part held inside the car never shoves it. Its colliders are left
             // as they are: switched off and back on, they overrode what MSC's Assemble and the FSMs it starts set on them
             // (built so, the car stuck leaving the pit with a front wheel in the air).
-            var onto = fsm.GetComponentInParent<Rigidbody>();
+            // The whole car when the place is on it (a mudflap's place is on a fender, a body of its own, and the mudflap
+            // held there shoved the car itself), else the loose part's body it is on (the block in CARPARTS).
+            Transform onto = car != null && fsm.transform.IsChildOf(car) ? car : null;
+            if (onto == null) { var b = fsm.GetComponentInParent<Rigidbody>(); onto = b != null ? b.transform : null; }
             if (onto != null)
                 foreach (var mine in part.GetComponentsInChildren<Collider>())
                 {
