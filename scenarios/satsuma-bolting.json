@@ -18,8 +18,12 @@
 // saves). The wheel stays on: MSC takes one off only while it is off the ground (its Removal checks the wheel's
 // OnGroundDown), and the body held still (kinematic) never updates that, so MSC keeps it touching the floor (the
 // jack-and-wheel scenario takes one off on a free car: satsuma-jack-hoist.json). The radiator's other three bolts sit
-// too deep for the scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Runs in any order in a session:
-// its start stands Kumpo by the bed again, strips the car and sends the parts, the tools and the vehicles home.
+// too deep for the scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Each spanner is clicked only once
+// MSC names it under the crosshair (`pr.lookat` text: MSC's part name line, there while its option OptionsPartNames is
+// on, as in the starter save; `spanner` clears it as it aims, and looks up if it can't get the crosshair on that spanner:
+// a timeout there after `cmd: aim: never on it` in the spike log). Runs on the starter MSC save (PERKELERIM_MSC_SAVE =
+// launcher/saves/MSC), in any order in a session: its start stands Kumpo by the bed again, strips the car (`bare` turns
+// every bolt out first, so no part goes back on already bolted) and sends the parts, the tools and the vehicles home.
 // scripts/skytest.ps1 run scenarios/satsuma-bolting.json in a running session; MSC's lines (`cmd: fetch:`, `cmd: offer:`,
 // `cmd: look:`, `cmd: wrench:`, `cmd: aim: a second on ...`) are in its PerkeleRim_spike.log, `parts:` in output_log.txt
 // and PerkeleRim.log.
@@ -136,6 +140,7 @@
     {"cmd": "wait", "seconds": 0.6},
     {"label": "Kumpo at the spanner in the open set that fits its bolts", "cmd": "pr.send", "line": "spanner door left(Clone)"},
     {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair (a click on anything else could take another size or knock something)", "cmd": "wait", "until": "text == spanner(10)", "for": "pr.lookat", "timeout": 6},
     {"label": "a left click takes that spanner (MSC's 2Spanner/Pick sets the wrench size)", "cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "up and crouched for its bolts (Ctrl twice: standing, crouch)", "cmd": "pr.key", "key": 306},
@@ -234,6 +239,7 @@
     {"cmd": "wait", "seconds": 0.6},
     {"label": "Kumpo at the spanner in the open set that fits its bolts", "cmd": "pr.send", "line": "spanner wheelFL wheel_regula"},
     {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair (a click on anything else could take another size or knock something)", "cmd": "wait", "until": "text == spanner(13)", "for": "pr.lookat", "timeout": 6},
     {"label": "a left click takes that spanner (MSC's 2Spanner/Pick sets the wrench size)", "cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "at bolt 1", "cmd": "pr.send", "line": "look wheelFL wheel_regula BoltPM #1"},
@@ -318,6 +324,7 @@
     {"cmd": "wait", "seconds": 0.6},
     {"label": "Kumpo at the spanner in the open set that fits its bolts", "cmd": "pr.send", "line": "spanner radiator(xxxxx)"},
     {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair (a click on anything else could take another size or knock something)", "cmd": "wait", "until": "text == spanner(7)", "for": "pr.lookat", "timeout": 6},
     {"label": "a left click takes that spanner (MSC's 2Spanner/Pick sets the wrench size)", "cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "up and crouched for its bolts (Ctrl twice: standing, crouch)", "cmd": "pr.key", "key": 306},

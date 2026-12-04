@@ -399,7 +399,7 @@ namespace PerkeleRim.Spike
             if (best == null) { SpikeLog.Write($"cmd: spanner: no {size:0.###} spanner out in the spanner set (is it open?)"); return; }
             SpikeLog.Write($"cmd: spanner: {FullPath(best.transform)} for {FullPath(bolt)} (size {size:0.###})");
             aims++;
-            StartCoroutine(AimAt(best, null, player.transform));
+            StartCoroutine(AimAt(best, null, player.transform, true));
         }
 
         static Transform NearestBolt(string text, Transform player, out float size)
@@ -497,8 +497,9 @@ namespace PerkeleRim.Spike
         System.Collections.IEnumerator AimAt(PlayMakerFSM target, Transform player) => AimAt(target.GetComponent<Collider>(), target, player);
 
         // Stands the player at a_collider (any one, a trigger too) looking at it, as above; a_fsm, when there is one, is
-        // the control surface it belongs to, for the report.
-        System.Collections.IEnumerator AimAt(Collider a_collider, PlayMakerFSM a_fsm, Transform player)
+        // the control surface it belongs to, for the report. a_pick: a tool to take with the next click (a spanner in the
+        // spanner set), never left with the crosshair on anything else.
+        System.Collections.IEnumerator AimAt(Collider a_collider, PlayMakerFSM a_fsm, Transform player, bool a_pick = false)
         {
             var target = a_collider;
             var at = target.bounds.center;
@@ -521,6 +522,11 @@ namespace PerkeleRim.Spike
             // On the ground there, as high above it as the player stands now (the vehicle may be on other ground).
             float below;
             float feet = Ground(player.position, 5f, player, player, out below) ? below : 0f;
+            // Never lower than his own capsule's bottom on the ground (MSC's CharacterController around his position,
+            // 0.5 m tall lying down): measured from where he lay, that height once read about 0, half the capsule went
+            // into the floor, and PhysX threw him 3 m up at the spanner set.
+            var controller = player.GetComponent<CharacterController>();
+            if (controller != null) feet = Mathf.Max(feet, controller.height * 0.5f - controller.center.y + 0.02f);
             // Out of the part's own footprint: a door lying flat is wider than the 0.4 m a handle needs.
             float clear = a_fsm == null && !target.isTrigger ? Mathf.Max(0.4f, Mathf.Min(0.9f, new Vector2(target.bounds.extents.x, target.bounds.extents.z).magnitude * 0.6f)) : 0.4f;
             var stand = at + away * clear;
@@ -541,36 +547,53 @@ namespace PerkeleRim.Spike
                 stand.x = xz.x;
                 stand.z = xz.z;
             }
-            // A bolt (a trigger that isn't a part's place): of a few spots around the first, within MSC's 1 m reach,
-            // the first from where the eye's ray meets this bolt before any other (a hinge's bolts sit in pairs).
+            // A bolt or a tool to pick (a trigger that isn't a part's place: a BoltPM, a spanner in the open spanner set):
+            // of a few spots around it within MSC's 1 m reach and with room for the player, the first from where the
+            // eye's ray meets it before any other (a hinge's bolts sit in pairs, the spanners lie side by side).
             var boltSpots = new List<Vector3>();
-            if (a_fsm == null && target.isTrigger && !IsPlace(target) && eyeCam != null)
+            bool spotted = a_fsm == null && target.isTrigger && !IsPlace(target) && eyeCam != null;
+            bool move = true;
+            if (spotted)
             {
                 var eyeUp = eyeCam.transform.position - player.position;
-                foreach (float turn in new[] { 0f, 35f, -35f, 70f, -70f })
-                {
-                    var dir = Quaternion.Euler(0f, turn, 0f) * away;
-                    foreach (float flat in new[] { 0.45f, 0.3f, 0.6f })
+                Vector3? roomy = null;  // the first spot with room, should none see it first
+                // The nearer rings first, all the way round; 0.75 m out only if none of them will do (little reach left).
+                foreach (var ring in new[] { new[] { 0.45f, 0.3f, 0.6f }, new[] { 0.75f } })
+                    foreach (float turn in new[] { 0f, 35f, -35f, 70f, -70f })
                     {
-                        var spot = at + dir * flat;
-                        spot.y = stand.y;
-                        var eye = spot + eyeUp;
-                        var ray = at - eye;
-                        if (ray.magnitude > 0.95f) continue;
-                        RaycastHit first = default(RaycastHit);
-                        float nearest = float.MaxValue;
-                        foreach (var h in Physics.RaycastAll(eye, ray.normalized, ray.magnitude + 0.05f, 1 << target.gameObject.layer))
-                            if (h.distance < nearest) { first = h; nearest = h.distance; }
-                        if (nearest == float.MaxValue || first.collider != target) continue;
-                        if (!Room(spot, player)) continue;  // the player put into the door pushed it off its hinge
-                        boltSpots.Add(spot);
+                        var dir = Quaternion.Euler(0f, turn, 0f) * away;
+                        foreach (float flat in ring)
+                        {
+                            var spot = at + dir * flat;
+                            spot.y = stand.y;
+                            var eye = spot + eyeUp;
+                            var ray = at - eye;
+                            if (ray.magnitude > 0.95f) continue;
+                            // The player put into the door pushed it off its hinge, and into anything loose he shoves it.
+                            if (!Room(spot, player)) continue;
+                            if (roomy == null) roomy = spot;
+                            RaycastHit first = default(RaycastHit);
+                            float nearest = float.MaxValue;
+                            foreach (var h in Physics.RaycastAll(eye, ray.normalized, ray.magnitude + 0.05f, 1 << target.gameObject.layer))
+                                if (h.distance < nearest) { first = h; nearest = h.distance; }
+                            if (nearest == float.MaxValue || first.collider != target) continue;
+                            boltSpots.Add(spot);
+                        }
                     }
-                }
+                // Else straight out from it, as before the spots, where there is room; else the first spot with room (one
+                // the ray says doesn't see it first); else straight out all the same: the jack's handle beside the
+                // let-go car has no room by these spheres, yet standing there works. Not for a tool to pick, though:
+                // never into the spanner set.
+                bool straightRoom = boltSpots.Count == 0 && Room(stand, player);
                 if (boltSpots.Count > 0) stand = boltSpots[0];
-                else SpikeLog.Write("cmd: aim: no spot within reach sees this bolt first, standing at the first");
+                else if (straightRoom) SpikeLog.Write("cmd: aim: no spot within reach sees it first, standing straight out from it");
+                else if (roomy != null) { stand = roomy.Value; SpikeLog.Write("cmd: aim: no spot within reach sees it first, standing at the first with room"); }
+                else if (!a_pick) SpikeLog.Write("cmd: aim: no spot around it has room for the player, standing straight out from it all the same");
+                else { move = false; SpikeLog.Write("cmd: aim: nowhere near it has room for the player, he stays where he is"); }
             }
+            if (a_pick) ClearPickedPart();
             int spotIndex = 0;
-            player.position = stand;
+            if (move) player.position = stand;
             int generation = ++aims;
             for (int pass = 0; pass < AimHold * 4 && generation == aims; pass++)
             {
@@ -583,14 +606,32 @@ namespace PerkeleRim.Spike
                 // At a trigger only the first two aims: at a part's place every turn after moves the held part, and MSC's
                 // Assembly only arms again when the part comes into the trigger anew; at a bolt a turn moved the
                 // crosshair off a small wheel nut while the wheel was turning it.
-                if (pass == 2 && boltSpots.Count > 0 && FirstOnLayer(cam, target.gameObject.layer) != target && spotIndex + 1 < boltSpots.Count)
+                if (pass == 2 && spotted)
                 {
-                    // The real eye's ray met another bolt first (the predicted eye was off): the next spot, aimed anew.
-                    player.position = boltSpots[++spotIndex];
-                    SpikeLog.Write($"cmd: aim: another bolt was under the crosshair, spot {spotIndex + 1} of {boltSpots.Count}");
-                    pass = -1;
-                    yield return new WaitForSeconds(0.25f);
-                    continue;
+                    var under = FirstOnLayer(cam, target.gameObject.layer);
+                    string onIt = under != null ? FullPath(under.transform) : "nothing on its layer within 1 m";
+                    if (under != target && spotIndex + 1 < boltSpots.Count)
+                    {
+                        // The real eye's ray met something else first (the predicted eye was off): the next spot, aimed anew.
+                        player.position = boltSpots[++spotIndex];
+                        if (a_pick) ClearPickedPart();
+                        SpikeLog.Write($"cmd: aim: the crosshair was on {onIt}, spot {spotIndex + 1} of {boltSpots.Count}");
+                        pass = -1;
+                        yield return new WaitForSeconds(0.25f);
+                        continue;
+                    }
+                    if (under != target && a_pick)
+                    {
+                        // A click now would take whatever is under the crosshair (another size, a part): he looks at the
+                        // sky instead, where a click takes nothing, and MSC's part name line is cleared, so a scenario
+                        // waiting for this tool's name there (pr.lookat) times out instead of clicking. That name is
+                        // cleared at each spot but only checked here, half a second in: a crosshair that crossed the
+                        // tool in that half second and left it can still show its name for a moment.
+                        ClearPickedPart();
+                        SpikeLog.Write($"cmd: aim: never on it from any spot (the crosshair is on {onIt}), looking up instead, {Pitch(cam.transform, player, 80f)}");
+                        yield break;
+                    }
+                    if (under != target) SpikeLog.Write($"cmd: aim: never on it from any spot, the crosshair is on {onIt}");
                 }
                 bool still = a_fsm == null && target.isTrigger && pass >= 2;
                 if (!still) player.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -624,15 +665,38 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: offer: {FullPath(assembly.transform)} [{state.Name}], the hand holds {(held != null ? held.name : "nothing")}, it wants {(want != null ? want.Value : "?")}");
         }
 
-        // Room for the player at feet: nothing that can be pushed (a moving body, not a trigger, not the player) within 0.3 m of two points of its
-        // body, at its knees and its chest. Teleporting the player into a fitted door broke the door's hinge joint, and
-        // MSC took the door off the car.
+        // Room for the player at feet (where his position would be): nothing that can be pushed (a moving body, not a
+        // trigger, not the player) within 0.3 m of two points of his body, at his knees and his chest, nor in his own
+        // capsule, a little wider (MSC's CharacterController, short and thin: lying down it reaches the floor, where the
+        // spanner set lies). Teleporting the player into a fitted door broke the door's hinge joint, and MSC took the
+        // door off the car.
         static bool Room(Vector3 feet, Transform player)
         {
+            var points = new List<KeyValuePair<Vector3, float>>();
             foreach (float up in new[] { 0.4f, 1.0f })
-                foreach (var c in Physics.OverlapSphere(feet + Vector3.up * up, 0.3f))
+                points.Add(new KeyValuePair<Vector3, float>(feet + Vector3.up * up, 0.3f));
+            var controller = player.GetComponent<CharacterController>();
+            if (controller != null)
+            {
+                float radius = controller.radius + 0.05f;
+                var center = feet + player.rotation * controller.center;
+                float half = Mathf.Max(0f, controller.height * 0.5f - controller.radius);
+                for (float y = -half; y < half; y += Mathf.Max(0.1f, controller.radius))
+                    points.Add(new KeyValuePair<Vector3, float>(center + Vector3.up * y, radius));
+                points.Add(new KeyValuePair<Vector3, float>(center + Vector3.up * half, radius));  // the top end
+            }
+            foreach (var p in points)
+                foreach (var c in Physics.OverlapSphere(p.Key, p.Value))
                     if (!c.isTrigger && !c.transform.IsChildOf(player) && c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic) return false;  // pushable: a hinged door, a loose part
             return true;
+        }
+
+        // MSC's part name line (global PickedPart, what pr.lookat's text shows for a tool in the spanner set) emptied: it
+        // stays up a while after the crosshair leaves, so a name seen after this is from where the crosshair is now.
+        static void ClearPickedPart()
+        {
+            var name = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmString("PickedPart");
+            if (name != null) name.Value = "";
         }
 
         // The first collider on layer the camera's center ray meets within MSC's 1 m reach (MousePick's), or null.
@@ -727,7 +791,7 @@ namespace PerkeleRim.Spike
             var hits = new List<string>();
             if (camera != null)
                 foreach (var hit in Physics.RaycastAll(camera.ScreenPointToRay(InputShim.get_mousePosition()), 1f, camera.cullingMask))  // 1 m: the reach on doors and switches
-                    hits.Add($"{hit.collider.transform.parent?.name}/{hit.collider.name} (layer {hit.collider.gameObject.layer}) at {hit.distance:0.00} m");
+                    hits.Add($"{FullPath(hit.collider.transform)} (layer {hit.collider.gameObject.layer}) at {hit.distance:0.00} m");
             string under = hits.Count > 0 ? string.Join(", ", hits.ToArray()) : "nothing within 1 m";
             var g = HutongGames.PlayMaker.FsmVariables.GlobalVariables;
             var use = g.FindFsmBool("GUIuse");
