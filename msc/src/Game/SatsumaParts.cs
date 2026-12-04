@@ -533,7 +533,7 @@ namespace PerkeleRim.Game
         // Stock only: the aftermarket choice of a place that has a stock one stays empty (SatsumaModel), and a part
         // comes only from MSC's home or Skyrim's island (the bay), never a shop's or the junkyard's.
         // The car stays where it is (on its stand or on the ground), but for the wheels: those go on together with it
-        // jacked up level, and it is let down onto them (JackUp, JackDown). A part that went on and fell off again isn't put
+        // jacked up as it lay, and it is let down onto them (JackUp, JackDown). A part that went on and fell off again isn't put
         // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
         // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
         // probe: the watch and probe lines below (costly each frame: for finding out why a part won't stay on).
@@ -1115,7 +1115,8 @@ namespace PerkeleRim.Game
             var fromAt = body.position;
             var fromTurn = body.rotation;
             var toAt = fromAt + Vector3.up * JackLift;
-            var toTurn = Quaternion.Euler(0f, fromTurn.eulerAngles.y, 0f);  // level, heading kept
+            var toTurn = fromTurn;  // as it lay, parallel to the ground under it (levelled on sloping grass, three tyres hung
+                                    // over the ground as the first touched, and the car tipped onto them)
             // By physics steps, not real time: the body moves only on those, and fewer of them than frames made it jump.
             int steps = Mathf.Max(10, Mathf.CeilToInt(JackSeconds / Time.fixedDeltaTime));
             for (int i = 1; i <= steps && car != null; i++)
@@ -1127,7 +1128,7 @@ namespace PerkeleRim.Game
                 body.MoveRotation(Quaternion.Slerp(fromTurn, toTurn, k));
                 yield return new WaitForFixedUpdate();
             }
-            log($"satsuma: full: the car jacked up {JackLift:0.00} m and levelled for its wheels (was rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0})");
+            log($"satsuma: full: the car jacked up {JackLift:0.00} m for its wheels (rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0}, as it lay)");
         }
 
         // MSC's pause (PauseClock, a Skyrim menu open) leaves the game clock at a crawl.
@@ -1147,7 +1148,7 @@ namespace PerkeleRim.Game
         // Let down onto its wheels as MSC's own wheels feel the ground (Wheel.onGroundDown, by reflection as GarageMover reads
         // it): first up, slowly, until no fitted wheel touches (a wheel still touching at the top has its spring pressed, and
         // let go there the car shot up at over 1 m/s and the battery's joint broke), then down, creeping over the last few cm,
-        // until one does (or a tyre's rim is JackSink into the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
+        // until three do (or a tyre's rim is JackSink into the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
         // from each rim) stands in. Never below where it lay.
         IEnumerable JackDown()
         {
@@ -1178,10 +1179,10 @@ namespace PerkeleRim.Game
                 touching = WheelsTouching(out fitted);
                 clear = TyreClearance(out tyres);
                 float room = j.Body.position.y - j.From.y;
-                // The first wheel to touch (level, the others are as near), crept onto; or, MSC's flag unread or late, a tyre's rim
-                // JackSink into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and
-                // let go there the car sprang up and the battery swung into the front at 1 m/s.
-                bool down = touching > 0 || (!float.IsNaN(clear) && clear <= -JackSink);
+                // Three wheels touching (a stand it can't tip off), crept onto; or, MSC's flag unread or late, a tyre's rim JackSink
+                // into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and let go there
+                // the car sprang up and the battery swung into the front at 1 m/s; let go at the first, it tipped onto the others.
+                bool down = touching >= Mathf.Min(3, fitted) && fitted > 0 || (!float.IsNaN(clear) && clear <= -JackSink);
                 if (down || room <= 0.002f) break;
                 // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
                 float dt = Time.fixedDeltaTime;
