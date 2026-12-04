@@ -128,5 +128,48 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaBuild.CamshaftTimed(360f), Is.False, "a full turn reads 360, not 0, to Combustion");
             Assert.That(SatsumaBuild.CamshaftTurns * 5, Is.GreaterThanOrEqualTo(360), "a whole round of the gear");
         }
+
+        [Test]
+        public void ValvesTurnTowardTheMiddleOfWhatValvesReads()
+        {
+            Assert.That(SatsumaBuild.ValveTarget("cyl1intake"), Is.EqualTo(7f));
+            Assert.That(SatsumaBuild.ValveTarget("cyl3exhaust"), Is.EqualTo(6f));
+            Assert.That(float.IsNaN(SatsumaBuild.ValveTarget("cyl3")), "neither: left alone");
+            Assert.That(SatsumaBuild.ValveTurn("cyl3exhaust", 6.49f), Is.EqualTo("TIGHTEN"), "TIGHTEN takes 0.3 off");
+            Assert.That(SatsumaBuild.ValveTurn("cyl1intake", 4f), Is.EqualTo("UNTIGHTEN"), "spits: opened up");
+            Assert.That(SatsumaBuild.ValveTurn("cyl1intake", 7.1f), Is.Null);
+            Assert.That(SatsumaBuild.ValveTurn("cyl3", 1f), Is.Null);
+            // Every start in the bolt's range (3 to 9) settles inside Valves' window in ValveTurns turns, never swinging past it.
+            foreach (var valve in new[] { "cyl2intake", "cyl2exhaust" })
+                for (float v = 3f; v <= 9f; v += 0.07f)
+                {
+                    float x = v;
+                    int turns = 0;
+                    string turn;
+                    while ((turn = SatsumaBuild.ValveTurn(valve, x)) != null && turns++ < SatsumaBuild.ValveTurns)
+                        x += turn == "TIGHTEN" ? -SatsumaBuild.ValveStep : SatsumaBuild.ValveStep;
+                    float t = SatsumaBuild.ValveTarget(valve);
+                    Assert.That(turn, Is.Null, $"{valve} from {v}");
+                    Assert.That(x, Is.InRange(t - 0.5f, t + 0.5f), $"{valve} from {v}");
+                }
+        }
+
+        [Test]
+        public void SparkTimingTurnsJustShortOfAdvanced()
+        {
+            Assert.That(SatsumaBuild.SparkTurn(13.1f), Is.EqualTo("CLOCKWISE"), "the starter save's: 87 % of the power");
+            Assert.That(SatsumaBuild.SparkTurn(18f), Is.EqualTo("COUNTERWISE"), "pinging");
+            Assert.That(SatsumaBuild.SparkTurn(14.6f), Is.Null);
+            for (float a = 0f; a <= 20f; a += 0.13f)
+            {
+                float x = a;
+                int turns = 0;
+                string turn;
+                while ((turn = SatsumaBuild.SparkTurn(x)) != null && turns++ < SatsumaBuild.SparkTurns)
+                    x += turn == "CLOCKWISE" ? SatsumaBuild.SparkStep : -SatsumaBuild.SparkStep;
+                Assert.That(turn, Is.Null, $"from {a}");
+                Assert.That(x, Is.InRange(14f, 15f), $"from {a}: inside Combustion's 5 to 15, never over");
+            }
+        }
     }
 }
