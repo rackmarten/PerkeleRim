@@ -508,13 +508,13 @@ namespace PerkeleRim::ModelView
     namespace
     {
         std::uint32_t litEpoch = 1;
-        // Each node Lit registered this epoch (since the last load). Measured in game: AttachObject leaves
-        // ShadowSceneNode::litGeometry empty and doesn't give a node to the lights that exist already; a light takes the
-        // registered geometry in its reach when it is added itself (a light placed later, a cell's lights as the cell
-        // loads, a lantern's when it comes back). So a node needs it once per load, also across a cell change, and calling
-        // it again would only add its shapes once more to lights added since. Not covered: a light that exists already
-        // doesn't take a registered model that moves into its reach later (a car driven or towed under a lantern stays
-        // unlit until that lantern is added again); the lights' lists are the engine's, so nothing here edits them. The
+        int           followLogged = 0;  // Follow's gathers logged (the first few)
+        // Each node Lit registered this epoch (since the last load). AttachObject (address library 99696/106330) skips a
+        // hidden node and otherwise only queues it on the scene (an object queue the engine empties next frame): then each
+        // shown shape is given to the non-shadow lights whose reach touches its bound at that moment. A light added later
+        // takes shapes in its reach itself (a light placed later, a cell's lights as the cell loads). So a node needs it
+        // once per load, also across a cell change. What a light lists afterwards is kept in step by Follow, through the
+        // engine's own light update queue: the lights' lists are the engine's, so nothing here edits them. The
         // entry holds the node, and a load moves the held nodes to a graveyard that is never emptied, so a registered node
         // is never freed (the game's destructors expect geometry it built itself), nor its address taken by a new node.
         // Main thread only.
@@ -611,6 +611,197 @@ namespace PerkeleRim::ModelView
         for (const auto& light : data.activeShadowLights) {
             count(light.get());
         }
+        return stats;
+    }
+
+    namespace
+    {
+        // Calls a_visit(light, shadow) for every active light and shadow light.
+        template <class F>
+        void ForEachLight(F&& a_visit)
+        {
+            auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+            if (!scene) {
+                return;
+            }
+            auto& data = scene->GetRuntimeData();
+            for (const auto& light : data.activeLights) {
+                if (light) {
+                    a_visit(light.get(), false);
+                }
+            }
+            for (const auto& light : data.activeShadowLights) {
+                if (light) {
+                    a_visit(static_cast<RE::BSLight*>(light.get()), true);
+                }
+            }
+        }
+
+        // The engine's reach test (BSLight's sphere test, address library 108286): the light's radius past the
+        // distance from it to the bound's edge.
+        bool Reaches(const RE::BSLight* a_light, const RE::NiBound& a_bound, float* a_distance = nullptr)
+        {
+            const auto* light = a_light->light.get();
+            if (!light) {
+                return false;
+            }
+            const float distance = light->world.translate.GetDistance(a_bound.center);
+            if (a_distance) {
+                *a_distance = distance;
+            }
+            return distance - a_bound.radius < light->GetLightRuntimeData().radius.x;
+        }
+
+        template <class F>
+        void ForEachShape(RE::NiAVObject* a_node, bool a_hidden, F&& a_visit)
+        {
+            if (!a_node) {
+                return;
+            }
+            const bool hidden = a_hidden || a_node->GetAppCulled();
+            if (auto* geometry = a_node->AsGeometry()) {
+                a_visit(geometry, hidden);
+                return;
+            }
+            if (auto* node = a_node->AsNode()) {
+                for (auto& child : node->GetChildren()) {
+                    ForEachShape(child.get(), hidden, a_visit);
+                }
+            }
+        }
+    }
+
+    std::vector<LightReach> LightsReaching(RE::NiAVObject* a_node)
+    {
+        std::vector<LightReach> out;
+        if (!a_node) {
+            return out;
+        }
+        std::unordered_set<const RE::NiAVObject*> mine;
+        ForEachShape(a_node, false, [&](RE::BSGeometry* a_shape, bool) { mine.insert(a_shape); });
+        ForEachLight([&](RE::BSLight* a_light, bool a_shadow) {
+            float distance = 0.0f;
+            if (!Reaches(a_light, a_node->worldBound, &distance)) {
+                return;
+            }
+            LightReach reach;
+            reach.name = a_light->light->name.c_str();
+            reach.radius = a_light->light->GetLightRuntimeData().radius.x;
+            reach.distance = distance;
+            reach.shadow = a_shadow;
+            reach.dynamic = a_light->dynamic;
+            reach.portalStrict = a_light->portalStrict;
+            reach.restricted = a_light->objectNode != nullptr;
+            reach.hidden = a_light->light->GetAppCulled();
+            reach.rooms = a_light->rooms.size();
+            for (const auto& shape : a_light->geomList) {
+                reach.listed += shape && mine.contains(shape.get()) ? 1 : 0;
+            }
+            out.push_back(std::move(reach));
+        });
+        return out;
+    }
+
+    namespace
+    {
+        // Queues every static light reaching a_now or a_before (optional) on ShadowSceneNode's own light update queue
+        // (address library 99707/106341): it holds the light (a reference) for the next frame, when the engine gathers
+        // that light's shapes again, as for a light just added, and empties the queue. The gather is the engine's
+        // own: it lists the shapes in reach now and drops those no longer in reach, so nothing here touches a light's
+        // list. Dynamic lights (torches, magic light, the vehicles' lamps) gather every frame anyway. The active lists
+        // are read under the scene's light queue lock, which the engine's queue pass holds while it adds and removes
+        // lights (it's recursive, so the queue's own locking nests). A light removed meanwhile is also taken off the
+        // update queue as the engine processes the removal (address library 106336). Returns how many were queued.
+        std::size_t QueueLights(const RE::NiBound& a_now, const RE::NiBound* a_before, bool a_shadowOnly = false)
+        {
+            // Only on the runtime the queue was read and tested on (Anniversary Edition, 106341). Special Edition's id
+            // (99707, by function sizes and neighbours in the address libraries) hasn't run on a 1.5.97 game, and the wrong
+            // function would crash at a vehicle's first move: there models stay lit only by the registration.
+            if (!REL::Module::IsAE()) {
+                static bool logged = false;
+                if (!logged) {
+                    logged = true;
+                    SKSE::log::info("model view: SE: moving-model relight off until verified");
+                }
+                return 0;
+            }
+            auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+            if (!scene) {
+                return 0;
+            }
+            using func_t = void (*)(RE::ShadowSceneNode*, RE::BSLight*);
+            static REL::Relocation<func_t> queue{ RELOCATION_ID(99707, 106341) };
+            RE::BSSpinLockGuard            locked(scene->GetRuntimeData().lightQueueLock);
+            std::size_t                    queued = 0;
+            ForEachLight([&](RE::BSLight* a_light, bool a_shadow) {
+                if ((a_shadow || !a_shadowOnly) && !a_light->dynamic &&
+                    (Reaches(a_light, a_now) || (a_before && Reaches(a_light, *a_before)))) {
+                    queue(scene, a_light);
+                    queued++;
+                }
+            });
+            return queued;
+        }
+
+        constexpr float kFollowMove = 16.0f;  // units a model moves (its bound's center) before its lights are gathered again
+        constexpr float kFollowJump = 1000.0f;  // a move this far since the last gather is a new placement (a call, a new anchor)
+        constexpr auto  kFollowEvery = std::chrono::milliseconds(250);  // at most this often per model
+    }
+
+    std::size_t Relight(RE::NiAVObject* a_node, bool a_shadowOnly)
+    {
+        return a_node ? QueueLights(a_node->worldBound, nullptr, a_shadowOnly) : 0;
+    }
+
+    void Follow(RE::NiAVObject* a_node, Follower& a_follower)
+    {
+        if (!a_node || a_node->GetAppCulled()) {
+            return;
+        }
+        const auto& now = a_node->worldBound;
+        if (a_follower.epoch != litEpoch) {  // shown the first time since the load, or since the follower was made
+            a_follower.epoch = litEpoch;
+            a_follower.placed = false;
+        }
+        const float moved = a_follower.placed ? now.center.GetDistance(a_follower.bound.center) : 0.0f;
+        if (a_follower.placed && !a_follower.changed && moved < kFollowMove &&
+            std::abs(now.radius - a_follower.bound.radius) < kFollowMove) {
+            return;
+        }
+        const auto clock = std::chrono::steady_clock::now();
+        if (a_follower.placed && clock - a_follower.last < kFollowEvery) {
+            return;  // asked again next frame
+        }
+        // Where it is now, grown by how far it went since the last gather (about how far it goes before the next):
+        // a car driven at a lantern is in its list by the time it gets there. A light that doesn't reach its shapes
+        // lists none of them: the gather tests each shape.
+        // A jump (called to Kumpo, drawn for a new anchor) is a new placement: only where it is now, not grown by the
+        // jump nor where it was (lights there keep its shapes, out of their reach, until they gather again).
+        const bool jumped = moved >= kFollowJump;
+        RE::NiBound reach = now;
+        reach.radius += jumped ? 0.0f : moved;
+        const auto queued = QueueLights(reach, a_follower.placed && !jumped ? &a_follower.bound : nullptr);
+        if (followLogged < 20 && queued > 0) {
+            followLogged++;
+            SKSE::log::info("model view: {} ({}) at ({:.0f},{:.0f},{:.0f}), moved {:.0f}{}: {} lights to gather it again", a_node->name.c_str(),
+                static_cast<const void*>(a_node), now.center.x, now.center.y, now.center.z, moved, a_follower.changed ? ", its shapes changed" : "", queued);
+        }
+        a_follower.bound = now;
+        a_follower.last = clock;
+        a_follower.placed = true;
+        a_follower.changed = false;
+    }
+
+    ShapeStats Shapes(RE::NiAVObject* a_node)
+    {
+        ShapeStats stats;
+        ForEachShape(a_node, false, [&](RE::BSGeometry* a_shape, bool a_hidden) {
+            stats.shapes++;
+            stats.hidden += a_hidden ? 1 : 0;
+            auto* shader = static_cast<RE::BSShaderProperty*>(a_shape->GetGeometryRuntimeData().shaderProperty.get());
+            stats.noLightData += !shader || !shader->lightData ? 1 : 0;
+            stats.given += a_shape->GetFlags().any(RE::NiAVObject::Flag::kRenderUse) ? 1 : 0;
+        });
         return stats;
     }
 

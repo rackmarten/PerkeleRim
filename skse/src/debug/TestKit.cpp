@@ -2,6 +2,7 @@
 #include "debug/TestKit.h"
 
 #include "Ini.h"
+#include "collision/CollisionSampler.h"
 #include "coords.h"
 #include "debug/HitTest.h"
 #include "fuel/Fuel.h"
@@ -45,7 +46,7 @@ namespace PerkeleRim::TestKit
         constexpr float kModelQuiet = 8.0f;    // seconds without a ModelChunk: MSC has sent its models (gaps measured up to 4.7 s)
         constexpr float kModelWait = 60.0f;    // and ready anyway after this long standing
         constexpr float kHandAgain = 5.0f;     // seconds between handovers asked for while play mode hasn't done it
-        constexpr std::uint32_t kWhirlwindSprint = 0x2F7BA;  // Skyrim.esm's shout (pr.shout's default)
+        constexpr std::uint32_t kWhirlwindSprint = Shout::kWhirlwindSprint;  // pr.shout's default
 
         bool g_active = false;
         bool g_exiting = false;  // the process is tearing down: the game can't be driven any more
@@ -711,6 +712,9 @@ namespace PerkeleRim::TestKit
                             }
                             *sentAt = a_call.Seconds();
                             SKSE::log::info("test kit: told MSC the player shouted {:08X}, {} words", message.shout, message.words);
+                            if (message.shout == Shout::kWhirlwindSprint) {
+                                CollisionSampler::Dash(RE::PlayerCharacter::GetSingleton());  // as Combat does
+                            }
                         }
                         if (a_call.Seconds() - *sentAt < seconds) {
                             return std::nullopt;
@@ -1177,6 +1181,50 @@ namespace PerkeleRim::TestKit
                         { "duplicates", static_cast<double>(lights.duplicates) }, { "stale", static_cast<double>(lights.stale) },
                         { "attaches", static_cast<double>(lights.attaches) }, { "registered", static_cast<double>(lights.registered) },
                         { "covered", static_cast<double>(lights.covered) } };
+                });
+
+            const auto drawnNode = [](Call& a_call) {
+                const auto id = VehicleId(a_call.Text("vehicle"));
+                auto*      node = VehicleView::Node(id);
+                if (!node) {
+                    throw Error(std::format("the {} isn't drawn in Skyrim now", kVehicles[id - 1]));
+                }
+                return node;
+            };
+
+            SkseTestKit::AddCommand("pr.lit.who", "[vehicle]",
+                "Which of Skyrim's lights reach a drawn vehicle (van by default) and how many of its shapes each lists: lightsCount, listingLights "
+                "(those listing any), and each one's name, radius, distance, shadow, dynamic, portalStrict, restricted, hidden, rooms, listed; the "
+                "vehicle's shapes (hiddenShapes, noLightData, given: marked kRenderUse by the engine), its bound, whether it's hidden and the node "
+                "it hangs in",
+                [drawnNode](Call& a_call) -> Json {
+                    auto*      node = drawnNode(a_call);
+                    JsonArray   lights;
+                    std::size_t listing = 0;
+                    for (const auto& reach : ModelView::LightsReaching(node)) {
+                        listing += reach.listed > 0 ? 1 : 0;
+                        lights.push_back(JsonObject{ { "name", reach.name }, { "radius", reach.radius }, { "distance", reach.distance },
+                            { "shadow", reach.shadow }, { "dynamic", reach.dynamic }, { "portalStrict", reach.portalStrict },
+                            { "restricted", reach.restricted }, { "hidden", reach.hidden }, { "rooms", static_cast<double>(reach.rooms) },
+                            { "listed", static_cast<double>(reach.listed) } });
+                    }
+                    const auto shapes = ModelView::Shapes(node);
+                    const auto& bound = node->worldBound;
+                    auto*       parent = node->parent;
+                    return JsonObject{ { "lightsCount", static_cast<double>(lights.size()) }, { "listingLights", static_cast<double>(listing) },
+                        { "lights", std::move(lights) },
+                        { "shapes", static_cast<double>(shapes.shapes) }, { "hiddenShapes", static_cast<double>(shapes.hidden) },
+                        { "noLightData", static_cast<double>(shapes.noLightData) }, { "given", static_cast<double>(shapes.given) },
+                        { "bound", JsonArray{ bound.center.x, bound.center.y, bound.center.z, bound.radius } },
+                        { "hidden", node->GetAppCulled() },
+                        { "parent", parent ? std::format("{} ({})", parent->name.c_str(), parent->GetRTTI() ? parent->GetRTTI()->name : "?") : "none" } };
+                });
+
+            SkseTestKit::AddCommand("pr.lit.relight", "[vehicle] [shadow=1]",
+                "Queues every static light reaching a drawn vehicle (shadow lights only with shadow=1) for the engine to gather its shapes "
+                "again next frame, as ModelView::Follow does once it moves (ModelView::Relight); answers how many",
+                [drawnNode](Call& a_call) -> Json {
+                    return JsonObject{ { "queued", static_cast<double>(ModelView::Relight(drawnNode(a_call), a_call.Flag("shadow"))) } };
                 });
 
             // pr.teimo: Teimo's feet, facing the way his model does, his drawn model as the root.

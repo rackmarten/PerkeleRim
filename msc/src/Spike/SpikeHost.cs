@@ -1325,7 +1325,7 @@ namespace PerkeleRim.Spike
                         ToolSpike.Jack(lines[0].Trim().Substring(4).Trim());
                         break;
                     case "hoist":  // "hoist block": the loose block set under the empty hook, or the hoist rolled over it in the car; "hoist CarMotorPivot": the hoist rolled so the block on its hook hangs over its place in the car
-                        ToolSpike.Hoist(lines[0].Trim().Substring(5).Trim());
+                        ToolSpike.Hoist(lines[0].Trim().Substring(5).Trim(), this);
                         break;
                     case "goto":  // "goto chair_pub 2" puts the player 1 m above the first object with that name (inactive ones too)
                         Goto(lines[0].Trim().Substring(4).Trim());
