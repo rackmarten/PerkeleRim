@@ -32,8 +32,16 @@ namespace PerkeleRim
         // its clutch input, so that is a partly let-out clutch), not the revs sagging to the floor. A step in the bay's
         // floor stopped the built Satsuma at 8 km/h in first gear about half the time; letting the revs sag, it stalled.
         // Only while it loses speed: slipping at any crawl, it held the revs up and crept at 4 km/h on a flat road.
+        // Setting off (LaunchSeconds after the shift) it slips the clutch the same way even gaining speed: on the starter
+        // save's freshly built Satsuma (idling at about 875) the revs fell from 2400 to nothing in the first metre of a
+        // launch on the road, still gaining speed, so the rule above never came in.
         public const float SlipBelow = 5f;
         public const float SlipRpm = 1700f;
+        public const float LaunchSeconds = 5f;
+        // km/h over the speed asked for at which it brakes. Creeping, a player holds the speed down the ramp: coasting
+        // down it on the BrakeOver alone, the built Satsuma reached the ramp's foot at 10 to 13 km/h instead of 8 and
+        // stalled where the deck meets the road and the road rises again.
+        public const float BrakeOver = 5f, CreepBrakeOver = 2f;
 
         public struct Step
         {
@@ -59,10 +67,11 @@ namespace PerkeleRim
             return d;
         }
 
-        // The keys to hold this frame toward waypoint (tx, ty), the last one when last; speed in km/h. creep: as a player
-        // creeps in first, gas up to the speed asked for and off above it, never the full-gas climb with the clutch slipped
-        // (the check that the way out of the garage has no step a creeping car stalls on). At idle alone MSC's clutch doesn't
-        // take up: in first, clutch out, the built Satsuma stood still at 950 rpm.
+        // The keys to hold this frame toward waypoint (tx, ty), the last one when last; speed in km/h. creep: holds the
+        // speed down a slope too, braking a little over it (CreepBrakeOver), as a player creeping out of the garage would.
+        // A step on the way shows as a wheel off the ground (AutoDrive logs it), not as a stall: creeping without ever
+        // slipping the clutch, lifting off at 8 km/h in first let the engine braking take the starter save's Satsuma
+        // (idling at 875) down to a crawl it couldn't pull out of on the flat floor.
         public static List<int> Keys(Step s, float tx, float ty, bool last, float speed, bool creep = false)
         {
             var keys = new List<int>();
@@ -89,11 +98,11 @@ namespace PerkeleRim
             float want = speed;
             if (last && distance < SlowFor) want = Math.Min(want, Crawl);
             if (Math.Abs(turn) > 60f) want = Math.Min(want, Crawl);  // a sharp corner, or turning round
-            bool climbing = !creep && s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && s.Accel < 0f;
+            bool climbing = s.Rpm > 0f && s.Speed < SlipBelow && s.Speed < want - 1f && (s.Accel < 0f || s.SinceShift < LaunchSeconds);
             bool slip = climbing && s.Rpm < SlipRpm;
             if (s.SinceShift < ClutchOutSeconds || dying || slip) keys.Add(Clutch);  // let out after the shift; slipped climbing; down about to stall
             if (s.Speed < want || lugging || climbing) keys.Add(Throttle);
-            else if (s.Speed > want + 5f) keys.Add(Brake);
+            else if (s.Speed > want + (creep ? CreepBrakeOver : BrakeOver)) keys.Add(Brake);
             return keys;
         }
 

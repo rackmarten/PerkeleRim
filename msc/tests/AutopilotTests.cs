@@ -84,24 +84,34 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void CreepingItNeverSlipsTheClutch()
+        public void CreepingItBrakesALittleOverTheSpeed()
         {
-            // Slow, losing speed, under the slip revs (a step): a creep gives gas as a player would, but doesn't slip the clutch.
-            var s = Rolling(0f, 2f);
-            s.Rpm = 1200f;
-            s.Accel = -2f;
-            var keys = Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true);
-            Assert.That(keys, Does.Contain(Autopilot.Throttle));
-            Assert.That(keys, Does.Not.Contain(Autopilot.Clutch), "no slipping");
-            // Over the speed asked for: off the gas; well over it (down the ramp): the brake.
-            s.Speed = 9f;
+            // Over the speed asked for: off the gas; a little more (rolling down the ramp): the brake, sooner than without creep.
+            var s = Rolling(0f, 9f);
+            s.Rpm = 1800f;
             Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Not.Contain(Autopilot.Throttle));
-            s.Speed = 15f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Not.Contain(Autopilot.Brake));
+            s.Speed = 11f;
             Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Brake));
-            // About to stall: the clutch down, as without creep.
-            s.Speed = 1f;
-            s.Rpm = 300f;
-            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Clutch));
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f), Does.Not.Contain(Autopilot.Brake));
+        }
+
+        [Test]
+        public void LaunchingItSlipsTheClutchWhileTheRevsSagEvenGainingSpeed()
+        {
+            var s = Rolling(0f, 1.5f);
+            s.SinceShift = 2f;
+            s.Rpm = 1200f;
+            s.Accel = 1f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "slipped, the revs held up");
+            s.Rpm = 2000f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch), "let out above SlipRpm");
+            // Long after the launch, gaining speed: no slipping (it would crawl on it).
+            s.Rpm = 1200f;
+            s.SinceShift = 30f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch));
         }
 
         [Test]
