@@ -279,6 +279,11 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
+            if (satsumaParts.Busy && what != "here" && what != "")
+            {
+                log($"satsuma: still building, \"satsuma {what}\" not started");  // two at once take the hand and the parts from each other
+                return;
+            }
             switch (what)
             {
                 case "here":
@@ -308,6 +313,7 @@ namespace PerkeleRim.Game
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
+            if (satsumaParts.Busy) { log("satsuma: still building, fit not started"); return; }
             StartCoroutine(satsumaParts.Assemble(triggers));
         }
         public void DumpParticles() => particles.Dump();

@@ -283,6 +283,10 @@ namespace PerkeleRim.Game
             side = -1;
             forward = 0f;
             var filler = car != null ? car.Find("LOD/FuelFiller") : null;
+            // The Satsuma's isn't on its LOD: it comes with its fuel tank pipe (MiscParts/fuel tank pipe(xxxxx)/FuelFiller).
+            if (filler == null && car != null)
+                foreach (var t in car.GetComponentsInChildren<Transform>())
+                    if (t.name == "FuelFiller") { filler = t; break; }
             if (filler == null) return false;
             var local = car.InverseTransformPoint(filler.position);
             side = local.x >= 0f ? 1 : -1;
@@ -517,11 +521,12 @@ namespace PerkeleRim.Game
         }
 
         // Pulls the parking brake the way its lever does (Dashboard/ParkingBrake :: Use, docs/FSM_MAP.md):
-        // the van's knob all the way out (KnobPos 0.1, which its Brake FSM reads every frame), the
+        // the van's knob all the way out (KnobPos 0.1, which its Brake FSM reads every frame), the Satsuma's lever all
+        // the way up (its KnobPos, 0 to 20, as its INCREASE state leaves it; that its Brake FSM reads it is unverified), the
         // Kekmet's lever flipped by MSC's own Flip state when it is off. Says what it did, for the log.
         string ParkingBrake()
         {
-            var lever = car != null ? (car.Find("LOD/Dashboard/ParkingBrake") ?? car.Find("Dashboard/ParkingBrake")) : null;
+            var lever = BrakeLever();
             PlayMakerFSM use = null;
             if (lever != null)
                 foreach (var f in lever.GetComponents<PlayMakerFSM>())
@@ -530,8 +535,9 @@ namespace PerkeleRim.Game
             var knob = use.FsmVariables.FindFsmFloat("KnobPos");
             if (knob != null)
             {
-                knob.Value = 0.1f;
-                return "pulled";
+                // The van's knob pulls out to 0.1; the Satsuma's lever goes up to 20 (its INCREASE state's FloatClamp).
+                knob.Value = lever.name == SatsumaLever ? KnobMax(use, 20f) : 0.1f;
+                return $"pulled ({knob.Value:0.##})";
             }
             var on = use.FsmVariables.FindFsmBool("Brake");
             if (on == null) return "unknown";
@@ -542,16 +548,45 @@ namespace PerkeleRim.Game
             return "flipped on";
         }
 
-        // Lets the parking brake off the way its lever does, for the test kit's driver (AutoDrive): the van's knob
-        // pushed in (KnobPos 0), a lever with a Brake bool (the Kekmet's; the Satsuma's handbrake lever, below its
-        // HandBrake, likely the same) flipped by MSC's own Flip state when it is on. Says what it did, for the log.
-        public string ReleaseParkingBrake()
+        const string SatsumaLever = "handbrake lever";
+
+        // The parking brake's lever: the van's and the Kekmet's on their dashboard, the Satsuma's on its handbrake part
+        // (MiscParts/HandBrake/handbrake(xxxxx)/handbrake lever), there once that is fitted.
+        Transform BrakeLever()
         {
-            if (car == null) return "no vehicle";
+            if (car == null) return null;
             var lever = car.Find("LOD/Dashboard/ParkingBrake") ?? car.Find("Dashboard/ParkingBrake");
             if (lever == null)
                 foreach (var t in car.GetComponentsInChildren<Transform>(false))
-                    if (t.name == "handbrake lever") { lever = t; break; }
+                    if (t.name == SatsumaLever) { lever = t; break; }
+            return lever;
+        }
+
+        // The highest a lever's KnobPos goes (a FloatClamp on it), or fallback when none is readable.
+        static float KnobMax(PlayMakerFSM use, float fallback)
+        {
+            float max = float.NaN;
+            try
+            {
+                foreach (var state in use.FsmStates)
+                    foreach (var action in state.Actions ?? new HutongGames.PlayMaker.FsmStateAction[0])
+                    {
+                        var clamp = action as HutongGames.PlayMaker.Actions.FloatClamp;
+                        if (clamp == null || clamp.floatVariable == null || clamp.floatVariable.Name != "KnobPos" || clamp.maxValue == null) continue;
+                        if (float.IsNaN(max) || clamp.maxValue.Value > max) max = clamp.maxValue.Value;
+                    }
+            }
+            catch (Exception) { }  // actions not loaded
+            return float.IsNaN(max) || max <= 0f ? fallback : max;
+        }
+
+        // Lets the parking brake off the way its lever does, for the test kit's driver (AutoDrive): the van's knob
+        // pushed in (KnobPos 0; the Satsuma's handbrake lever too, below its handbrake part), a lever with a Brake bool (the
+        // Kekmet's) flipped by MSC's own Flip state when it is on. Says what it did, for the log.
+        public string ReleaseParkingBrake()
+        {
+            if (car == null) return "no vehicle";
+            var lever = BrakeLever();
             PlayMakerFSM use = null;
             if (lever != null)
                 foreach (var f in lever.GetComponents<PlayMakerFSM>())

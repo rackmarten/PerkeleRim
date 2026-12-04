@@ -5,8 +5,10 @@
     Satsuma brought in front of Kumpo bare, as the starter save has it, then half built through MSC's own assembly) and
     copies MSC's own views of it (PerkeleRim_shot_bare.png, PerkeleRim_shot_half.png) and MSC's log next to Skyrim's
     pictures in out/<time>-satsuma/, as msc-bare.png and msc-half.png beside bare-kumpo.png and half-kumpo.png. A session
-    this script started is stopped at the end (-Keep leaves it up); MSC is closed without saving, so the parts put on
-    never reach its save. Run it in a fresh session: a session's Satsuma stays half built.
+    this script started is stopped at the end (-Keep leaves it up). A session it starts plays a copy of the starter MSC
+    save (launcher/saves/MSC, as %LOCALAPPDATA%\PerkeleRim\msc-saves\satsuma-fresh, scripts/satsuma-garage-test.ps1's;
+    PERKELERIM_MSC_SAVE when set names another), so the player's own save is kept aside and put back at the stop
+    whatever MSC writes meanwhile. Run it in a fresh session: a session's Satsuma stays half built.
     -Full runs scenarios/satsuma-full.json instead (the stock car built and bolted, its engine and wheels in, checked through MSC's database,
     then moved) into out/<time>-satsuma-full/, with MSC's view as msc-full.png.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
@@ -32,15 +34,32 @@ $views = if ($Full) { @('full') } else { @('bare', 'half') }
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
+$setSave = $false
+if (-not $env:PERKELERIM_MSC_SAVE) {
+    $fresh = Join-Path $env:LOCALAPPDATA 'PerkeleRim\msc-saves\satsuma-fresh'
+    if (-not (Test-Path (Join-Path $fresh 'defaultES2File.txt'))) {
+        New-Item -ItemType Directory -Force $fresh | Out-Null
+        Copy-Item (Join-Path $RepoRoot 'launcher/saves/MSC/*') $fresh
+        Write-Host "Made the fresh MSC save in $fresh."
+    }
+    $env:PERKELERIM_MSC_SAVE = 'satsuma-fresh'
+    $setSave = $true  # taken off again at the end: in an interactive shell it would outlive the script
+}
 
 $json = & $skytest session -Json -WaitForLock $WaitForLock
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($LASTEXITCODE) {
+    $failed = $LASTEXITCODE
+    if ($setSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
+    exit $failed
+}
 $session = $json | ConvertFrom-Json
 $ours = -not $session.Reused
 Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
 $code = 1
 try {
     $ranAt = Get-Date
+    $mscLog = Join-Path $msc 'output_log.txt'
+    $logFrom = if (Test-Path $mscLog) { @(Get-Content $mscLog).Count } else { 0 }  # a reused session's MSC log has earlier runs in it
     & $skytest run $file -Timeout $TimeoutSeconds
     $code = $LASTEXITCODE
     $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$scenario" -ErrorAction SilentlyContinue |
@@ -54,9 +73,15 @@ try {
         $log = Join-Path $msc 'output_log.txt'
         if (Test-Path $log) { Copy-Item -Force $log (Join-Path $run.FullName 'msc.log') }
         Get-Content (Join-Path $msc 'output_log.txt') -ErrorAction SilentlyContinue | Select-String 'PerkeleRim: satsuma: ' | Select-Object -Last 30 | ForEach-Object { $_.Line }
+        # The joint watch: a fitted part whose joint broke, what hit it, and parts that came off (none in a good build).
+        $joints = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
+            Select-String 'PerkeleRim: satsuma: .*(joint broke|hit before its joint|came off the car|switched off on the car)' | ForEach-Object { $_.Line })
+        Write-Host "Joint watch: $(if ($joints) { "$($joints.Count) lines" } else { 'no joint broke, nothing came off' })"
+        $joints | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }
         Write-Host "Results and pictures: $($run.FullName)"
     }
 } finally {
     if (($ours -and -not $Keep) -or $code -eq 2) { & $skytest stop }
+    if ($setSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
 }
 exit $code

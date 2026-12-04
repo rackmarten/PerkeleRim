@@ -29,6 +29,8 @@ namespace PerkeleRim.Game
     // On every part satsuma full puts on: logs its joint breaking (Unity's OnJointBreak) with the force, and its coming
     // off the car or MSC switching it off, each once, with the time and what full was doing then (Doing). Parts that
     // fell off after going on (the seats, the bootlid, the rear bumper, a fender, all in one build) say what shoved them.
+    // What hit it last (Unity's OnCollisionEnter on its body) goes with a break into the log, from the frame after (a step's
+    // collisions may come after its joint breaks), with the car body's speed then.
     public class JointBreakLog : MonoBehaviour
     {
         public Action<string> Log;
@@ -39,21 +41,58 @@ namespace PerkeleRim.Game
 
         string When => $"t={Time.realtimeSinceStartup:0.0}, full {(Doing != null ? Doing() : "?")}";
 
+        const int Hits = 6;
+        readonly string[] hitWhat = new string[Hits];
+        readonly float[] hitAt = new float[Hits];
+        int hitNext;
+        float brokeAt = -1f;
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (c == null || c.collider == null) return;
+            var other = c.collider;
+            var body = other.attachedRigidbody;
+            hitWhat[hitNext] = $"{other.name}{(body != null && body.transform != other.transform ? " of " + body.name : "")}" +
+                $"{(Car != null && other.transform.IsChildOf(Car) ? " (on the car)" : "")} at {c.relativeVelocity.magnitude:0.0} m/s";
+            hitAt[hitNext] = Time.realtimeSinceStartup;
+            hitNext = (hitNext + 1) % Hits;
+        }
+
         void OnJointBreak(float force)
         {
+            brokeAt = Time.realtimeSinceStartup;
             if (Log != null) Log($"satsuma: {name}: its joint broke at {force:0} ({When})");
         }
 
         void Update()
         {
+            Report();
             if (Car != null && transform.IsChildOf(Car)) { onCar = true; return; }
             if (off || Car == null || !onCar) return;
             off = true;
             if (Log != null) Log($"satsuma: {name}: came off the car ({When})");
         }
 
+        void Report()
+        {
+            if (brokeAt >= 0f && Log != null)
+            {
+                var hits = new List<string>();
+                for (int i = 0; i < Hits; i++)
+                {
+                    int k = (hitNext + i) % Hits;
+                    if (hitWhat[k] != null && brokeAt - hitAt[k] <= 1f) hits.Add($"{hitWhat[k]} ({hitAt[k] - brokeAt:+0.00;-0.00} s)");
+                }
+                var car = Car != null ? Car.GetComponent<Rigidbody>() : null;
+                Log($"satsuma: {name}: hit before its joint broke: {(hits.Count == 0 ? "nothing" : string.Join(", ", hits.ToArray()))}" +
+                    $"{(car != null ? $"; the car {car.velocity.magnitude:0.00} m/s, {car.angularVelocity.magnitude:0.00} rad/s{(car.isKinematic ? ", kinematic" : "")}" : "")}");
+                brokeAt = -1f;
+            }
+        }
+
         void OnDisable()
         {
+            Report();  // MSC switched it off the frame its joint broke: said now, not when it next comes on
             if (off || Car == null || Log == null || !onCar) return;
             off = true;
             Log($"satsuma: {name}: switched off on the car ({When})");
@@ -493,7 +532,8 @@ namespace PerkeleRim.Game
         // are the car's and the loose parts' (CARPARTS), so the engine is built on its block before the block goes in.
         // Stock only: the aftermarket choice of a place that has a stock one stays empty (SatsumaModel), and a part
         // comes only from MSC's home or Skyrim's island (the bay), never a shop's or the junkyard's.
-        // The car stays where it is (on its stand or its wheels). A part that went on and fell off again isn't put
+        // The car stays where it is (on its stand or on the ground), but for the wheels: those go on together with it
+        // jacked up as it lay, and it is let down onto them (JackUp, JackDown). A part that went on and fell off again isn't put
         // on twice (SatsumaBuild), so the build always ends; it logs every empty place and why. leaveLoose: every
         // bolt turned all the way out again at the end, the parts still on (for testing the bolting).
         // probe: the watch and probe lines below (costly each frame: for finding out why a part won't stay on).
@@ -501,8 +541,17 @@ namespace PerkeleRim.Game
         public IEnumerator AssembleAll(bool leaveLoose = false, bool probe = false, bool withEngine = true)
         {
             probing = probe;
-            return Building(AssembleAllSteps(leaveLoose, withEngine));
+            return Building(Guarded(AssembleAllSteps(leaveLoose, withEngine)));
         }
+
+        IEnumerator Guarded(IEnumerator steps)
+        {
+            try { while (steps.MoveNext()) yield return steps.Current; }
+            finally { LetGoOfJack(); }
+        }
+
+        // A build (or bare) is running: a second one at once would take the hand and the parts from it.
+        public bool Busy => Time.realtimeSinceStartup - buildingAt < 1f;
 
         bool probing;
 
@@ -622,6 +671,7 @@ namespace PerkeleRim.Game
             int pass = 0, turned = 0;
             engineIn = !withEngine;  // left out: as if in, so it's never tried
             engineTries = 0;
+            camshaftTried = false;
             awayStock = null;
             loggedAway.Clear();
             var stuck = new HashSet<int>();
@@ -634,9 +684,12 @@ namespace PerkeleRim.Game
                 entryPlaces.TryGetValue(entry, out n);
                 entryPlaces[entry] = n + 1;
             }
+            bool wheelsAnyway = false;  // a pass with nothing else to do lets the wheels on one by one
+            jack = null;
             while (++pass <= MaxPasses && car != null)
             {
                 buildPass = pass;
+                bool wheelsWaited = false;
                 Doing($"pass {pass}, choosing places");
                 var near = own;
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
@@ -651,12 +704,23 @@ namespace PerkeleRim.Game
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
                     int id = fsm.GetInstanceID();
                     if (!build.ShouldTry(id) || stuck.Contains(id) || HasItsPart(fsm)) continue;
-                    if (Array.IndexOf(LastPlaces, fsm.name) >= 0) continue;  // after every pass (below)
                     var waits = WaitsFor(fsm);
                     if (waits == null) { var ownPart = ThisPart(fsm); string first; if (ownPart != null && heldBy.TryGetValue(ownPart, out first)) waits = first; }
                     if (waits == null && fsm.name == CamshaftChainPlace && !CamshaftGearBolted(fsm)) waits = "the camshaft gear on and bolted, to time it";
+                    if (waits == null && fsm.name == TimingCoverPlace)
+                    {
+                        var chainPlace = places.Find(f => f != null && f.name == CamshaftChainPlace && f.gameObject.activeInHierarchy);
+                        if (chainPlace != null && !HasItsPart(chainPlace) && !CamshaftTimed(chainPlace) && !camshaftTried) waits = "the camshaft timed (the cover closes in its gear)";
+                    }
+                    bool wheel = fsm.name.StartsWith(WheelPlace, StringComparison.Ordinal);
+                    if (waits == null && wheel && !wheelsAnyway && !WheelsReady(places))
+                    {
+                        waits = "every wheel's brake on and bolted, to fit the four on one lift";
+                        wheelsWaited = true;
+                    }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
-                    if (fsm.name == CamshaftChainPlace) foreach (var step in TimeCamshaft(fsm)) yield return step;
+                    if (wheel && jack == null) foreach (var step in JackUp()) yield return step;
+                    if (fsm.name == CamshaftChainPlace && !CamshaftTimed(fsm)) foreach (var step in TimeCamshaft(fsm)) yield return step;
                     if (Array.IndexOf(BoltUpFirst, fsm.name) >= 0)
                     {
                         var before = new int[2];
@@ -672,11 +736,30 @@ namespace PerkeleRim.Game
                     if (t.Outcome == SatsumaBuild.Outcome.On && probing)
                         fitted.Add(new Fitted { Trigger = fsm, Part = t.Part, At = Time.realtimeSinceStartup, Pass = pass });
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
+                    // A part MSC hangs on a joint (the fenders, the bumpers, the bootlid, the doors, the seats) holds by its
+                    // InitialAttachForce until its bolts are in: 200 for a fender, which broke as its own mudflap went on
+                    // and the next parts went on beside it. Bolted up at once, as a player does before going on (BoltCheck
+                    // then holds it at 100 a turn of tightness).
+                    if (t.Outcome == SatsumaBuild.Outcome.On && t.Part != null && t.Part.GetComponent<Joint>() != null)
+                    {
+                        var itsBolts = new List<Bolt>();
+                        AddBolts(t.Part, null, itsBolts);
+                        var counts = new int[2];
+                        foreach (var step in Turn(itsBolts, "TIGHTEN", counts)) yield return step;
+                        turned += counts[0];
+                    }
                 }
                 if (car == null) break;  // a load mid-pass
                 var bolts = new int[2];
                 foreach (var step in Turn(Bolts(carparts, near), "TIGHTEN", bolts)) yield return step;
                 turned += bolts[0];
+                // The camshaft timed as soon as its gear is bolted, not when its chain's turn comes: the timing cover went on
+                // over the gear in between (the chain waiting for its own parts), and the gear's bolt then turned it no more.
+                foreach (var chainPlace in places)
+                    if (chainPlace != null && chainPlace.name == CamshaftChainPlace && chainPlace.gameObject.activeInHierarchy && !HasItsPart(chainPlace)
+                        && CamshaftGearBolted(chainPlace) && !CamshaftTimed(chainPlace))
+                        foreach (var step in TimeCamshaft(chainPlace)) yield return step;
+                if (jack != null) foreach (var step in JackDown()) yield return step;  // the wheels on and their nuts in
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
                 if (!engineIn && engineTries < MaxEngineTries)
                 {
@@ -687,30 +770,18 @@ namespace PerkeleRim.Game
                     bolts[0] += engine[1];
                     if (engine[0] == 1) { engineIn = true; on++; }  // hung on the car: what goes on the engine comes next pass
                 }
-                if (on == 0 && bolts[0] == 0) break;  // nothing went on and nothing new got bolted: nothing more will
-            }
-            if (car == null) yield break;
-            // The places fitted once everything else is on (LastPlaces), as a player would.
-            {
-                var loosePart = LooseParts(own);
-                foreach (var fsm in Places(carparts, own))
+                if (on == 0 && bolts[0] == 0)  // nothing went on and nothing new got bolted: nothing more will
                 {
-                    if (fsm == null || !fsm.gameObject.activeInHierarchy || Array.IndexOf(LastPlaces, fsm.name) < 0 || HasItsPart(fsm)) continue;
-                    var wanted = Wanted(fsm);
-                    if (wanted == null || Loose(loosePart, wanted) == null) continue;
-                    int id = fsm.GetInstanceID();
-                    var waits = WaitsFor(fsm);
-                    if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
-                    var t = new Try();
-                    foreach (var step in Put(fsm, pivot, t, loosePart)) yield return step;
-                    build.Tried(id, t.Outcome, t.State != null ? "its FSM in " + t.State : null);
+                    if (!wheelsWaited || wheelsAnyway) break;
+                    wheelsAnyway = true;  // but a wheel waited for another's brake that never came: each on its own then
                 }
-                if (car == null) yield break;
-                var last = new int[2];
-                foreach (var step in Turn(Bolts(carparts, own), "TIGHTEN", last)) yield return step;
-                if (car == null) yield break;
-                log($"satsuma: full, last: {last[0]} bolts tightened");
             }
+            if (jack != null) foreach (var step in JackDown()) yield return step;  // a build ended with the car up
+            if (car == null) yield break;
+            foreach (var step in TuneValves()) yield return step;
+            if (car == null) yield break;
+            foreach (var step in TimeSpark()) yield return step;
+            if (car == null) yield break;
             if (leaveLoose)
             {
                 var bolts = new int[2];
@@ -943,6 +1014,8 @@ namespace PerkeleRim.Game
         // (SatsumaBuild.CamshaftTimed). Set the player's way once the gear is bolted on, before its chain goes on: the starter save's gear sat
         // at 95, and the engine ran half a second before the worn-through rocker shaft shut it off.
         const string CamshaftChainPlace = "trigger_timing chain";
+        const string TimingCoverPlace = "trigger_timing cover";
+        bool camshaftTried;  // this build: a cover waits for one try, not for a timing that never comes
 
         // The chain's place sits on the gear, so it takes the chain while the gear still lies loose (the first try put the
         // chain on there, and the gear went on after it, untimed): it waits for the gear on the camshaft and bolted.
@@ -963,8 +1036,16 @@ namespace PerkeleRim.Game
             return entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
         }
 
+        static bool CamshaftTimed(PlayMakerFSM chainPlace)
+        {
+            var data = CamshaftGearData(chainPlace);
+            var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
+            return angle != null && SatsumaBuild.CamshaftTimed(angle.Value);
+        }
+
         IEnumerable TimeCamshaft(PlayMakerFSM chainPlace)
         {
+            camshaftTried = true;  // whatever comes of it: the cover waits for one try, never for good
             var gear = chainPlace.transform.parent;
             var data = CamshaftGearData(chainPlace);
             var angle = data != null ? data.FsmVariables.FindFsmFloat("Angle") : null;
@@ -991,21 +1072,268 @@ namespace PerkeleRim.Game
                 : $"satsuma: full: camshaft gear still at {angle.Value} after {turns} turns of its bolt (from {from}): the engine won't run long");
         }
 
+        // The wheels go on together, the car up on a jack, as a player fits them: each fitted onto a car lying on its
+        // belly found the ground under it and the suspension threw that corner up at once (the car turning at over 1
+        // rad/s), and the battery's joint broke as the last went on. So a wheel waits until every empty wheel place's
+        // brake is on and bolted (WaitsFor), then the car is lifted as it lay and held (JackUp) while they go on and their
+        // nuts are turned in, and let down onto them (JackDown).
+        const string WheelPlace = "TriggerWheel";
+        const float JackLift = 0.35f;     // m: a bare body's wheels hang free of the ground at that
+        const float JackSeconds = 2f;     // up, eased in and out: what hangs on the body follows by its joints (the battery's
+                                          // held at about 400: a lift from rest to 0.66 m/s in one step broke it)
+        const float JackAccel = 0.5f;     // m/s2 down, and down to rest
+        const float JackSpeed = 0.25f;    // m/s down at most
+        const float JackSink = 0.03f;     // m: a rim's tyre this far into the ground by its raycast stops the descent too
+        const float JackCreep = 0.03f;    // m/s down over the last stretch (the battery's joint, 400 until its cables are
+                                          // bolted, broke as the car dropped the last 1.8 cm onto its springs)
+        const float StockTireRadius = 0.2715f;  // the wheel places' TireRadius for the stock rim
+
+        sealed class Jack
+        {
+            public Rigidbody Body;
+            public Vector3 From;  // where it lay
+        }
+        Jack jack;
+
+        bool WheelsReady(List<PlayMakerFSM> places)
+        {
+            foreach (var f in places)
+                if (f != null && f.gameObject.activeInHierarchy && f.name.StartsWith(WheelPlace, StringComparison.Ordinal) && !HasItsPart(f) && WaitsFor(f) != null)
+                    return false;
+            return true;
+        }
+
+        IEnumerable JackUp()
+        {
+            var body = car != null ? car.GetComponent<Rigidbody>() : null;
+            if (body == null || body.isKinematic) yield break;  // held already (the bay's stand): nothing to lift
+            Doing("jacking the car up for its wheels");
+            while (Paused && car != null) yield return null;  // MSC's pause: a physics step every few minutes
+            if (car == null) yield break;
+            jack = new Jack { Body = body, From = body.position };
+            body.isKinematic = true;
+            var fromAt = body.position;
+            var fromTurn = body.rotation;
+            var toAt = fromAt + Vector3.up * JackLift;
+            var toTurn = fromTurn;  // as it lay, parallel to the ground under it (levelled on sloping grass, three tyres hung
+                                    // over the ground as the first touched, and the car tipped onto them)
+            // By physics steps, not real time: the body moves only on those, and fewer of them than frames made it jump.
+            int steps = Mathf.Max(10, Mathf.CeilToInt(JackSeconds / Time.fixedDeltaTime));
+            for (int i = 1; i <= steps && car != null; i++)
+            {
+                while (Paused && car != null) yield return null;
+                if (car == null) yield break;
+                float k = Mathf.SmoothStep(0f, 1f, i / (float)steps);
+                body.MovePosition(Vector3.Lerp(fromAt, toAt, k));
+                body.MoveRotation(Quaternion.Slerp(fromTurn, toTurn, k));
+                yield return new WaitForFixedUpdate();
+            }
+            log($"satsuma: full: the car jacked up {JackLift:0.00} m for its wheels (rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0}, as it lay)");
+        }
+
+        // MSC's pause (PauseClock, a Skyrim menu open) leaves the game clock at a crawl.
+        static bool Paused => Time.timeScale < 0.5f;
+
+        // A build that ended with the car still up (a load, an exception): let go of it rather than leave it held.
+        void LetGoOfJack()
+        {
+            var j = jack;
+            jack = null;
+            if (j != null && j.Body != null) { j.Body.isKinematic = false; log("satsuma: full: ended with the car up on the jack, let go of it there"); }
+        }
+
+        static float Roll(Quaternion q) { var z = q.eulerAngles.z; return z > 180f ? z - 360f : z; }
+        static float Pitch(Quaternion q) { var x = q.eulerAngles.x; return x > 180f ? x - 360f : x; }
+
+        // Let down onto its wheels as MSC's own wheels feel the ground (Wheel.onGroundDown, by reflection as GarageMover reads
+        // it): first up, slowly, until no fitted wheel touches (a wheel still touching at the top has its spring pressed, and
+        // let go there the car shot up at over 1 m/s and the battery's joint broke), then down, creeping over the last few cm,
+        // until three do (or a tyre's rim is JackSink into the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
+        // from each rim) stands in. Never below where it lay.
+        IEnumerable JackDown()
+        {
+            var j = jack;  // cleared once it is let go: a build stopped meanwhile lets go of it (Guarded)
+            if (j == null || j.Body == null || car == null) { jack = null; yield break; }
+            Doing("letting the car down onto its wheels");
+            int fitted, touching = WheelsTouching(out fitted);
+            int tyres;
+            float clear = TyreClearance(out tyres);
+            log($"satsuma: full: jack: {fitted} wheels fitted, {(touching < 0 ? "their ground contact unreadable" : touching + " touching")}, the lowest tyre {clear * 100f:0.0} cm off the ground, {j.Body.position.y - j.From.y:0.00} m up");
+            float speed = 0f, raised = 0f;
+            // By physics steps (never a clock that runs on through MSC's pause: let go mid-air, it would drop onto its wheels).
+            for (int i = 0; i < 1500 && touching > 0 && raised < 0.5f && car != null && j.Body != null; i++)
+            {
+                while (Paused && car != null) yield return null;
+                if (car == null || j.Body == null) yield break;
+                float step = 0.1f * Time.fixedDeltaTime;  // 10 cm/s
+                j.Body.MovePosition(j.Body.position + Vector3.up * step);
+                raised += step;
+                yield return new WaitForFixedUpdate();
+                if (car == null) yield break;
+                touching = WheelsTouching(out fitted);
+            }
+            for (int i = 0; i < 3000 && car != null && j.Body != null; i++)
+            {
+                while (Paused && car != null) yield return null;
+                if (car == null || j.Body == null) yield break;
+                touching = WheelsTouching(out fitted);
+                clear = TyreClearance(out tyres);
+                float room = j.Body.position.y - j.From.y;
+                // Three wheels touching (a stand it can't tip off), crept onto; or, MSC's flag unread or late, a tyre's rim JackSink
+                // into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and let go there
+                // the car sprang up and the battery swung into the front at 1 m/s; let go at the first, it tipped onto the others.
+                bool down = touching >= Mathf.Min(3, fitted) && fitted > 0 || (!float.IsNaN(clear) && clear <= -JackSink);
+                if (down || room <= 0.002f) break;
+                // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
+                float dt = Time.fixedDeltaTime;
+                float near = float.IsNaN(clear) ? room : Mathf.Max(clear, 0f);
+                speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Max(JackCreep, Mathf.Sqrt(2f * JackAccel * Mathf.Max(near - 0.03f, 0f))));
+                j.Body.MovePosition(j.Body.position + Vector3.down * Mathf.Min(room, speed * dt));
+                yield return new WaitForFixedUpdate();
+            }
+            while (Paused && car != null) yield return null;
+            if (j.Body == null) { jack = null; yield break; }
+            j.Body.isKinematic = false;
+            jack = null;
+            if (fitted < 4) log($"satsuma: full: only {fitted} of the car's wheels on (a brake never came): the others' corners on bare hubs");
+            log($"satsuma: full: the car let down onto its {fitted} wheels ({(touching < 0 ? "contact unread" : touching + " touching")}, " +
+                $"{(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground by its rim")}, raised {raised:0.00} m first, " +
+                $"{j.Body.position.y - j.From.y:0.00} m above where it lay)");
+            for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until && car != null; ) yield return null;  // settled before the next part
+            if (j.Body != null) log($"satsuma: full: on its wheels, the car {j.Body.velocity.magnitude:0.00} m/s, {j.Body.angularVelocity.magnitude:0.00} rad/s");
+        }
+
+        // How many of the wheels with a rim on touch the ground (MSC's Wheel.onGroundDown), -1 when unreadable; fitted: those
+        // with a rim on.
+        int WheelsTouching(out int fitted)
+        {
+            fitted = 0;
+            int touching = 0;
+            bool read = false;
+            foreach (var c in car.GetComponentsInChildren<Component>())
+            {
+                if (c == null || c.GetType().Name != "Wheel") continue;
+                bool rim = false;
+                foreach (var t in c.GetComponentsInChildren<Transform>())
+                    if (t.name == "wheel_regula" || t.name == "wheel_offset") { rim = true; break; }
+                if (!rim) continue;
+                fitted++;
+                var f = c.GetType().GetField("onGroundDown");
+                var on = f != null ? f.GetValue(c) as bool? : null;
+                if (on == null) continue;
+                read = true;
+                if (on.Value) touching++;
+            }
+            return read ? touching : -1;
+        }
+
+        // The least room under a fitted rim's tyre (its centre less the stock tyre radius, down to the first collider that
+        // isn't the car's), NaN with none fitted or no ground found.
+        float TyreClearance(out int tyres)
+        {
+            tyres = 0;
+            float least = float.NaN;
+            foreach (var t in car.GetComponentsInChildren<Transform>())
+            {
+                if (t.name != "wheel_regula" && t.name != "wheel_offset") continue;
+                tyres++;
+                var from = t.position + Vector3.up * 0.5f;
+                float ground = float.NaN;
+                foreach (var hit in Physics.RaycastAll(from, Vector3.down, 3f))
+                {
+                    // The ground: never a body (a loose part lying under the car read as ground 33 cm too high, and the car was
+                    // let go there and dropped onto its wheels).
+                    if (hit.collider == null || hit.collider.isTrigger || hit.collider.attachedRigidbody != null || hit.collider.transform.IsChildOf(car)) continue;
+                    if (float.IsNaN(ground) || hit.distance < ground) ground = hit.distance;
+                }
+                if (float.IsNaN(ground)) continue;
+                float room = ground - 0.5f - StockTireRadius;
+                if (float.IsNaN(least) || room < least) least = room;
+            }
+            return least;
+        }
+
+        // The valve clearances set as a player sets them with the wrench on the rocker shaft's adjusting bolts (each
+        // ValveAdjust/BoltPM's Screw: TIGHTEN takes 0.3 off the clearance its Valve names, UNTIGHTEN adds 0.3), toward the
+        // middle of what MSC's Engine/Valves wants (SatsumaBuild.ValveTurn): the starter save's sat where it left them.
+        IEnumerable TuneValves()
+        {
+            var valves = new List<PlayMakerFSM>();
+            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
+                if (f.FsmName == "Screw" && f.transform.parent != null && f.transform.parent.name == "ValveAdjust") valves.Add(f);
+            if (valves.Count == 0) { log("satsuma: full: no valve adjusting bolts on the car (the rocker shaft off?), valves left as they are"); yield break; }
+            var names = new List<string>();
+            var clearances = new List<FsmFloat>();
+            var from = new List<float>();
+            foreach (var f in valves)
+            {
+                var valve = f.FsmVariables.FindFsmString("Valve");
+                var entry = f.FsmVariables.FindFsmGameObject("db_PartRequired");
+                var data = entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
+                var clearance = data != null && valve != null ? data.FsmVariables.FindFsmFloat(valve.Value) : null;
+                names.Add(valve != null ? valve.Value : "?");
+                clearances.Add(clearance);
+                from.Add(clearance != null ? clearance.Value : float.NaN);
+            }
+            Doing("setting the valves");
+            turning = true;
+            int turns = 0;
+            for (; turns < SatsumaBuild.ValveTurns && car != null; turns++)
+            {
+                bool any = false;
+                for (int i = 0; i < valves.Count; i++)
+                {
+                    var turn = valves[i] != null && clearances[i] != null ? SatsumaBuild.ValveTurn(names[i], clearances[i].Value) : null;
+                    if (turn == null) continue;
+                    valves[i].SendEvent(turn);
+                    any = true;
+                }
+                if (!any) break;
+                for (float next = Time.realtimeSinceStartup + 0.1f; Time.realtimeSinceStartup < next; ) yield return null;
+            }
+            turning = false;
+            var set = new List<string>();
+            for (int i = 0; i < valves.Count; i++)
+                set.Add($"{names[i]} {(clearances[i] == null ? "unread" : $"{from[i]:0.00} -> {clearances[i].Value:0.00}")}");
+            log($"satsuma: full: valves set in {turns} turns: {string.Join(", ", set.ToArray())}");
+        }
+
+        // The spark timing set as a player sets it, turning the distributor by hand (its HandRotate's Clockwise and
+        // Counterwise states: 0.2 a scroll, written to its database entry's SparkAngle) toward SatsumaBuild.SparkTarget.
+        IEnumerable TimeSpark()
+        {
+            Transform distributor = FindActiveBelow(car, "distributor(Clone)");
+            var hand = distributor != null ? Fsm(distributor, "HandRotate") : null;
+            var check = distributor != null ? Fsm(distributor, "BoltCheck") : null;
+            var entry = check != null ? check.FsmVariables.FindFsmGameObject("db_ThisPart") : null;
+            var data = entry != null && entry.Value != null ? Fsm(entry.Value.transform, "Data") : null;
+            var angle = data != null ? data.FsmVariables.FindFsmFloat("SparkAngle") : null;
+            if (hand == null || angle == null || SaveSync.SwitchState == null)
+            {
+                log($"satsuma: full: the distributor's {(distributor == null ? "part" : hand == null ? "HandRotate" : "SparkAngle")} not found, spark timing left as it is");
+                yield break;
+            }
+            float from = angle.Value;
+            int turns = 0;
+            string turn = null;
+            Doing("timing the spark");
+            for (; turns < SatsumaBuild.SparkTurns && car != null && hand != null && (turn = SatsumaBuild.SparkTurn(angle.Value)) != null; turns++)
+            {
+                var state = hand.Fsm.GetState(turn == "CLOCKWISE" ? "Clockwise" : "Counterwise");
+                if (state == null) break;
+                SaveSync.SwitchState.Invoke(hand.Fsm, new object[] { state });
+                for (float next = Time.realtimeSinceStartup + 0.05f; Time.realtimeSinceStartup < next; ) yield return null;
+            }
+            log(SatsumaBuild.SparkTurn(angle.Value) == null
+                ? $"satsuma: full: spark timing from {from:0.00} to {angle.Value:0.00} in {turns} turns of the distributor"
+                : $"satsuma: full: spark timing still at {angle.Value:0.00} after {turns} turns of the distributor (from {from:0.00})");
+        }
+
         // Places whose part closes in bolts of the parts before it, so every bolt showing is turned in first, as a player
         // bolts up before closing up (the pass-end turn came too late: the camshaft gear went on over the camshaft's two,
         // the oil pan under the pistons', the gearbox over the clutch cover plate's six, and the car revved in gear
         // without moving).
         static readonly string[] BoltUpFirst = { "trigger_camshaft gear", "trigger_oilpan", "trigger_gearbox" };
-
-        // Places fitted only after every pass, the heavy work done: the battery's joint broke (MSC took it back out)
-        // when it went in before the engine (a 1.1e9 shove 4 s after the block hung on its mounts).
-        // The bodywork too: fitting the wheels and the suspension jolts the whole car (joints broke at about 1.1e9 as a rear
-        // wheel and the front wishbones went on), and five pieces of it fell off in one build.
-        static readonly string[] LastPlaces =
-        {
-            "trigger_battery", "trigger_bootlid", "trigger_bumper_front", "trigger_bumper_rear", "trigger_fender_left",
-            "trigger_fender_right", "trigger_seat_driver", "trigger_seat_passenger",
-        };
 
         // Parts that must wait for another to go on first, by their database object, with that other's name: a place
         // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
@@ -1066,6 +1394,19 @@ namespace PerkeleRim.Game
         static string WaitsFor(PlayMakerFSM place)
         {
             var own = place.FsmVariables.FindFsmGameObject("db_ThisPart");
+            // A place whose Requirements state reads its db_PartRequired* Installed (a wheel's: its drum or disc brake). Full
+            // switches the FSM past that state, so it waits here instead, for the part bolted too, as a player fits the wheel
+            // on a bolted brake. Unchecked, the rims went on in the first pass onto bare hubs, and the car then stood on its
+            // wheels while the wishbones, struts and spindles went on under it: each one jolted it, and the fenders, the
+            // bootlid, the rear bumper and the battery came off at about 1.1e9 (the rim hitting the fender as it rose).
+            foreach (var v in place.FsmVariables.GameObjectVariables)
+            {
+                if (v == null || v.Value == null || !v.Name.StartsWith("db_PartRequired", StringComparison.Ordinal) || (own != null && own.Value == v.Value)) continue;
+                var data = Fsm(v.Value.transform, "Data");
+                var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
+                var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
+                if ((installed != null && !installed.Value) || (bolted != null && !bolted.Value)) return v.Value.name;
+            }
             try
             {
                 foreach (var state in place.FsmStates)
@@ -1189,7 +1530,42 @@ namespace PerkeleRim.Game
         // One part on through its trigger's Assembly FSM: the loose part (HandChild) into the hand, the
         // FSM to Find correct part, then ASSEMBLE. On: it left the hand (destroyed, its copy switched on,
         // or hung on its pivot); else it goes back where it lay.
+        // What a try changed that must go back however it ends (an exception through the coroutine disposes it here):
+        // MSC's hand in front of the player, the held part colliding with the car again.
+        sealed class Held
+        {
+            public Transform Pivot;
+            public Vector3 HandAt;
+            public readonly List<KeyValuePair<Collider, Collider>> Ignored = new List<KeyValuePair<Collider, Collider>>();
+            public bool HandBack;
+
+            public void Undo()
+            {
+                if (!HandBack && Pivot != null) Pivot.localPosition = HandAt;
+                HandBack = true;
+                Collide();
+            }
+
+            // Collisions back for every pair still there (a collider switched off since forgets its ignores anyway, and Unity
+            // refuses the call for it).
+            public void Collide()
+            {
+                foreach (var pair in Ignored)
+                    if (Live(pair.Key) && Live(pair.Value)) Physics.IgnoreCollision(pair.Key, pair.Value, false);
+                Ignored.Clear();
+            }
+
+            static bool Live(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
+        }
+
         IEnumerable Put(PlayMakerFSM fsm, Transform pivot, Try result, Dictionary<string, List<Transform>> loose)
+        {
+            var held = new Held();
+            try { foreach (var step in PutSteps(fsm, pivot, result, loose, held)) yield return step; }
+            finally { held.Undo(); }
+        }
+
+        IEnumerable PutSteps(PlayMakerFSM fsm, Transform pivot, Try result, Dictionary<string, List<Transform>> loose, Held guard)
         {
             var wanted = Wanted(fsm);
             var part = wanted != null ? Loose(loose, wanted) : null;
@@ -1205,18 +1581,37 @@ namespace PerkeleRim.Game
             var body = part.GetComponent<Rigidbody>();
             bool kinematic = body != null && body.isKinematic;
             if (body != null) body.isKinematic = true;
+            // Every part is held right at its place, as a player holds it there to fit it: MSC's hand (ItemPivot, the part
+            // on it) is moved onto the trigger for the try. Places check how near: the dashboard and headlights want their
+            // part within 10 cm (DistanceTolerance), the hubcaps the hand itself, the mudflaps and xmas lights the part
+            // within 0.5 or 1 m (or their Wait for assembly drops straight back to Check for Part collision and ASSEMBLE
+            // goes unheard). Meanwhile the part ignores collisions with what it goes onto (the body its place is on, and
+            // all that hangs there), so a solid kinematic part held inside the car never shoves it. Its colliders are left
+            // as they are: switched off and back on, they overrode what MSC's Assemble and the FSMs it starts set on them
+            // (built so, the car stuck leaving the pit with a front wheel in the air).
+            // The whole car when the place is on it (a mudflap's place is on a fender, a body of its own, and the mudflap
+            // held there shoved the car itself), else the loose part's body it is on (the block in CARPARTS).
+            Transform onto = car != null && fsm.transform.IsChildOf(car) ? car : null;
+            if (onto == null) { var b = fsm.GetComponentInParent<Rigidbody>(); onto = b != null ? b.transform : null; }
+            var ontoColliders = onto != null ? onto.GetComponentsInChildren<Collider>() : new Collider[0];
+            if (onto != null)
+                foreach (var mine in part.GetComponentsInChildren<Collider>())
+                {
+                    if (!mine.enabled || mine.isTrigger) continue;
+                    foreach (var theirs in ontoColliders)
+                    {
+                        if (!theirs.enabled || theirs.isTrigger || theirs.transform.IsChildOf(part)) continue;
+                        Physics.IgnoreCollision(mine, theirs, true);
+                        guard.Ignored.Add(new KeyValuePair<Collider, Collider>(mine, theirs));
+                    }
+                }
+            var handAt = pivot.localPosition;
+            var handTurned = pivot.localRotation;
+            guard.Pivot = pivot;
+            guard.HandAt = handAt;
             part.SetParent(pivot, false);
             part.localPosition = Vector3.zero;
-            // A place that wants its part within 10 cm (the dashboard, the headlights: their FSM's DistanceTolerance)
-            // gets it held right there, its colliders off meanwhile: a solid part put inside the car shoves the body
-            // and throws off what hangs on it. The others take it from the hand, wherever that is.
-            var colliders = new List<Collider>();
-            if (fsm.FsmVariables.FindFsmFloat("DistanceTolerance") != null)
-            {
-                foreach (var c in part.GetComponentsInChildren<Collider>())
-                    if (c.enabled) { c.enabled = false; colliders.Add(c); }
-                part.position = fsm.transform.position;
-            }
+            pivot.position = fsm.transform.position;
             // Where its FSM checks the hand (and keeps what it found for Assemble): "Find correct part", or the wheels'
             // "Find correct part 2"; else straight to waiting for the click.
             var state = fsm.Fsm.GetState("Find correct part") ?? fsm.Fsm.GetState("Find correct part 2") ?? fsm.Fsm.GetState("Wait for assembly");
@@ -1225,7 +1620,7 @@ namespace PerkeleRim.Game
             // Put back where it lay, as it was: whenever it didn't go on (or its place went away meanwhile).
             void Restore()
             {
-                foreach (var c in colliders) if (c != null) c.enabled = true;
+                pivot.localPosition = handAt;
                 if (part == null) return;
                 part.SetParent(parent, true);
                 part.position = position;
@@ -1250,6 +1645,7 @@ namespace PerkeleRim.Game
             for (int i = 0; ; i++)
             {
                 yield return null;
+                if (fsm != null && part != null && part.IsChildOf(pivot)) pivot.position = fsm.transform.position;  // should MSC's hand have moved it
                 if (probed && fsm != null && !states.EndsWith(fsm.ActiveStateName)) states += " -> " + fsm.ActiveStateName;
                 if (part != null && !part.IsChildOf(pivot)) { Released(part, body, kinematic); break; }
                 if (part == null || fsm == null) break;
@@ -1295,7 +1691,10 @@ namespace PerkeleRim.Game
                 var start = fsm.Fsm.GetState(fsm.Fsm.StartState);
                 if (start != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { start });
             }
-            else foreach (var c in colliders) if (c != null) c.enabled = true;  // on, as before: MSC's Removal picks the part by them, and fitted it has no body to shove with
+            pivot.localPosition = handAt;  // the hand back in front of the player
+            pivot.localRotation = handTurned;
+            guard.HandBack = true;
+            guard.Collide();  // as it is now, on or put back: it collides with the car again
             log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
 
