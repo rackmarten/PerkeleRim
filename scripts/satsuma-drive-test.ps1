@@ -9,7 +9,8 @@
     dropping into a crack between floor tiles (MSC's collision island had one about 1 wide at every seam) or off a lip
     does. The torque peaks are for reading only: at full throttle they are mostly the wheel's own drive (12 and more
     setting off in first on a flat floor). Results in out/<time>-satsuma-drive/, with MSC's log of the run (msc.log).
-    A session this script started is stopped at the end (-Keep leaves it up).
+    The session plays a copy of the starter My Summer Car save (launcher/saves/MSC, PERKELERIM_MSC_SAVE unless already
+    set), never your own. A session this script started is stopped at the end (-Keep leaves it up).
     Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
     creep's wheels are missing or one left the ground; 2 Skyrim crashed, exited or hung.
 .EXAMPLE
@@ -30,8 +31,10 @@ $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 $file = Join-Path $RepoRoot 'scenarios/satsuma-drive.json'
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 
+$ownSave = -not $env:PERKELERIM_MSC_SAVE
+if ($ownSave) { $env:PERKELERIM_MSC_SAVE = Join-Path $RepoRoot 'launcher/saves/MSC' }  # a copy of the starter save, not yours
 $json = & $skytest session -Json -WaitForLock $WaitForLock
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($LASTEXITCODE) { if ($ownSave) { Remove-Item Env:PERKELERIM_MSC_SAVE }; exit $LASTEXITCODE }
 $session = $json | ConvertFrom-Json
 $ours = -not $session.Reused
 Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
@@ -67,5 +70,6 @@ try {
     if ($run) { Write-Host "Results and pictures: $($run.FullName)" }
 } finally {
     if (($ours -and -not $Keep) -or $code -eq 2) { & $skytest stop }
+    if ($ownSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
 }
 exit $code

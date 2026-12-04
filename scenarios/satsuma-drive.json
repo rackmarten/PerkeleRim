@@ -97,14 +97,13 @@
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
-    // The creep out: as a player creeps out of a garage, first gear, gas up to 8 km/h and off above it, never the clutch
-    // slipped to climb (autodrive's creep: about 1300 rpm; at 6 km/h, 1000 rpm, the stock engine is on the edge of a
-    // stall and any knock stops it), from the pit along the lane line (the car straddles the pit), out of the
+    // The creep out: as a player creeps out of a garage, first gear at 8 km/h, the brake a little over it down the
+    // ramp (autodrive's creep: about 1300 rpm; at 6 km/h, 1000 rpm, the stock engine is on the edge of a stall), from the pit along the lane line (the car straddles the pit), out of the
     // hall, down the Satsuma's ramp and onto the road straight ahead, stopping there (8 m short of its last point, the lane
     // line 34 m out from the bay marker: on the road, about 5 m past the ramp's foot). Not round the turn east: at a crawl
     // the stock engine lugs to a stall coming out of a turn on the flat (800 rpm, full gas, nothing pushing back on the
-    // wheels), which is first gear's revs, not the way out. Nothing on the way may stop it (earlier drives stalled at a
-    // crawl in the lane and on the ramp, read as a step and a lip). MSC logs each wheel when it stops ("autodrive: wheels
+    // wheels), which is first gear's revs, not the way out. Nothing on the way may stop it or lift a wheel (earlier
+    // drives stalled at a crawl in the lane and on the ramp, read as a step and a lip). MSC logs each wheel when it stops ("autodrive: wheels
     // creeping: ...": frames off the ground, peak road torque); scripts/satsuma-drive-test.ps1 fails the run when one left
     // the ground (a crack between floor tiles, or a lip).
     { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 16201 -13929 16784 -13380 kmh=8 creep reach=3" },
