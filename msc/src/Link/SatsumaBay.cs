@@ -18,8 +18,8 @@ namespace PerkeleRim
         // floor raised on a stone foundation high enough that the landscape's grass shows through neither
         // the floor nor the pits' (tools/esp-gen picks the height from the terrain). The Satsuma's lane on
         // the left (+Y), the van's on the right (-Y), an inspection pit under each, shelves by section
-        // along the walls, the bed in the back corner on the van's side, and a railed ramp from the road's
-        // edge up into each lane at the open front.
+        // along the walls, the bed in the back corner on the van's side, and a railed ramp from the road up
+        // into each lane at the open front.
 
         // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
         // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
