@@ -12,11 +12,13 @@ open grass south-east of the garage's ramps, Skyrim world (16300, -15300) (Skyri
 either game.
 
 Most run in any order in one session. Three that build in the Satsuma bay put back what they depend on at their
-start: `satsuma-bolting.json` and `satsuma-jack-hoist.json` stand Kumpo by the bed again (14415, -16582), where the
-session's start wakes him (an earlier one may have left him on the grass, out of the jack's reach), and
-`satsuma-jack-hoist.json` and `garage-board.json` strip the Satsuma (`pr.satsuma bare`, the engine built on its loose
-block too), as an earlier one may have built the car with the engine and gearbox in; all three then send the tools and
-loose parts home (the board's parts request). `satsuma.json`, `satsuma-full.json`, `satsuma-drive.json` and
+start. `satsuma-bolting.json` and `satsuma-jack-hoist.json` stand Kumpo by the bed again (14415, -16582), where the
+session's start wakes him (an earlier one may have left him on the grass, out of the jack's reach), and let the floor
+jack down should an earlier run have stopped with it raised. All three strip the
+Satsuma (`pr.satsuma bare`: every bolt out, then every part off, the engine built on its loose block too), as an earlier one may have built the car with the
+engine and gearbox in, then send the tools and loose parts home (the board's parts request, twice: right after a strip
+the doors can still be moving and slip off their slots) and the vehicles (the Satsuma set down over its pit again: a
+strip or the jack can shove it along the lane). `satsuma.json`, `satsuma-full.json`, `satsuma-drive.json` and
 `model-lighting.json` need a fresh session (the table says why), and `satsuma-garage.json` and `layout-preview.json`
 run through their own scripts.
 
@@ -134,7 +136,7 @@ Start from the closest file. Steps are the kit's requests (`docs/COMMANDS.md` in
 | `pr.call [vehicle]` | calls the van (]) or the moped ([) and answers once it stands solid in Skyrim, with where it is |
 | `pr.fuel` | the fuel line as Skyrim shows it (`line`, with the nearest pump on a low tank), MSC's `low` and `dry` flags for it, and whether this save had the tow tip (`tipped`) |
 | `pr.vehicle [vehicle]` | a vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, which of its lights are on (`lightRolesOn`: 1 low, 2 high, 3 tail, 4 brake, 5 reverse, 6 cabin, 7 work, 8 beacon); the Satsuma also how many parts are on it (`attached`) and their moving pieces (`pieces`: bolts, seat backs), without a model yet (`unread`), drawn (`partsDrawn`, `piecesDrawn`) and whether all of them are (`allDrawn`) |
-| `pr.satsuma [here\|half\|full\|full noengine\|bare]` | the Satsuma: `here` brings it in front of Kumpo as MSC has it built, `half` puts half its parts on through MSC's own assembly, `full` a whole stock car from the parts lying at MSC's home or on the island, built and bolted (pass after pass, every fitted part's bolts tightened in between, the engine on its block first; `full noengine` leaves the built block loose), `bare` takes every part with a Removal FSM off, the car's and those fitted on its loose parts (the engine built on its block), and puts them back under MSC's `CARPARTS` as the starter save has them; answers once it is drawn and its parts have settled, as `pr.vehicle satsuma` |
+| `pr.satsuma [here\|half\|full\|full noengine\|bare]` | the Satsuma: `here` brings it in front of Kumpo as MSC has it built, `half` puts half its parts on through MSC's own assembly, `full` a whole stock car from the parts lying at MSC's home or on the island, built and bolted (pass after pass, every fitted part's bolts tightened in between, the engine on its block first; `full noengine` leaves the built block loose), `bare` turns every bolt out and takes every part with a Removal FSM off, the car's and those fitted on its loose parts (the engine built on its block), and puts them back under MSC's `CARPARTS` as the starter save has them; answers once it is drawn and its parts have settled, as `pr.vehicle satsuma` |
 | `pr.garage` | the Satsuma bay: whether the save had the move (`moved`), bay requests sent since the load (`requests`), MSC's last answer (`last`: `request`, `body`, `slotted`, `floor`, `missed`, `vehicles`) and the bay marker (`bay`) |
 | `pr.garage.ask <move\|parts\|vehicles\|check\|stand>` | asks MSC for one of the bay's jobs (the move again, the board's parts or vehicles home, a count of the parts on and off their slots, the car back over the pit) and answers with its `GarageDone`, as `pr.garage` |
 | `pr.garage.board <vehicles\|parts>` | uses the garage board as Kumpo does: its question asked and the answer clicked; answers with MSC's `GarageDone`, as `pr.garage` |

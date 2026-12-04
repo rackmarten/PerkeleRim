@@ -1306,6 +1306,13 @@ namespace PerkeleRim.Game
         IEnumerator StripSteps()
         {
             if (car == null) { log("satsuma: not found"); yield break; }
+            var carparts = GameObject.Find("CARPARTS");
+            var own = GarageMover.PlayersOwn();
+            // Every bolt turned out first, as `full loose` does: Remove part takes a part off whatever its bolts, and a
+            // part taken off tight would go on again tight (a scenario that bolts it finds its bolts in already).
+            var loosened = new int[2];
+            foreach (var step in Turn(Bolts(carparts, own), "UNTIGHTEN", loosened)) yield return step;
+            if (car == null) yield break;
             var on = new List<Transform>();  // its own list: the half-second scan refills parts meanwhile
             Find(on, lastPlayer);
             int off = 0;
@@ -1327,8 +1334,6 @@ namespace PerkeleRim.Game
             // the board, the keeper and `full` look for them, so the ones taken off go back there (a second for the
             // removals that wait a moment before they let their part go).
             foreach (var step in ASecond()) yield return step;
-            var carparts = GameObject.Find("CARPARTS");
-            var own = GarageMover.PlayersOwn();
             int homed = Rehome(carparts, own, taken);
             // And what is fitted onto a loose part of the player's (the engine built on its block, `full noengine`; never
             // a shop's or the junkyard's), deepest first, so a scenario's strip leaves every part loose whatever was built
@@ -1365,7 +1370,7 @@ namespace PerkeleRim.Game
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
             Find(on, lastPlayer);
-            log($"satsuma: took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts, {homed} put back under CARPARTS");
+            log($"satsuma: {loosened[0]} bolts turned out, took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts, {homed} put back under CARPARTS");
         }
 
         // A second of frames, so a coroutine waiting on Building sees it busy throughout.
