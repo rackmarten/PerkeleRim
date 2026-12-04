@@ -84,6 +84,40 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void CreepingItBrakesALittleOverTheSpeed()
+        {
+            // Over the speed asked for: off the gas; a little more (rolling down the ramp): the brake, sooner than without creep.
+            var s = Rolling(0f, 9f);
+            s.Rpm = 1800f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Not.Contain(Autopilot.Throttle));
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Not.Contain(Autopilot.Brake));
+            s.Speed = 11f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Brake));
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f), Does.Not.Contain(Autopilot.Brake));
+        }
+
+        [Test]
+        public void LaunchingItSlipsTheClutchWhileTheRevsSagEvenGainingSpeed()
+        {
+            var s = Rolling(0f, 1.5f);
+            s.SinceShift = 2f;
+            s.Rpm = 1200f;
+            s.Accel = 1f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 15f);
+            Assert.That(keys, Does.Contain(Autopilot.Throttle));
+            Assert.That(keys, Does.Contain(Autopilot.Clutch), "slipped, the revs held up");
+            s.Rpm = 2000f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch), "let out above SlipRpm");
+            // Past the launch, gaining speed: no slipping (it would crawl on it).
+            s.Rpm = 1200f;
+            s.SinceShift = Autopilot.LaunchSeconds + 1f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 15f), Does.Not.Contain(Autopilot.Clutch));
+            // Creeping too, past the launch and losing speed under the slip revs: the clutch slipped as without creep.
+            s.Accel = -2f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 8f, creep: true), Does.Contain(Autopilot.Clutch));
+        }
+
+        [Test]
         public void InNeutralItClutchesAndShiftsBeforeGas()
         {
             var s = Rolling(0f, 0f);

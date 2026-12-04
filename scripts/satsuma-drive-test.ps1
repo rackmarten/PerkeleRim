@@ -1,0 +1,79 @@
+<#
+.SYNOPSIS
+    Drives the built Satsuma out of the garage and along the road (scenarios/satsuma-drive.json) on the test kit (hidden,
+    never focused), and checks the creep out: first gear at about 8 km/h from the pit, across the lane, out of the hall and down
+    the ramp onto the road. Makes sure a test session runs (scripts/skytest.ps1 session; one already up for this build is
+    reused, but the scenario wants a fresh one: the Satsuma stays built), runs the scenario, then reads MSC's log for the
+    creep's wheels ("autodrive: wheels creeping: ...": for each, the frames it was off the ground, MSC's Wheel.onGroundDown,
+    and its peak roadTorqueImpulse) and prints them. On a flat floor and ramp no wheel leaves the ground at a creep; one
+    dropping into a crack between floor tiles (MSC's collision island had one about 1 wide at every seam) or off a lip
+    does. The torque peaks are for reading only: at full throttle they are mostly the wheel's own drive (12 and more
+    setting off in first on a flat floor). Results in out/<time>-satsuma-drive/, with MSC's log of the run (msc.log).
+    The session plays a copy of the starter My Summer Car save (launcher/saves/MSC, PERKELERIM_MSC_SAVE unless already
+    set), never your own: a test session of yours already up is stopped first, since a running one is reused whatever
+    save it plays. The session is stopped at the end (-Keep leaves it up).
+    Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
+    creep's wheels are missing or one left the ground; 2 Skyrim crashed, exited or hung.
+.EXAMPLE
+    scripts/satsuma-drive-test.ps1
+    scripts/satsuma-drive-test.ps1 -Build -Keep
+#>
+param(
+    [switch] $Build,
+    [int] $MaxOffFrames = 0,  # frames a wheel may be off the ground creeping out
+    [int] $TimeoutSeconds = 1800,  # building the Satsuma whole takes most of it
+    [switch] $Keep,
+    [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
+)
+
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/common.ps1"
+$skytest = Join-Path $PSScriptRoot 'skytest.ps1'
+$file = Join-Path $RepoRoot 'scenarios/satsuma-drive.json'
+if ($Build) { & "$PSScriptRoot/build.ps1" }
+
+$ownSave = -not $env:PERKELERIM_MSC_SAVE
+$code = 1
+$ours = $false
+try {
+    try { & $skytest stop | Out-Null } catch { }  # yours, up on another save, would be reused; another's is left alone
+    if ($ownSave) { $env:PERKELERIM_MSC_SAVE = Join-Path $RepoRoot 'launcher/saves/MSC' }  # a copy of the starter save, not yours
+    $global:LASTEXITCODE = 0  # the kit's session sets no exit code of its own: the last command's would read as a failed start
+    $json = & $skytest session -Json -WaitForLock $WaitForLock
+    if ($LASTEXITCODE) { $code = $LASTEXITCODE; exit $code }  # the finally below still runs
+    $session = $json | ConvertFrom-Json
+    $ours = -not $session.Reused
+    Write-Host "$(if ($ours) { 'Started' } else { 'Reusing' }) the test session (Skyrim pid $($session.Pid), $($session.Start))."
+    $mscLog = Join-Path (Get-RequiredSetting (Get-LocalConfig) 'MscPath') 'output_log.txt'
+    $from = @(Get-Content $mscLog -ErrorAction SilentlyContinue).Count  # this run's lines only
+    $ranAt = Get-Date
+    & $skytest run $file -Timeout $TimeoutSeconds
+    $code = $LASTEXITCODE
+    $ran = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $from)
+    $failed = @()
+    $wheels = @($ran | Select-String -Pattern 'autodrive: wheels creeping: (.*)')
+    if ($wheels.Count -eq 0) {
+        # A creep that never got there logs its wheels so far when it crawls.
+        $ran | Select-String -Pattern 'autodrive: wheels creeping so far: .*' | Select-Object -First 1 | ForEach-Object { Write-Host $_.Line }
+        $failed += 'MSC logged no wheels for the whole creep out: it never got there, or an MSC mod older than this script (build it, -Build).'
+    }
+    else {
+        Write-Host 'The creep out, each wheel:'
+        foreach ($wheel in $wheels[0].Matches[0].Groups[1].Value -split '; ') {
+            Write-Host "  $wheel"
+            $m = [regex]::Match($wheel, '^(\S+) off the ground (\d+) frames')
+            if (-not $m.Success) { $failed += "Couldn't read a wheel's line in MSC's log: $wheel" }
+            elseif ([int]$m.Groups[2].Value -gt $MaxOffFrames) { $failed += "Creeping out, the $($m.Groups[1].Value) left the ground: a crack or a step in its way." }
+        }
+    }
+    foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
+    if ($failed -and $code -eq 0) { $code = 1 }
+    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma-drive' -ErrorAction SilentlyContinue |
+        Where-Object CreationTime -GE $ranAt.AddSeconds(-1) | Sort-Object CreationTime | Select-Object -Last 1
+    if ($run -and (Test-Path $mscLog)) { Copy-Item -Force $mscLog (Join-Path $run.FullName 'msc.log') }  # MSC rewrites it at its next start
+    if ($run) { Write-Host "Results and pictures: $($run.FullName)" }
+} finally {
+    if (($ours -and -not $Keep) -or $code -eq 2) { & $skytest stop }
+    if ($ownSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }
+}
+exit $code

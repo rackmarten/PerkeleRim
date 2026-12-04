@@ -17,24 +17,62 @@
 // front left corner, so the wheel's setup marks its disc brake fitted in MSC's database (`fsmvar`, the session never
 // saves). The wheel stays on: MSC takes one off only while it is off the ground (its Removal checks the wheel's
 // OnGroundDown), and the body held still (kinematic) never updates that, so MSC keeps it touching the floor (the
-// jack-and-wheel scenario takes one off on a free car: satsuma-jack-hoist.json). The radiator's other three bolts sit too deep for the
-// scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Each spanner is clicked only once MSC names it
-// under the crosshair (`pr.lookat` text: MSC's part name line, there while its option OptionsPartNames is on, as in the
-// starter save; `spanner` clears it as it aims, and looks up if it can't get the crosshair on that spanner: a timeout
-// there after `cmd: aim: never on it` in the spike log). Runs from a session's start (Kumpo standing) on the starter
-// MSC save (PERKELERIM_MSC_SAVE = launcher/saves/MSC; on another save the radiator once went back on already bolted:
-// `bare` takes parts off without loosening their bolts). scripts/skytest.ps1 run scenarios/satsuma-bolting.json in a
-// running session; MSC's lines (`cmd: fetch:`, `cmd: offer:`, `cmd: look:`, `cmd: wrench:`, `cmd: aim: a second on
-// ...`) are in its PerkeleRim_spike.log, `parts:` in output_log.txt and PerkeleRim.log.
+// jack-and-wheel scenario takes one off on a free car: satsuma-jack-hoist.json). The radiator's other three bolts sit
+// too deep for the scenario's aim; MSC counts it bolted from its first (BoltedYES 2). Each spanner is clicked only once
+// MSC names it under the crosshair (`pr.lookat` text: MSC's part name line, there while its option OptionsPartNames is
+// on, as in the starter save; `spanner` clears it as it aims, and looks up if it can't get the crosshair on that spanner:
+// a timeout there after `cmd: aim: never on it` in the spike log). Runs on the starter MSC save (PERKELERIM_MSC_SAVE =
+// launcher/saves/MSC). Its start stands Kumpo by the bed again, strips the car (`bare` turns every bolt out first, so
+// no part goes back on already bolted), takes the 8 mm spanner (so the 10 and the 13 lie in the set) and sends the
+// parts, the tools and the vehicles home. Not after a scenario that built the car in the same session (satsuma-jack-hoist,
+// satsuma-full, satsuma-drive, model-read): the left door's bolts don't take the aim again after the strip
+// (scenarios/README.md).
+// scripts/skytest.ps1 run scenarios/satsuma-bolting.json in a running session; MSC's lines (`cmd: fetch:`, `cmd: offer:`,
+// `cmd: look:`, `cmd: wrench:`, `cmd: aim: a second on ...`) are in its PerkeleRim_spike.log, `parts:` in output_log.txt
+// and PerkeleRim.log.
 {
   "name": "satsuma-bolting",
   "steps": [
-    {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"]},
+    // Kumpo back where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left
+    // (garage-board.json and the ones out on the open grass leave him south-east of the ramps, out of the jack's reach).
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
     {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
     {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
-    {"label": "and MSC answered that its body is over the pit", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
-    {"cmd": "pr.garage", "expect": ["moved == true", "answers > 0", "last.body == true"]},
-    {"label": "every part off it, so the scenario starts the same whatever MSC had on it", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the floor jack let down, should an earlier scenario have left it raised (a right click on its handle; nothing on a jack that is down)", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "MSC's hand over its handle, so the right click lands there", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4},
+    {"cmd": "pr.key", "key": 324},
+    {"label": "the jack down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built (`pr.satsuma full` puts the engine and the gearbox in)", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and again: right after a strip the doors can still be moving and slip off their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the vehicles home: the Satsuma set down over its pit again (a strip or the jack can shove it along the lane)", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the Satsuma over its pit (SatsumaBay's BodyX, BodyY from the bay marker)", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150"]},
+    {"label": "MSC's spanner set opened (as the use key on its lid does; nothing if it is open)", "cmd": "pr.send", "line": "open spanner set(itemx) top"},
+    {"label": "the tools out (2)", "cmd": "pr.key", "key": 50},
+    {"label": "lying down at the spanner set (Ctrl twice: crouch, prone)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "the 8 mm spanner, which neither bay scenario uses: picking it puts back the one an earlier scenario left in Kumpo's hand (MSC keeps one out of the set at a time), so the 10 and the 13 lie in the set", "cmd": "pr.send", "line": "spanner size 0.8"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair", "cmd": "wait", "until": "text == spanner(8)", "for": "pr.lookat", "timeout": 6},
+    {"label": "a left click takes it", "cmd": "pr.key", "key": 323},
+    {"cmd": "wait", "seconds": 1.5},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "standing again (Ctrl: from prone, up)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "his hand again (1)", "cmd": "pr.key", "key": 49},
     {"label": "MSC's floor jack rolled under the bare car's front left corner, its handle out to the side", "cmd": "pr.send", "line": "jack fl 0.1"},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "Kumpo at its handle", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},

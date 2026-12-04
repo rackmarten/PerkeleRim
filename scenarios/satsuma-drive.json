@@ -1,9 +1,10 @@
 // Driving the built Satsuma (docs/PROTOCOL.md "The Satsuma", driving it): the session's handover at the garage moves it
 // over its pit, "satsuma full" builds and bolts it as a stock car, "satsuma ready" fills, charges and wires it, Kumpo
 // gets in, turns the key in its ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's
-// engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) takes it out of the garage, down the
-// Satsuma's ramp to the road, along the road toward Whiterun (east to the signpost, then north-north-west, about 90 m), in one drive, and back
-// to the ramp's foot, about 300 m in all. Probes: the engine running, its speed, the parts on it before and after
+// engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) creeps it out of the garage in first gear,
+// down the Satsuma's ramp onto the road, then drives it along the road toward Whiterun (east to the signpost, then
+// north-north-west, about 90 m) and back to the ramp's foot, about 300 m in all (scripts/satsuma-drive-test.ps1 runs it
+// and checks the creep's wheels in MSC's log). Probes: the engine running, its speed, the parts on it before and after
 // (none shaken off), the fuel it burned. Pictures from both games at the garage door, on the ramp and on the road.
 // Then the "won't start" step: the battery taken off, the key cranks nothing and the engine stays off.
 // The waypoints are Skyrim world units: the Satsuma's lane line through the ramp (msc/src/Link/SatsumaBay.cs's frame
@@ -96,27 +97,41 @@
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
-    // One drive from the pit to the far end, out along the lane line (the car straddles the pit), down the Satsuma's
-    // ramp, onto the road, east to the signpost and north-north-west toward Whiterun, never stopped on the way: the
-    // hall's front kerb and the lip at the ramp's foot want it rolling (at a crawl in first gear it stopped against the
-    // kerb, and set off again from a standstill on the ramp it stalled on the lip). At 15 km/h: at 25 it ran wide out of
-    // the curve (autodrive slows only for turns over 60 degrees). Points along the road's middle, passed within 3 m
-    // (reach=3; a point it misses and leaves behind counts as passed): with autodrive's 8 m the curve points to the
+    // The creep out: as a player creeps out of a garage, first gear at 8 km/h, the brake a little over it down the ramp
+    // (autodrive's creep: about 1300 rpm; at 6 km/h, 1000 rpm, the stock engine is on the edge of a stall), from the pit
+    // along the lane line (the car straddles the pit), out of the hall, down the Satsuma's ramp and onto the road
+    // straight ahead, stopping there (8 m short of its last point, the lane line 34 m out from the bay marker: on the
+    // road, about 5 m past the ramp's foot). Not round the turn east: at a crawl the stock engine lugs to a stall coming
+    // out of a turn on the flat (800 rpm, full gas, nothing pushing back on the wheels), which is first gear's revs, not
+    // the way out. Nothing on the way may stop it or lift a wheel (earlier drives stalled at a crawl in the lane and on
+    // the ramp, read as a step and a lip). MSC logs each wheel when it stops ("autodrive: wheels creeping: ...": frames
+    // off the ground, peak road torque); scripts/satsuma-drive-test.ps1 fails the run when one left the ground (a crack
+    // between floor tiles, or a lip).
+    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 16201 -13929 16784 -13380 kmh=8 creep reach=3" },
+    { "cmd": "wait", "seconds": 14 },
+    // Past the old step (bay x 512, world x 14680 on the lane line) with both axles: it sits at x 14229 over the pit, and
+    // a running engine alone passed once with the car revving in gear on the spot.
+    { "label": "past the lane's old step, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true", "position.x > 14760"] },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "on the ramp", "cmd": "screenshot", "name": "ramp", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=500 pitch=15" },
+    { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
+    { "cmd": "wait", "seconds": 31 },
+    { "label": "crept onto the road, still running", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["engine == true", "driven == true", "position.x ~ 16376 +- 250", "position.y ~ -13764 +- 250"] },
+
+    // Then on along the road at 15 km/h, east to the signpost and north-north-west toward Whiterun. At 25 it ran wide
+    // out of the curve (autodrive slows only for turns over 60 degrees). Points along the road's middle, passed within
+    // 3 m (reach=3; a point it misses and leaves behind counts as passed): with autodrive's 8 m the curve points to the
     // signpost, 2 to 4 m apart, were skipped together and it cut the curve onto the rocks; on longer legs it cut the road
     // north of it too (rocks along its west edge). The northern points are read off a shot from straight above (the
     // road's middle, 17331 -11305 to 16242 -8982).
-    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 16201 -13929 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=15 reach=3" },
-    { "cmd": "wait", "seconds": 10 },
-    // Moved off the pit toward the ramp (it sits at x 14229): a running engine alone passed once with the car revving
-    // in gear on the spot.
-    { "label": "on the ramp, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true", "position.x > 14600"] },
-    { "label": "on the ramp", "cmd": "screenshot", "name": "ramp", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=500 pitch=15" },
-    { "label": "MSC's view on the ramp", "cmd": "pr.mscshot", "name": "msc-ramp" },
+    { "cmd": "pr.send", "line": "autodrive 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=15 reach=3" },
+    { "cmd": "wait", "seconds": 5 },
 
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
     // 17550 -13300): a point on rocks shows here.
     { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
-    { "cmd": "wait", "seconds": 25 },
+    { "cmd": "wait", "seconds": 20 },
     // The mixture, the cylinders and the engine's power on the road (past the curve, on the straight north of it), into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
     // Driving under power, not stalled or crawling (those read 5 to 17 units/s): over about 6 km/h. At 15 km/h asked for,
