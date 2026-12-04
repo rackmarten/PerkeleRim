@@ -33,6 +33,21 @@ function Get-Blender {
     return $found.FullName
 }
 
+# Builds and test runs go at below-normal priority, and the compilers they start (cmake, ninja, cl, dotnet) inherit
+# it. Skyrim runs some of its own threads below normal, so a normal-priority compile on every core (another
+# checkout's build) starved them: a test session's save load stalled until the build ended. Returns the class to put
+# back (Exit-BuildPriority), since a script run from an open PowerShell shares its process.
+function Enter-BuildPriority {
+    $process = Get-Process -Id $PID
+    $before = $process.PriorityClass
+    if ($before -in 'Normal', 'AboveNormal', 'High') { $process.PriorityClass = 'BelowNormal' }
+    return $before
+}
+
+function Exit-BuildPriority($Before) {
+    if ($Before) { (Get-Process -Id $PID).PriorityClass = $Before }
+}
+
 # Enters the x64 MSVC developer environment of the newest VS / Build Tools install with the C++ tools.
 function Enter-DevShell {
     if ($env:VSCMD_ARG_TGT_ARCH -eq 'x64') { return }
