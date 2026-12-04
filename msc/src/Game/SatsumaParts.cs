@@ -1083,7 +1083,9 @@ namespace PerkeleRim.Game
                                           // held at about 400: a lift from rest to 0.66 m/s in one step broke it)
         const float JackAccel = 0.5f;     // m/s2 down, and down to rest
         const float JackSpeed = 0.25f;    // m/s down at most
-        const float JackClear = 0.02f;    // m: let down until the lowest tyre is this far off the ground, then let go
+        const float JackSink = 0.03f;     // m: a rim's tyre this far into the ground by its raycast stops the descent too
+        const float JackCreep = 0.03f;    // m/s down over the last stretch (the battery's joint, 400 until its cables are
+                                          // bolted, broke as the car dropped the last 1.8 cm onto its springs)
         const float StockTireRadius = 0.2715f;  // the wheel places' TireRadius for the stock rim
 
         sealed class Jack
@@ -1144,8 +1146,8 @@ namespace PerkeleRim.Game
 
         // Let down onto its wheels as MSC's own wheels feel the ground (Wheel.onGroundDown, by reflection as GarageMover reads
         // it): first up, slowly, until no fitted wheel touches (a wheel still touching at the top has its spring pressed, and
-        // let go there the car shot up at over 1 m/s and the battery's joint broke), then down until one does (or a tyre's rim
-        // is JackClear off the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
+        // let go there the car shot up at over 1 m/s and the battery's joint broke), then down, creeping over the last few cm,
+        // until one does (or a tyre's rim is JackSink into the ground), then let go: it sinks onto its springs. Where MSC's flag can't be read, the tyres' room over the ground (a raycast
         // from each rim) stands in. Never below where it lay.
         IEnumerable JackDown()
         {
@@ -1176,15 +1178,15 @@ namespace PerkeleRim.Game
                 touching = WheelsTouching(out fitted);
                 clear = TyreClearance(out tyres);
                 float room = j.Body.position.y - j.From.y;
-                // The first wheel to touch, or a tyre's rim JackClear off the ground: level, the others are as near. Waiting for all
-                // four flags had the tyres 5.6 cm into the ground by their rims, and let go there the car sprang up and the
-                // battery swung into the front at 1 m/s.
-                bool down = touching > 0 || (!float.IsNaN(clear) && clear <= JackClear);
+                // The first wheel to touch (level, the others are as near), crept onto; or, MSC's flag unread or late, a tyre's rim
+                // JackSink into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and
+                // let go there the car sprang up and the battery swung into the front at 1 m/s.
+                bool down = touching > 0 || (!float.IsNaN(clear) && clear <= -JackSink);
                 if (down || room <= 0.002f) break;
                 // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
                 float dt = Time.fixedDeltaTime;
                 float near = float.IsNaN(clear) ? room : Mathf.Max(clear, 0f);
-                speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Max(0.03f, Mathf.Sqrt(2f * JackAccel * near)));
+                speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Max(JackCreep, Mathf.Sqrt(2f * JackAccel * Mathf.Max(near - 0.03f, 0f))));
                 j.Body.MovePosition(j.Body.position + Vector3.down * Mathf.Min(room, speed * dt));
                 yield return new WaitForFixedUpdate();
             }
