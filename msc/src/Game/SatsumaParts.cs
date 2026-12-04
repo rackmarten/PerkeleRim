@@ -1529,21 +1529,31 @@ namespace PerkeleRim.Game
         // FSM to Find correct part, then ASSEMBLE. On: it left the hand (destroyed, its copy switched on,
         // or hung on its pivot); else it goes back where it lay.
         // What a try changed that must go back however it ends (an exception through the coroutine disposes it here):
-        // MSC's hand in front of the player, the held part's colliders on.
+        // MSC's hand in front of the player, the held part colliding with the car again.
         sealed class Held
         {
             public Transform Pivot;
             public Vector3 HandAt;
-            public List<Collider> Colliders;
-            public bool Done;
+            public readonly List<KeyValuePair<Collider, Collider>> Ignored = new List<KeyValuePair<Collider, Collider>>();
+            public bool HandBack;
 
             public void Undo()
             {
-                if (Done) return;
-                Done = true;
-                if (Colliders != null) foreach (var c in Colliders) if (c != null) c.enabled = true;
-                if (Pivot != null) Pivot.localPosition = HandAt;
+                if (!HandBack && Pivot != null) Pivot.localPosition = HandAt;
+                HandBack = true;
+                Collide();
             }
+
+            // Collisions back for every pair still there (a collider switched off since forgets its ignores anyway, and Unity
+            // refuses the call for it).
+            public void Collide()
+            {
+                foreach (var pair in Ignored)
+                    if (Live(pair.Key) && Live(pair.Value)) Physics.IgnoreCollision(pair.Key, pair.Value, false);
+                Ignored.Clear();
+            }
+
+            static bool Live(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
         }
 
         IEnumerable Put(PlayMakerFSM fsm, Transform pivot, Try result, Dictionary<string, List<Transform>> loose)
@@ -1569,20 +1579,30 @@ namespace PerkeleRim.Game
             var body = part.GetComponent<Rigidbody>();
             bool kinematic = body != null && body.isKinematic;
             if (body != null) body.isKinematic = true;
-            // Every part is held right at its place, as a player holds it there to fit it, with its colliders off
-            // meanwhile: MSC's hand (ItemPivot, the part on it) is moved onto the trigger for the try. Places check how
-            // near: the dashboard and headlights want their part within 10 cm (DistanceTolerance), the hubcaps the hand
-            // itself, the mudflaps and xmas lights the part within 0.5 or 1 m (or their Wait for assembly drops straight
-            // back to Check for Part collision and ASSEMBLE goes unheard). Its colliders off, a solid kinematic part never
-            // shoves the car or what hangs on it while it is held there.
-            var colliders = new List<Collider>();
-            foreach (var c in part.GetComponentsInChildren<Collider>())
-                if (c.enabled) { c.enabled = false; colliders.Add(c); }
+            // Every part is held right at its place, as a player holds it there to fit it: MSC's hand (ItemPivot, the part
+            // on it) is moved onto the trigger for the try. Places check how near: the dashboard and headlights want their
+            // part within 10 cm (DistanceTolerance), the hubcaps the hand itself, the mudflaps and xmas lights the part
+            // within 0.5 or 1 m (or their Wait for assembly drops straight back to Check for Part collision and ASSEMBLE
+            // goes unheard). Meanwhile the part ignores collisions with what it goes onto (the body its place is on, and
+            // all that hangs there), so a solid kinematic part held inside the car never shoves it. Its colliders are left
+            // as they are: switched off and back on, they overrode what MSC's Assemble and the FSMs it starts set on them
+            // (built so, the car stuck leaving the pit with a front wheel in the air).
+            var onto = fsm.GetComponentInParent<Rigidbody>();
+            if (onto != null)
+                foreach (var mine in part.GetComponentsInChildren<Collider>())
+                {
+                    if (!mine.enabled || mine.isTrigger) continue;
+                    foreach (var theirs in onto.GetComponentsInChildren<Collider>())
+                    {
+                        if (!theirs.enabled || theirs.isTrigger || theirs.transform.IsChildOf(part)) continue;
+                        Physics.IgnoreCollision(mine, theirs, true);
+                        guard.Ignored.Add(new KeyValuePair<Collider, Collider>(mine, theirs));
+                    }
+                }
             var handAt = pivot.localPosition;
             var handTurned = pivot.localRotation;
             guard.Pivot = pivot;
             guard.HandAt = handAt;
-            guard.Colliders = colliders;
             part.SetParent(pivot, false);
             part.localPosition = Vector3.zero;
             pivot.position = fsm.transform.position;
@@ -1594,7 +1614,6 @@ namespace PerkeleRim.Game
             // Put back where it lay, as it was: whenever it didn't go on (or its place went away meanwhile).
             void Restore()
             {
-                foreach (var c in colliders) if (c != null) c.enabled = true;
                 pivot.localPosition = handAt;
                 if (part == null) return;
                 part.SetParent(parent, true);
@@ -1666,10 +1685,10 @@ namespace PerkeleRim.Game
                 var start = fsm.Fsm.GetState(fsm.Fsm.StartState);
                 if (start != null) SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { start });
             }
-            else foreach (var c in colliders) if (c != null) c.enabled = true;  // on, as before: MSC's Removal picks the part by them, and fitted it has no body to shove with
             pivot.localPosition = handAt;  // the hand back in front of the player
             pivot.localRotation = handTurned;
-            guard.Done = true;
+            guard.HandBack = true;
+            guard.Collide();  // as it is now, on or put back: it collides with the car again
             log($"satsuma: {(fsm != null ? fsm.name : "trigger")}: {wanted} {(went ? "on" : (result.Outcome == SatsumaBuild.Outcome.Dropped ? "dropped" : "didn't go on") + " (FSM in " + result.State + ")")}");
         }
 
