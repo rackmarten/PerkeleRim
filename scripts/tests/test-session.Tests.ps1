@@ -91,6 +91,16 @@ Describe 'Save-SessionFiles and Restore-SessionFiles' {
         { Save-SessionFiles $store -Keep @($ours) -Move @($other) } | Should -Throw '*is back*'
     }
 
+    It "doesn't restore over a newer build of a file it set aside, unless forced" {
+        Save-SessionFiles $store -Keep @($ours) -Move @($other) | Should -BeTrue
+        Save-DeployStamps $store
+        [IO.File]::WriteAllText($other, 'its newer build')
+        { Restore-SessionFiles $store } | Should -Throw '*AhShitRim.dll*changed since*'
+        [IO.File]::ReadAllText($other) | Should -Be 'its newer build'
+        [void] (Restore-SessionFiles $store -Force)
+        [IO.File]::ReadAllText($other) | Should -Be 'another mod'
+    }
+
     It 'sets aside a file that turns up only by the second deploy' {
         Remove-Item $other
         Save-SessionFiles $store -Keep @($ours) -Move @($other) | Should -BeTrue

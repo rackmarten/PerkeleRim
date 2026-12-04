@@ -108,9 +108,12 @@ function Get-ChangedSinceDeploy([string] $Store) {
 function Restore-SessionFiles([string] $Store, [switch] $Force) {
     if (-not (Test-Path -LiteralPath (Join-Path $Store 'list.json'))) { return @() }
     $list = @(Read-SessionList $Store)
-    $changed = @(Get-ChangedSinceDeploy $Store)
+    # And a set-aside file that's there again as something else: another mod's newer build, installed meanwhile.
+    $replaced = @($list | Where-Object { $_.moved -and (Test-Path -LiteralPath $_.path) -and
+            (Get-FileStamp $_.path) -ne (Get-FileStamp (Join-Path $Store $_.copy)) } | ForEach-Object { $_.path })
+    $changed = @(Get-ChangedSinceDeploy $Store) + $replaced
     if ($changed -and -not $Force) {
-        throw "Not put back: $($changed -join ', ') changed since the test session deployed (a new PerkeleRim installed?). Look at them, then scripts/test-deploy.ps1 restore-anyway or forget. Without the games lock, restore-anyway needs -Force."
+        throw "Not put back: $($changed -join ', ') changed since the test session deployed (a newer build installed meanwhile?). Look at them, then scripts/test-deploy.ps1 restore-anyway or forget. Without the games lock, restore-anyway needs -Force."
     }
     $done = @()
     foreach ($entry in $list) {
