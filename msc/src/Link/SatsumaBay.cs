@@ -32,8 +32,7 @@ namespace PerkeleRim
         // Every floor tile (the hall's and the ramps') scaled up a little so neighbours overlap by about 2.5 at each seam.
         // MSC's collision island takes the tiles' Havok shapes without the skin Havok puts round them (their tops come out
         // 1 below the drawn floor), which left a crack about 1 wide at every seam, here and there along it: a wheel's ray
-        // dropped through for a frame and knocked the car, and a creeping Satsuma
-        // stalled on it leaving the pit.
+        // dropped through for a frame and knocked the car, and a creeping Satsuma stalled on it leaving the pit.
         public const float FloorTileScale = 1.01f;
         public const float Tile = 256f;
         public const int TilesX = 6;
