@@ -73,6 +73,13 @@ in a hidden session:
   9.3 s frame, MSC loading its game (logged as `no model read in it`), with either reader. All four vehicles look as before.
 - `van-lights.json` (5 runs): the low beams put out darkened the ground ahead by 42 luma (86 to 44, two thirds of its pixels), the
   ground beside the van rose by 0.9 (eye adaptation); MSC switching every lamp off darkened the ground ahead by 47 to 57.
+  Moved south-east of the big garage's ramps on 1 December 2026 (Kumpo at 16300,-15300 facing south-east), the low beams'
+  A/B read -17 (55 to 38, 43% of the pixels) against its `< -20`: the ground ahead there is mostly dark undergrowth. The
+  beam itself hadn't changed. One session on 4 December, the same A/B with the van called from each heading: the 13 November
+  spot (15700,-15300 facing south) -42.8 (86 to 43), the spot in between (15225,-13867 facing south) -22.5, the new spot
+  facing south -94 (on a rock), facing south-east -16.9, facing east -46.3 (100 to 54, 83% of the pixels). It faces east now:
+  3 runs in a fresh session, -45.7 to -46.5 (99 to 53, 81 to 84% of the pixels), the ground beside +0.9 to +1.1; MSC
+  switching every lamp off darkened the ground ahead by 47 to 50.
 - `whirlwind-sprint.json` (23 November 2026, 3 runs, one right after `hitbox.json`): 15.0 and 30.0 m on open grass, 3.0 to 3.2 m into the van (MSC logs `stopped by a wall`), 0 for Fire Breath.
   On 3 December 2026 (after the big garage) it got 1.5 m for one word: shouted right after `pr.msc`, the dash ran off the
   collision chunk under Kumpo into the next one south-east, not built yet, and MSC put him back where he stood (`fell into a
