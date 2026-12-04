@@ -4,7 +4,9 @@
     "deploy" first keeps a copy of every file scripts/deploy-local.ps1 overwrites (the player's own PerkeleRim, its
     plugins.txt), notes the ones that aren't there, and moves the other mods named after it out of the way (each one's
     SKSE plugin and its .pdb: two mods that both take over the player can't run at once), then runs deploy-local.ps1
-    and notes what it wrote. "restore" puts all of it back as it was, deletes what wasn't there, and puts back My Summer
+    and notes what it wrote. My Summer Car plays a copy of the starter save (launcher/saves/MSC) unless
+    PERKELERIM_MSC_SAVE names another, or is 'player' for the player's own; either way the player's save files are kept
+    like the rest. "restore" puts all of it back as it was, deletes what wasn't there, and puts back My Summer
     Car's doorstop_config.ini should a hidden start have been killed before it did. The copies and their list are kept
     in %LOCALAPPDATA%\PerkeleRim\test-session until a restore; a second deploy before it (a session restarted for a new
     build) keeps the first ones, so the player's own files are what comes back. Both refuse when the game's files
@@ -48,7 +50,7 @@ $ours = @(
     ($pluginsTxt = Join-Path $env:LOCALAPPDATA 'Skyrim Special Edition\plugins.txt'),
     (Join-Path $mods 'PerkeleRim.dll'))
 $others = @($Aside | Where-Object { $_ } | ForEach-Object { (Join-Path $plugins "$_.dll"), (Join-Path $plugins "$_.pdb") })
-# A session's own My Summer Car save (PERKELERIM_MSC_SAVE: a snapshot name or folder), the player's kept meanwhile.
+# The My Summer Car save a session plays (PERKELERIM_MSC_SAVE, Resolve-MscSave), the player's kept meanwhile.
 $mscSaveDir = Join-Path $env:USERPROFILE 'AppData\LocalLow\Amistech\My Summer Car'
 
 # Before anything is read for writing: the session holding the games lock is the one these write for.
@@ -68,8 +70,9 @@ switch ($Mode) {
     'deploy' {
         # A stale PerkeleRim.esp is refused before anything is kept or set aside (deploy-local.ps1 checks it again).
         Assert-EspFresh
-        $mscSave = Resolve-MscSave $env:PERKELERIM_MSC_SAVE
-        $mscPaths = @(if ($mscSave) { Get-MscSavePaths $mscSaveDir $mscSave })
+        $mscSave = Resolve-MscSave $env:PERKELERIM_MSC_SAVE (Join-Path $RepoRoot 'launcher\saves\MSC')
+        # The player's own save (PERKELERIM_MSC_SAVE=player) is kept too: MSC writes it even in a session it's killed at.
+        $mscPaths = @(Get-MscSavePaths $mscSaveDir $(if ($mscSave) { $mscSave } else { $mscSaveDir }))
         $keep = $ours + $mscPaths
         if (Save-SessionFiles $store -Keep $keep -Move $others) {
             Write-Host "Kept the game's own files in $store$(if ($others) { "; set aside $(@($Aside) -join ', ')" })."
@@ -80,6 +83,8 @@ switch ($Mode) {
         if ($mscSave) {
             Use-MscSave $mscSaveDir $mscSave
             Write-Host "My Summer Car plays the save in $mscSave (the player's own comes back on restore)."
+        } else {
+            Write-Host "My Summer Car plays the player's own save (PERKELERIM_MSC_SAVE=player); restore puts it back as it was."
         }
         # Skyrim rewrites plugins.txt as it runs, MSC its save (kept by this or an earlier deploy of the session).
         $mscKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
@@ -87,7 +92,7 @@ switch ($Mode) {
     }
     { $_ -in 'restore', 'restore-anyway' } {
         if (Restore-MscDoorstop $msc) { Write-Host "Put back My Summer Car's doorstop_config.ini (a hidden start hadn't)." }
-        # A session that played its own MSC save: what MSC wrote there that neither save had goes too.
+        # The player's MSC save files come back with the rest; what MSC wrote there that neither save had goes too.
         $mscKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
         # Said here too: skytest tries a failed restore again, and only the last try's error reaches its output.
         try { $back = Restore-SessionFiles $store -Force:($Mode -eq 'restore-anyway') }

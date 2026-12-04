@@ -135,12 +135,13 @@ function Restore-SessionFiles([string] $Store, [switch] $Force) {
 # own copy has MSCLoader's skip switches on). $true when it put one back.
 $MscDoorstopKept = Join-Path $env:LOCALAPPDATA 'PerkeleRim\doorstop_config.ini.test-backup'
 
-# A test session with its own My Summer Car save (PERKELERIM_MSC_SAVE, scripts/test-deploy.ps1): the save files it
-# changes in MSC's save folder $SaveDir, i.e. every file there or in the chosen save $Source, MSC's settings aside. The
-# deploy keeps them like its own files (restore puts the player's save back), then Use-MscSave puts the chosen one in.
+# A test session's My Summer Car save (PERKELERIM_MSC_SAVE, scripts/test-deploy.ps1): the save files it changes in
+# MSC's save folder $SaveDir, i.e. every file there or in the chosen save $Source, MSC's settings aside. The deploy keeps
+# them like its own files (restore puts the player's save back), then Use-MscSave puts the chosen one in. A session
+# that plays the player's own save passes $SaveDir as $Source: its files are kept the same way and come back as they were.
 $MscSettingsFiles = @('options.txt', 'Mods.txt', 'steam_autocloud.vdf')
 function Get-MscSavePaths([string] $SaveDir, [string] $Source) {
-    $names = @(@(Get-ChildItem -LiteralPath $SaveDir -File -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath $Source -File) |
+    $names = @(@(Get-ChildItem -LiteralPath $SaveDir -File -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath $Source -File -ErrorAction SilentlyContinue) |
         ForEach-Object { $_.Name } | Where-Object { $MscSettingsFiles -notcontains $_ } | Sort-Object -Unique)
     return @($names | ForEach-Object { Join-Path $SaveDir $_ })
 }
@@ -163,9 +164,16 @@ function Remove-MscStrayFiles([string] $SaveDir, [string[]] $Kept) {
     return @($stray | ForEach-Object { $_.Name })
 }
 
-# PERKELERIM_MSC_SAVE as a folder: a folder path as it is, else the name of a scripts/msc-save.ps1 snapshot.
-function Resolve-MscSave([string] $Value) {
-    if (-not $Value) { return $null }
+# PERKELERIM_MSC_SAVE as the folder of the save a session plays: unset, the starter save $Starter (launcher/saves/MSC);
+# 'player', $null for the player's own save (MSC writes it as it starts and plays, so the deploy keeps it and restore
+# puts it back as it was); a folder path as it is; else the name of a scripts/msc-save.ps1 snapshot.
+$MscPlayerSave = 'player'
+function Resolve-MscSave([string] $Value, [string] $Starter) {
+    if ($Value -eq $MscPlayerSave) { return $null }
+    if (-not $Value) {
+        if (-not $Starter) { throw 'No starter My Summer Car save given.' }
+        $Value = $Starter
+    }
     $folder = if (Test-Path -LiteralPath $Value -PathType Container) { $Value } else { Join-Path $env:LOCALAPPDATA "PerkeleRim\msc-saves\$Value" }
     if (-not (Test-Path -LiteralPath (Join-Path $folder 'defaultES2File.txt'))) { throw "PERKELERIM_MSC_SAVE '$Value': no My Summer Car save (defaultES2File.txt) in $folder." }
     return (Resolve-Path -LiteralPath $folder).Path
