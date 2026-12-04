@@ -82,10 +82,6 @@ const float yaw = (31.7f - 90f) * MathF.PI / 180f;
 // a search over the terrain and the road for the gentlest ramps; under 8 degrees, esp-gen prints them).
 var hall = (X: -1544f, Y: -172f);
 const float hallTurn = 15f * MathF.PI / 180f;  // clockwise
-// The road in front, a straight run between two of Skyrim.esm's road pieces (RoadCurveLong45R01 and
-// RoadStraight02), garage frame: the ramp ends on it.
-var road = (A: (X: 1161f, Y: -381f), B: (X: 878f, Y: 975f));
-const float roadMargin = 160f;  // the ramps' foot this far short of the road's middle: the deck meets the ground at the road's edge
 
 const float grassClear = 90f;  // the floor, and the pits' floors, this far above the highest ground under them
 
@@ -345,54 +341,101 @@ foreach (var lane in SatsumaBay.PitY)
 // ---- The ramps ----
 //
 // From the road straight up into each lane: a solid deck of the floor's stone tiles (one 256 wide, for the
-// whole car with room to spare), end to end at one slope from the floor's front edge down onto the road,
-// its top meeting the ground at the road's edge (grass shows through the deck's lowest stretch, accepted).
-// The last tile runs on past the foot, buried under the road: pulled back over the one before it, it had
-// to lie 2 lower not to flicker, a step a wheel dropped off at a creep. A
-// plank on edge along each side, 35 above the deck, keeps a wheel from dropping off; the rails stop short
-// of the road so they don't block it. Between and beside the ramps, a low stone kerb along the front edge.
+// whole car with room to spare), end to end from the floor's front edge down onto the road's crest along
+// the lane's line, where the deck meets the road's own surface (grass shows through the deck's lowest
+// stretch, accepted). Aimed at the terrain under the road's edge instead, the deck ran into the road before
+// its foot and the road rose again after it, a valley a slow car stalled in. Where the deck meets the road
+// at more than MaxFootKink change of grade, its last tile lies at a gentler pitch, halfway between the deck's
+// and the road's beyond, hinged on the one before it (each lying under the other either side of the hinge,
+// so no step and no flicker); it runs on past the foot, under the road. A plank on edge along each side, 35
+// above the deck, keeps a wheel from dropping off; the rails stop short of the road so they don't block it.
+// Between and beside the ramps, a low stone kerb along the front edge.
 const float kerb = 35f;
+const float maxFootKink = 4f * MathF.PI / 180f;
+// The road's surface along each ramp's line (its collision, as My Summer Car's island has it, measured with the
+// spike's "surfaces x0 y0 x1 y1 step z" along the lane line from the hall's x From, every RoadStep), not the
+// terrain: the road's mesh lies about 20 above Skyrim's heightmap there. Measure again if the road or the
+// garage moves (docs/DEV_SETUP.md, "Changing the garage layout").
+const float roadStep = 24f;
+var roadSurface = new Dictionary<float, (float From, float[] Z)>
+{
+    [SatsumaBay.LaneY] = (2493f, new[] { -4799.9f, -4800.8f, -4800.3f, -4799.0f, -4797.7f, -4795.7f, -4793.4f, -4791.1f, -4790.2f, -4790.1f, -4791.2f, -4792.4f, -4793.7f, -4793.9f, -4794.2f, -4794.8f, -4792.8f, -4790.8f, -4788.8f, -4788.0f, -4787.4f, -4786.9f, -4786.3f, -4785.8f }),
+    [-SatsumaBay.LaneY] = (2860f, new[] { -4767.1f, -4766.6f, -4766.1f, -4765.7f, -4765.2f, -4765.6f, -4766.8f, -4767.9f, -4769.1f, -4769.2f, -4768.4f, -4768.1f, -4768.3f, -4769.5f, -4770.6f }),
+};
 float worstPitch = 0f;
 foreach (var lane in SatsumaBay.PitY)
 {
-    // Where the lane's line meets the road (garage frame), and the road's height there.
     var top = Hall(SatsumaBay.FloorHalfX, lane);
-    var dir = (X: MathF.Cos(hallTurn), Y: -MathF.Sin(hallTurn));
-    float ex = road.B.X - road.A.X, ey = road.B.Y - road.A.Y, den = dir.X * ey - dir.Y * ex;
-    float run = ((road.A.X - top.X) * ey - (road.A.Y - top.Y) * ex) / den - roadMargin;
-    float roadZ = GroundAt(top.X + dir.X * run, top.Y + dir.Y * run);
-    float pitch = MathF.Atan2(floor - roadZ, run), length = run / MathF.Cos(pitch);
-    float c = MathF.Cos(pitch), s = MathF.Sin(pitch);
-    worstPitch = Math.Max(worstPitch, pitch);
-    // The ground must stay under the deck all the way down; where it is under grass height is reported.
-    float clearance = float.MaxValue, grassFrom = run;
-    for (float u = 0f; u <= run; u += 16f)
+    var (from, roadZ) = roadSurface[lane];
+    float RoadAt(float x)  // the hall's x along the lane line
     {
-        float above = floor - u * MathF.Tan(pitch) - GroundAt(top.X + dir.X * u, top.Y + dir.Y * u);
+        float f = Math.Clamp((x - from) / roadStep, 0f, roadZ.Length - 1);
+        int k = Math.Min((int)f, roadZ.Length - 2);
+        return roadZ[k] + (roadZ[k + 1] - roadZ[k]) * (f - k);
+    }
+    float SurfaceAt(float x) { var g = Hall(x, lane); return Math.Max(GroundAt(g.X, g.Y), x >= from ? RoadAt(x) : float.MinValue); }
+    // The foot: the road's first crest along the line (past any dip at its edge), and how steeply it falls away beyond
+    // (over the next 3 m).
+    int crest = 0;
+    while (crest + 1 < roadZ.Length && roadZ[crest + 1] <= roadZ[crest]) crest++;
+    while (crest + 1 < roadZ.Length && roadZ[crest + 1] >= roadZ[crest] - 0.3f) crest++;
+    float footX = from + crest * roadStep;
+    float footZ = roadZ[crest] + SatsumaBay.FloorTileTop;  // the island leaves out the tiles' skin, 1 under their drawn top
+    float beyond = MathF.Atan2(RoadAt(footX) - RoadAt(footX + 3f * 70f), 3f * 70f);  // falling away, positive
+    // The deck: n tiles, the last at pitch2 hinged on the n - 1 at pitch, reaching the foot.
+    float run = footX - SatsumaBay.FloorHalfX;
+    float pitch = MathF.Atan2(floor - footZ, run), pitch2 = pitch;
+    int tiles = (int)MathF.Ceiling(run / MathF.Cos(pitch) / SatsumaBay.Tile);
+    float hinge = SatsumaBay.Tile * (tiles - 1);  // along the slope
+    float Reach(float p)  // the deck's top at the foot for a first pitch p, the last tile eased if it must be
+    {
+        float p2 = p - beyond > maxFootKink ? (p + beyond) / 2f : p;
+        float hx = SatsumaBay.FloorHalfX + hinge * MathF.Cos(p), hz = floor - hinge * MathF.Sin(p);
+        return hz - (footX - hx) * MathF.Tan(p2);
+    }
+    float lo = 0f, hi = 0.5f;
+    for (int k = 0; k < 60; k++) { float mid = (lo + hi) / 2f; if (Reach(mid) > footZ) lo = mid; else hi = mid; }
+    pitch = (lo + hi) / 2f;
+    pitch2 = pitch - beyond > maxFootKink ? (pitch + beyond) / 2f : pitch;
+    float c = MathF.Cos(pitch), s = MathF.Sin(pitch), c2 = MathF.Cos(pitch2), s2 = MathF.Sin(pitch2);
+    float hingeX = SatsumaBay.FloorHalfX + hinge * c, hingeZ = floor - hinge * s;
+    float length = hinge + (footX - hingeX) / c2;  // along the deck to the foot
+    float DeckAt(float x) => x <= hingeX ? floor - (x - SatsumaBay.FloorHalfX) * MathF.Tan(pitch) : hingeZ - (x - hingeX) * MathF.Tan(pitch2);
+    worstPitch = Math.Max(worstPitch, pitch);
+    // The ground and the road must stay under the deck all the way down; where the ground is under grass height is reported.
+    float clearance = float.MaxValue, grassFrom = run;
+    for (float x = SatsumaBay.FloorHalfX; x <= footX; x += 16f)
+    {
+        float above = DeckAt(x) - SatsumaBay.FloorTileTop - SurfaceAt(x);
         clearance = Math.Min(clearance, above);
-        if (above < grassClear && u < grassFrom) grassFrom = u;
+        if (above < grassClear && x - SatsumaBay.FloorHalfX < grassFrom) grassFrom = x - SatsumaBay.FloorHalfX;
     }
     var topWorld = World(top.X, top.Y);
-    var footWorld = World(top.X + dir.X * run, top.Y + dir.Y * run);
-    Console.WriteLine($"ramp into the lane at {lane:0}: {run:0} long, rises {floor - roadZ:0} at {pitch * 180f / MathF.PI:0.0} degrees, the deck at least {clearance:0} above the ground, under grass height its last {run - grassFrom:0}; " +
-        $"world: top {topWorld.X:0},{topWorld.Y:0},{floor:0}, foot {footWorld.X:0},{footWorld.Y:0},{roadZ:0}, uphill heading {Layout.Deg(Normalize(MathF.PI + hallTurn + yaw + MathF.PI / 2)):0}");
-    int tiles = (int)MathF.Ceiling(length / SatsumaBay.Tile);
-    // The last tile's far end, past the foot, must lie under the ground across its whole width, or it stands up as a lip
-    // facing a car coming off the road. (Between the foot and there the deck sinks into the ground at a grazing angle.)
-    float deckEnd = tiles * SatsumaBay.Tile * SatsumaBay.FloorTileScale * c, endTop = floor - deckEnd * MathF.Tan(pitch), buried = float.MaxValue;
+    var footHall = Hall(footX, lane);
+    var footWorld = World(footHall.X, footHall.Y);
+    Console.WriteLine($"ramp into the lane at {lane:0}: {run:0} long, rises {floor - footZ:0} at {pitch * 180f / MathF.PI:0.0} degrees" +
+        $"{(pitch2 != pitch ? $", its last tile at {pitch2 * 180f / MathF.PI:0.0}" : "")}, the road beyond falling {beyond * 180f / MathF.PI:0.0}, " +
+        $"the deck at least {clearance:0} above the ground and the road, under grass height its last {run - grassFrom:0}; " +
+        $"world: top {topWorld.X:0},{topWorld.Y:0},{floor:0}, foot {footWorld.X:0},{footWorld.Y:0},{footZ:0}, uphill heading {Layout.Deg(Normalize(MathF.PI + hallTurn + yaw + MathF.PI / 2)):0}");
+    if (clearance < -0.5f) Console.WriteLine($"warning: the ramp into the lane at {lane:0} runs {-clearance:0.0} into the ground or the road before its foot");
+    // The last tile's far end, past the foot, must lie under the road across its whole width, or it stands up as a lip
+    // facing a car coming off the road.
+    float deckEnd = hingeX + SatsumaBay.Tile * SatsumaBay.FloorTileScale * c2, endTop = hingeZ - (deckEnd - hingeX) * MathF.Tan(pitch2), buried = float.MaxValue;
     for (float across = -1f; across <= 1f; across += 0.25f)
     {
-        var g = Hall(SatsumaBay.FloorHalfX + deckEnd, lane + across * SatsumaBay.Tile * SatsumaBay.FloorTileScale / 2f);
-        buried = Math.Min(buried, GroundAt(g.X, g.Y) - endTop);
+        var g = Hall(deckEnd, lane + across * SatsumaBay.Tile * SatsumaBay.FloorTileScale / 2f);
+        buried = Math.Min(buried, Math.Max(GroundAt(g.X, g.Y), RoadAt(deckEnd)) - (endTop - SatsumaBay.FloorTileTop));
     }
-    Console.WriteLine($"ramp into the lane at {lane:0}: its last tile runs {deckEnd - run:0} past the foot, its end at least {buried:0.0} under the ground");
-    if (buried < 0f) Console.WriteLine($"warning: the ramp into the lane at {lane:0} ends {-buried:0.0} above the ground past its foot");
-    for (int k = 0; k < tiles; k++)
+    Console.WriteLine($"ramp into the lane at {lane:0}: its last tile runs {deckEnd - footX:0} past the foot, its end at least {buried:0.0} under the road");
+    if (buried < 0f) Console.WriteLine($"warning: the ramp into the lane at {lane:0} ends {-buried:0.0} above the road past its foot");
+    for (int k = 0; k < tiles - 1; k++)
     {
         float u = SatsumaBay.Tile * (k + 0.5f);  // along the slope to this tile's middle
         pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - SatsumaBay.FloorTileTop * c, 0f, pitch: -pitch, scale: SatsumaBay.FloorTileScale));
     }
-    float railsTo = length - 450f;  // short of the road
+    float half = SatsumaBay.Tile / 2f;
+    pieces.Add(Place(floorTile, hingeX + half * c2, lane, hingeZ - half * s2 - SatsumaBay.FloorTileTop * c2, 0f, pitch: -pitch2, scale: SatsumaBay.FloorTileScale));
+    float railsTo = Math.Min(length - 450f, hinge);  // short of the road, on the deck's straight stretch
     int rails = (int)MathF.Ceiling(railsTo / plankLength);
     for (int k = 0; k < rails; k++)
     {

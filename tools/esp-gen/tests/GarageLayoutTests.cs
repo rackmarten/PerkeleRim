@@ -7,8 +7,10 @@ namespace PerkeleRim.EspGen.Tests;
 public class GarageLayoutTests
 {
     const float MinOverlap = 2f;  // the cracks measured about 1 wide
+    const float MaxKink = 4.5f * MathF.PI / 180f;  // the ramp's foot eases onto the road under about 4 degrees a kink
 
-    sealed record Tile(string Name, float X, float Y, float Z, float Scale, bool Flat);
+    // Slope: radians from level, from its rotation (applied about Z, then Y, then X: its up's height is cos X cos Y).
+    sealed record Tile(string Name, float X, float Y, float Z, float Scale, bool Flat, float Slope);
 
     static List<Tile> FloorTiles()
     {
@@ -22,7 +24,8 @@ public class GarageLayoutTests
         return layout.Pieces.Where(p => p.Label == SatsumaBay.FloorPiece).Select(p =>
         {
             float dx = p.Pos[0] - bay.Pos[0], dy = p.Pos[1] - bay.Pos[1];
-            return new Tile(p.Name, dx * s + dy * c, -dx * c + dy * s, p.Pos[2] - bay.Pos[2], p.Scale ?? 1f, p.Rot[0] == 0f && p.Rot[1] == 0f);
+            float slope = MathF.Acos(Math.Clamp(MathF.Cos(Layout.Rad(p.Rot[0])) * MathF.Cos(Layout.Rad(p.Rot[1])), -1f, 1f));
+            return new Tile(p.Name, dx * s + dy * c, -dx * c + dy * s, p.Pos[2] - bay.Pos[2], p.Scale ?? 1f, p.Rot[0] == 0f && p.Rot[1] == 0f, slope);
         }).ToList();
     }
 
@@ -53,17 +56,27 @@ public class GarageLayoutTests
     }
 
     [Test]
-    public void EachRampsTilesLieInOnePlaneOverlapEndToEndAndReachOverTheFloorsEdge()
+    public void EachRampsTilesLieInOnePlaneEaseAtTheFootOverlapEndToEndAndReachOverTheFloorsEdge()
     {
         var tiles = FloorTiles();
         foreach (var lane in SatsumaBay.PitY)
         {
             var ramp = tiles.Where(t => !t.Flat && MathF.Abs(t.Y - lane) < 1f).OrderBy(t => t.X).ToList();
             Assert.That(ramp, Has.Count.GreaterThan(2), $"the ramp into the lane at {lane}");
-            // One plane top to foot: a tile set lower than the one before it leaves a step down at that one's end.
+            // One plane down to the last tile: a tile set lower than the one before it leaves a step down at that one's end.
             float ux = ramp[1].X - ramp[0].X, uz = ramp[1].Z - ramp[0].Z, ul = MathF.Sqrt(ux * ux + uz * uz);
-            foreach (var t in ramp.Skip(2))
+            foreach (var t in ramp.Skip(2).SkipLast(1))
                 Assert.That(MathF.Abs(((t.X - ramp[0].X) * uz - (t.Z - ramp[0].Z) * ux) / ul), Is.LessThan(0.25f), $"{t.Name} off the deck's plane");
+            // The last tile may lie gentler (easing onto the road), hinged on the one before it: no step there, and
+            // under MaxKink change of grade.
+            float pitch = MathF.Atan2(-uz, ux);
+            var prev = ramp[^2];
+            var last = ramp[^1];
+            float hx = prev.X + SatsumaBay.Tile / 2f * MathF.Cos(pitch), hz = prev.Z - SatsumaBay.Tile / 2f * MathF.Sin(pitch);
+            float pitch2 = last.Slope;
+            Assert.That(last.X - SatsumaBay.Tile / 2f * MathF.Cos(pitch2), Is.EqualTo(hx).Within(0.25f), $"{last.Name} starts at {prev.Name}'s end");
+            Assert.That(last.Z + SatsumaBay.Tile / 2f * MathF.Sin(pitch2), Is.EqualTo(hz).Within(0.25f), $"{last.Name} meets {prev.Name} at the hinge, no step");
+            Assert.That(pitch - pitch2, Is.InRange(-0.002f, MaxKink), $"{last.Name}'s change of grade from the deck");
             for (int i = 1; i < ramp.Count; i++)
             {
                 float d = MathF.Sqrt((ramp[i].X - ramp[i - 1].X) * (ramp[i].X - ramp[i - 1].X) + (ramp[i].Z - ramp[i - 1].Z) * (ramp[i].Z - ramp[i - 1].Z));

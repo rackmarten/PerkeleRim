@@ -28,6 +28,9 @@
     { "cmd": "screenshot", "name": "14-shelves-left-wall", "camera": "orbit {@-35,525,80} yaw={H-90} distance=400 pitch=8 fov=95" },
     { "cmd": "screenshot", "name": "15-shelves-right-wall", "camera": "orbit {@100,-525,80} yaw={H+90} distance=400 pitch=8 fov=95" },
     { "cmd": "screenshot", "name": "16-bed-corner", "camera": "orbit {PerkeleRimGarageCommonBed0101} yaw={H+144} distance=300 pitch=15 height=80 fov=90" },
+    // Each ramp's foot from the road beside it, looking back up the ramp: where its deck comes down onto the road's crest.
+    { "cmd": "screenshot", "name": "17-satsuma-ramp-foot", "camera": "orbit {@2709,286,-230} yaw={H+130} distance=650 pitch=10 fov=80" },
+    { "cmd": "screenshot", "name": "18-van-ramp-foot", "camera": "orbit {@2956,-286,-205} yaw={H+130} distance=650 pitch=10 fov=80" },
     "resume",
     { "cmd": "scene", "presets": "restore" }
   ]
