@@ -37,31 +37,66 @@ namespace PerkeleRim.Spike
             var offset = lift.position - t.position;
             float floor;
             if (!Floor(at, jack.transform, car.transform, out floor)) { SpikeLog.Write("cmd: jack: no floor under that corner"); return; }
-            // Its root is at its wheels' bottom. Not Bottom(t): collider bounds still hold the spot it came from until physics
-            // runs, and its home spot stands higher than the floor under the car, so the jack would hang above the floor.
+            // Its root is at its wheels' bottom, so the root goes on the floor (its home spot stands higher than the floor under
+            // the car).
             t.position = new Vector3(at.x - offset.x, floor + 0.02f, at.z - offset.z);
             Still(jack);
             SpikeLog.Write($"cmd: jack: the floor jack under {corner} ({inward:0.##} m in, {back:0.##} m back), its lift pad at {lift.position}, the body above at {Above(lift.position, car.transform)}");
         }
 
         // "hoist <words>": the engine hoist rolled to the job. With nothing on its hook, the part with those words in its name
-        // (block) is lined up under the hook, its hoist points (_hoist_trigger1, 2) under the hook's triggers, for the arm to
-        // come down on it: a loose one set upright on the floor under the hook, one in the car (the Satsuma's) left where
-        // it is and the hoist rolled and turned over it instead. With the block on its hook, the hoist is rolled and turned so the
-        // block hangs right above the object with those words in its path (CarMotorPivot: where the block sits in the car),
-        // turned as that one is, its height kept.
-        public static void Hoist(string text)
+        // (block) is lined up under the hook, its hoist points (_hoist_trigger1, 2) under the hook's triggers: a loose one set
+        // upright on the floor under the hook and lined up again while it settles (let the arm all the way down first: the
+        // hook swings back as the arm comes down, so a block lined up under the raised hook is missed), one in the car (the
+        // Satsuma's) left where it is and the hoist rolled and turned over it instead. With the block on its hook, the hoist
+        // is rolled and turned so the block hangs right above the object with those words in its path (CarMotorPivot: where
+        // the block sits in the car), turned as that one is, its height kept.
+        public static void Hoist(string text, MonoBehaviour host)
         {
             var hoist = GameObject.Find(ToolLink.HoistPath);
             var hook = hoist != null ? hoist.transform.Find("Hoist") : null;
-            if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|check, with the engine hoist in game"); return; }
+            if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|seat|aside|check, with the engine hoist in game"); return; }
             if (text == "check") { Check(hook); return; }
             if (text == "aside") { Aside(hoist); return; }
             Transform load = null;
             foreach (Transform child in hook)
                 if (child.GetComponent<Rigidbody>() != null) load = child;  // MSC hangs the block below Hoist
-            if (load == null) UnderHook(text, hoist, hook);
+            if (load == null) UnderHook(text, hoist, hook, host);
+            else if (text == "seat") host.StartCoroutine(Seat(hook, load));
             else OverTarget(text, hoist, load);
+        }
+
+        // "hoist seat": the block hanging on the hook, let down onto its mounts, nudged (hook and all) the last few
+        // centimetres and degrees onto its place in the car (CarMotorPivot) and held there, as a player holds a hanging
+        // engine on its mounts by hand, until MSC takes it (its mounts bolted) or 10 s pass. Bolting the mounts makes MSC
+        // snap the block onto that place while it still hangs on the hook's joint; from a few centimetres off the snap broke
+        // that joint (and the battery's) and left MSC counting the hook bolted with its bolts hidden. Let go once, the hook
+        // sags 4 to 6 cm on its joint within a second.
+        static System.Collections.IEnumerator Seat(Transform hook, Transform load)
+        {
+            var car = GameObject.Find(Satsuma);
+            var pivot = car != null ? FindDeep(car.transform, "CarMotorPivot") : null;
+            if (pivot == null) { SpikeLog.Write("cmd: hoist seat: no CarMotorPivot"); yield break; }
+            float off = Vector3.Distance(load.position, pivot.position), turned = Quaternion.Angle(load.rotation, pivot.rotation);
+            if (off > 0.15f) { SpikeLog.Write($"cmd: hoist seat: the block is {off:0.00} m from its place, let it down onto its mounts first"); yield break; }
+            Transform[] mounts, points;
+            bool logged = false;
+            int step = 0;
+            for (; step < 500 && hook != null && load != null && load.parent == hook; step++)
+            {
+                // The rigid move that takes the block onto its place, given to the hook it hangs from (the block is its child).
+                var spin = pivot.rotation * Quaternion.Inverse(load.rotation);
+                hook.rotation = spin * hook.rotation;
+                hook.position += pivot.position - load.position;
+                Still(hook.gameObject);
+                if (!logged)
+                {
+                    SpikeLog.Write($"cmd: hoist seat: the block nudged {off:0.000} m and {turned:0.0} degrees onto its place and held there{(Mounts(car.transform, out mounts, out points) ? ": " + MountGaps(mounts, points) : "")}");
+                    logged = true;
+                }
+                yield return new WaitForFixedUpdate();
+            }
+            SpikeLog.Write($"cmd: hoist seat: let go after {step} physics steps, {(load != null && load.parent != hook ? "MSC has it on its place" : "still on the hook")}");
         }
 
         // "hoist aside": rolled 2.2 m to the Satsuma's left, as a player pushes it out of the way (MSC's hoist weighs 9999 kg:
@@ -77,7 +112,7 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: hoist aside: rolled 2.2 m to the Satsuma's left, now at {hoist.transform.position}");
         }
 
-        static void UnderHook(string name, GameObject hoist, Transform hook)
+        static void UnderHook(string name, GameObject hoist, Transform hook, MonoBehaviour host)
         {
             Rigidbody part = null;
             foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
@@ -104,20 +139,76 @@ namespace PerkeleRim.Spike
             // hoist points line up with the hook's.
             var pivot = car != null ? FindDeep(car.transform, "CarMotorPivot") : null;
             t.rotation = pivot != null ? pivot.rotation : Quaternion.identity;
-            float turn = Vector3.Angle(Flat(b2.position - b1.position), Flat(h2.position - h1.position)) *
-                         Mathf.Sign(Vector3.Cross(Flat(b2.position - b1.position), Flat(h2.position - h1.position)).y);
-            t.rotation = Quaternion.AngleAxis(turn, Vector3.up) * t.rotation;
-            var mid = (h1.position + h2.position) * 0.5f;
-            var ownMid = (b1.position + b2.position) * 0.5f;
-            t.position += new Vector3(mid.x - ownMid.x, 0f, mid.z - ownMid.z);
+            Still(hoist);  // the hook at rest, as a player waits for it to stop swinging
+            LineUp(t, b1, b2, h1, h2);
             float floor;
             if (Floor(t.position + Vector3.up, t, hoist.transform, out floor))
-            {
-                float bottom = Bottom(t);
-                t.position += Vector3.up * (floor + 0.02f - bottom);
-            }
+                t.position += Vector3.up * (floor + 0.01f - Bottom(t));
             Still(part.gameObject);
-            SpikeLog.Write($"cmd: hoist: {ItemLink.Path(t)} upright under the hook, its hoist points {Vector3.Distance(b1.position, h1.position):0.00} and {Vector3.Distance(b2.position, h2.position):0.00} m from the hook's");
+            SpikeLog.Write($"cmd: hoist: {ItemLink.Path(t)} upright under the hook, its hoist points {Vector3.Distance(b1.position, h1.position):0.00} and {Vector3.Distance(b2.position, h2.position):0.00} m from the hook's{InCar(t, car)}");
+            if (settling != null) host.StopCoroutine(settling);  // a second "hoist block" starts over
+            settling = host.StartCoroutine(Settle(part, b1, b2, h1, h2, hook.GetComponent<Rigidbody>()));
+        }
+
+        // Turned about the upright so its hoist points run the way the hook's triggers do, then slid so their midpoints
+        // meet (heights kept). Transforms move at once, so this reads true positions; only collider bounds wait for physics.
+        static void LineUp(Transform t, Transform b1, Transform b2, Transform h1, Transform h2)
+        {
+            Vector3 own = Flat(b2.position - b1.position), hook = Flat(h2.position - h1.position);
+            float turn = Vector3.Angle(own, hook) * Mathf.Sign(Vector3.Cross(own, hook).y);
+            var about = (b1.position + b2.position) * 0.5f;
+            var spin = Quaternion.AngleAxis(turn, Vector3.up);
+            t.position = about + spin * (t.position - about);
+            t.rotation = spin * t.rotation;
+            var d = (h1.position + h2.position) * 0.5f - (b1.position + b2.position) * 0.5f;
+            t.position += new Vector3(d.x, 0f, d.z);
+        }
+
+        // The block set down settles and slides on the floor for a moment, and the hook hangs on a joint: for up to 100
+        // physics steps the block is lined up again under the hook until both stay put, then each hook trigger's offset
+        // from its point is logged. The fully lowered hook hangs about 6 cm under the points; the second point's sphere is
+        // tiny, so the arm is pumped up two to four clicks (about 1.7 cm each) before both triggers hold.
+        static Coroutine settling;
+
+        static System.Collections.IEnumerator Settle(Rigidbody part, Transform b1, Transform b2, Transform h1, Transform h2, Rigidbody hook)
+        {
+            var t = part.transform;
+            int calm = 0, step = 0, moves = 0;
+            for (; step < 100 && calm < 10; step++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (part == null || h1 == null) yield break;
+                var d = (h1.position + h2.position) * 0.5f - (b1.position + b2.position) * 0.5f;
+                d.y = 0f;
+                float twist = Vector3.Angle(Flat(b2.position - b1.position), Flat(h2.position - h1.position));
+                float speed = part.velocity.magnitude + (hook != null ? hook.velocity.magnitude : 0f);
+                if (step == 0 || step % 10 == 0)
+                    SpikeLog.Write($"cmd: hoist: settling, step {step}: the block {d.magnitude:0.000} m off the hook's line ({twist:0.0} degrees turned), block {part.velocity.magnitude:0.000} m/s, hook {(hook != null ? hook.velocity.magnitude : 0f):0.000} m/s");
+                if (d.magnitude > 0.01f || twist > 1f)
+                {
+                    LineUp(t, b1, b2, h1, h2);
+                    Still(part.gameObject);
+                    moves++;
+                    calm = 0;
+                }
+                else calm = speed < 0.02f ? calm + 1 : 0;
+            }
+            SpikeLog.Write($"cmd: hoist: settled after {step} physics steps ({moves} line-ups){(calm < 10 ? ", still moving" : "")}: {Offset("Trigger1", h1, b1)}; {Offset("Trigger2", h2, b2)}");
+        }
+
+        static string Offset(string name, Transform h, Transform b)
+        {
+            var d = b.position - h.position;
+            return $"{name} {d.magnitude:0.000} m from its point ({d.y:0.000} m up, {new Vector3(d.x, 0f, d.z).magnitude:0.000} m across)";
+        }
+
+        // ", inside the Satsuma's <collider>" when the block landed in the car's body (the hook hung over it): for the log.
+        static string InCar(Transform t, GameObject car)
+        {
+            if (car == null) return "";
+            foreach (var c in Physics.OverlapSphere(t.position, 0.15f))
+                if (!c.isTrigger && c.transform.IsChildOf(car.transform)) return $", inside the Satsuma's {c.name}";
+            return "";
         }
 
         // The hoist rolled and turned (about the upright through its hook) so the hook's triggers hang right above the hoist
@@ -153,6 +244,25 @@ namespace PerkeleRim.Spike
             }
             if (target == null) { SpikeLog.Write($"cmd: hoist: nothing with '{text}' in its path"); return; }
             var root = hoist.transform;
+            Transform[] mounts, points;
+            var car = GameObject.Find(Satsuma);
+            if (target.name == "CarMotorPivot" && car != null && Mounts(car.transform, out mounts, out points) && points[0].IsChildOf(load))
+            {
+                // The block's three mount points (_Trigger1..3) over the car's (Trigger_motor1..3), which take it within
+                // 0.1 m: turned so the first two run the same way, then slid so their middles meet. Its own origin
+                // hangs tilted on the hook, so lining that up with CarMotorPivot left the points off the mounts.
+                Vector3 own = Flat(points[1].position - points[0].position), want = Flat(mounts[1].position - mounts[0].position);
+                float spinBy = Vector3.Angle(own, want) * Mathf.Sign(Vector3.Cross(own, want).y);
+                var pivotAt = Middle(points);
+                var by = Quaternion.AngleAxis(spinBy, Vector3.up);
+                root.position = pivotAt + by * (root.position - pivotAt);
+                root.rotation = by * root.rotation;
+                var d = Middle(mounts) - Middle(points);
+                root.position += new Vector3(d.x, 0f, d.z);
+                Still(hoist);
+                SpikeLog.Write($"cmd: hoist: rolled and turned {spinBy:0} degrees, {load.name}'s mount points over the car's: {MountGaps(mounts, points)}");
+                return;
+            }
             float turn = Mathf.DeltaAngle(load.eulerAngles.y, target.eulerAngles.y);
             var spin = Quaternion.AngleAxis(turn, Vector3.up);
             var about = load.position;
@@ -186,6 +296,15 @@ namespace PerkeleRim.Spike
                 if (rb != null) SpikeLog.Write($"cmd: hoist: root body kinematic {rb.isKinematic}, gravity {rb.useGravity}, constraints {rb.constraints}, up {root.up}");
                 foreach (var j in root.GetComponentsInChildren<Joint>(true))
                     SpikeLog.Write($"cmd: hoist: {j.GetType().Name} on {ItemLink.Path(j.transform)} to {(j.connectedBody != null ? ItemLink.Path(j.connectedBody.transform) : "the world")}, enabled {j.gameObject.activeInHierarchy}, anchor {j.anchor} (world {j.transform.TransformPoint(j.anchor)}), connected {j.connectedAnchor}{(j.connectedBody != null ? $" (world {j.connectedBody.transform.TransformPoint(j.connectedAnchor)})" : "")}, autoConnect {j.autoConfigureConnectedAnchor}");
+            }
+            var car = GameObject.Find(Satsuma);
+            Transform[] mounts, mountPoints;
+            if (car != null && Mounts(car.transform, out mounts, out mountPoints))
+            {
+                var states = new string[3];
+                for (int i = 0; i < 3; i++)
+                    foreach (var f in mounts[i].GetComponents<PlayMakerFSM>()) if (f.FsmName == "Assembly") states[i] = f.ActiveStateName;
+                SpikeLog.Write($"cmd: hoist: the block's mount points over the car's (within 0.1 m they take it; {string.Join(", ", states)}): {MountGaps(mounts, mountPoints)}");
             }
             var points = new System.Collections.Generic.List<Transform>();
             foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
@@ -221,8 +340,59 @@ namespace PerkeleRim.Spike
                     var along = h1 != null && h2 != null ? Flat(h2.position - h1.position) : Vector3.forward;
                     SpikeLog.Write($"cmd: hoist: {name} to its nearest point: {d.y:0.000} m up, {Vector3.Dot(d, along):0.000} m along the hook, {Vector3.Dot(d, Vector3.Cross(Vector3.up, along)):0.000} m across");
                 }
+                if (near != null)
+                {
+                    var names = new System.Collections.Generic.List<string>();
+                    foreach (var o in Physics.OverlapSphere(h.position, 0.15f)) names.Add($"{o.name}({LayerMask.LayerToName(o.gameObject.layer)}{(o.isTrigger ? ", trigger" : "")})");
+                    SpikeLog.Write($"cmd: hoist: {name}: {Shape(hc)}; its point {Shape(near.GetComponent<Collider>())}; the layers {(Physics.GetIgnoreLayerCollision(h.gameObject.layer, near.gameObject.layer) ? "IGNORE" : "collide with")} each other; within 0.15 m: {string.Join(", ", names.ToArray())}");
+                }
                 SpikeLog.Write($"cmd: hoist: {name} (layer {LayerMask.LayerToName(h.gameObject.layer)}, collider {(hc != null ? $"{hc.GetType().Name} enabled {hc.enabled} trigger {hc.isTrigger} size {hc.bounds.size}" : "none")}, active {h.gameObject.activeInHierarchy}): nearest {pointInfo}");
             }
+        }
+
+        // The car's engine mounts (sub frame's _Motor/Trigger_motor1..3) and the block's points each waits for (its
+        // Assembly FSM's Trigger: _Trigger1..3), once the sub frame is on.
+        static bool Mounts(Transform car, out Transform[] mounts, out Transform[] points)
+        {
+            mounts = new Transform[3];
+            points = new Transform[3];
+            for (int i = 0; i < 3; i++)
+            {
+                mounts[i] = FindDeep(car, "Trigger_motor" + (i + 1));
+                PlayMakerFSM assembly = null;
+                if (mounts[i] != null)
+                    foreach (var f in mounts[i].GetComponents<PlayMakerFSM>()) if (f.FsmName == "Assembly") assembly = f;
+                var point = assembly != null ? assembly.FsmVariables.FindFsmGameObject("Trigger") : null;
+                if (point == null || point.Value == null) return false;
+                points[i] = point.Value.transform;
+            }
+            return true;
+        }
+
+        static Vector3 Middle(Transform[] ts)
+        {
+            var sum = Vector3.zero;
+            foreach (var t in ts) sum += t.position;
+            return sum / ts.Length;
+        }
+
+        // Each mount point's height above its mount and how far off it is across, for the log.
+        static string MountGaps(Transform[] mounts, Transform[] points)
+        {
+            var parts = new string[mounts.Length];
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                var d = points[i].position - mounts[i].position;
+                parts[i] = $"{i + 1}: {d.y:0.000} m up, {new Vector3(d.x, 0f, d.z).magnitude:0.000} m across";
+            }
+            return string.Join("; ", parts);
+        }
+
+        static string Shape(Collider c)
+        {
+            if (c == null) return "no collider";
+            var s = c as SphereCollider;
+            return $"{c.GetType().Name} {(s != null ? $"r {s.radius:0.000} at {s.center}" : "")} enabled {c.enabled} trigger {c.isTrigger} scale {c.transform.lossyScale} body {(c.attachedRigidbody != null ? c.attachedRigidbody.name : "none")}";
         }
 
         static Transform FindDeep(Transform t, string name)
@@ -258,12 +428,44 @@ namespace PerkeleRim.Spike
             return "nothing within 1.5 m";
         }
 
+        // The lowest point of t's solid colliders, as a world y, from each collider's own shape through its transform as it is
+        // now. Collider.bounds would still hold the spot t was moved from until physics runs.
         static float Bottom(Transform t)
         {
             float bottom = float.MaxValue;
             foreach (var c in t.GetComponentsInChildren<Collider>())
-                if (!c.isTrigger) bottom = Mathf.Min(bottom, c.bounds.min.y);
+            {
+                if (c.isTrigger || !c.enabled) continue;
+                Bounds local;
+                if (!LocalBounds(c, out local)) { bottom = Mathf.Min(bottom, c.bounds.min.y); continue; }
+                var m = c.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.y : local.max.y, (i & 4) == 0 ? local.min.z : local.max.z);
+                    bottom = Mathf.Min(bottom, m.MultiplyPoint3x4(corner).y);
+                }
+            }
             return bottom < float.MaxValue ? bottom : t.position.y;
+        }
+
+        static bool LocalBounds(Collider c, out Bounds b)
+        {
+            var box = c as BoxCollider;
+            if (box != null) { b = new Bounds(box.center, box.size); return true; }
+            var sphere = c as SphereCollider;
+            if (sphere != null) { b = new Bounds(sphere.center, Vector3.one * sphere.radius * 2f); return true; }
+            var capsule = c as CapsuleCollider;
+            if (capsule != null)
+            {
+                var size = Vector3.one * capsule.radius * 2f;
+                size[capsule.direction] = Mathf.Max(capsule.height, capsule.radius * 2f);
+                b = new Bounds(capsule.center, size);
+                return true;
+            }
+            var mesh = c as MeshCollider;
+            if (mesh != null && mesh.sharedMesh != null) { b = mesh.sharedMesh.bounds; return true; }
+            b = default(Bounds);
+            return false;
         }
 
         static void Still(GameObject go)

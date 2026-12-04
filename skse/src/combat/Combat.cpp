@@ -1,5 +1,6 @@
 #include "combat/Combat.h"
 
+#include "collision/CollisionSampler.h"
 #include "coords.h"
 #include "damage.h"
 #include "death/Death.h"
@@ -879,6 +880,9 @@ namespace PerkeleRim::Combat
             high->voiceRecoveryTime = cooldown;
         }
         const bool sent = LinkService::Get().Send(Protocol::MessageType::PlayerShout, &message, sizeof(message));
+        if (sent && message.shout == Shout::kWhirlwindSprint) {
+            CollisionSampler::Dash(a_player);
+        }
         SKSE::log::info("combat: the player shouted {} ({:08X}, {} words{}), cooldown {:.1f} s (shout recovery x{:.2f}), drunk {:.2f}: {:.1f} s{}",
             shout ? shout->GetFullName() : "?", message.shout, message.words, state.charged < 0 ? " by the cooldown" : "", recovery, mult, state.drunk, cooldown,
             sent ? "" : ", but the ring to MSC is full");
