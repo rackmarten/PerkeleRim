@@ -129,7 +129,7 @@ Describe 'the scripts that write into the games' {
         function Invoke-Fake([string] $Script, [string] $Arguments = '', [switch] $GameRunning) {
             $found = if ($GameRunning) { "if (`$args -notcontains '-Id') { [pscustomobject]@{ Name = 'mysummercar' } }" } else { '' }
             $stubs = "function Get-Process { $found }; function Wait-Process { }; function Stop-Process { throw 'STUB: Stop-Process' }; function Start-Process { throw 'STUB: Start-Process' }; function dotnet { throw 'STUB: dotnet' }"
-            $command = "$stubs; try { & '$(Join-Path $repo $Script)' $Arguments *>&1 | Out-String -Width 4096; exit 0 } catch { `$_.Exception.Message; exit 1 }"
+            $command = "$stubs; Set-StrictMode -Version 3.0; try { & '$(Join-Path $repo $Script)' $Arguments *>&1 | Out-String -Width 4096; exit 0 } catch { `$_.Exception.Message; exit 1 }"
             $output = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -Command $command
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output -join ' ') -replace '\s+', ' ' }
         }
@@ -159,6 +159,9 @@ Describe 'the scripts that write into the games' {
         New-File (Join-Path $env:LOCALAPPDATA 'Skyrim Special Edition\plugins.txt') "*Other.esp`r`n"
         $save = Join-Path $env:USERPROFILE 'AppData\LocalLow\Amistech\My Summer Car\defaultES2File.txt'
         New-File $save "the player's save"
+        $saveTime = (Get-Date).AddDays(-30)
+        (Get-Item -LiteralPath $save).LastWriteTime = $saveTime
+        New-File (Join-Path $repo 'launcher\saves\MSC\defaultES2File.txt') 'the starter save'
         New-File (Join-Path $env:LOCALAPPDATA 'PerkeleRim\msc-saves\baseline\defaultES2File.txt') 'a snapshot'
         $store = Join-Path $env:LOCALAPPDATA 'PerkeleRim\test-session'
         $ours = "skytest PerkeleRim ($repo)"
@@ -168,6 +171,7 @@ Describe 'the scripts that write into the games' {
     AfterEach {
         $env:LOCALAPPDATA = $savedEnv['LOCALAPPDATA']
         $env:USERPROFILE = $savedEnv['USERPROFILE']
+        $env:PERKELERIM_MSC_SAVE = $null
     }
 
     It 'refuses a test deploy without the lock, touching nothing' {
@@ -183,6 +187,78 @@ Describe 'the scripts that write into the games' {
         (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
         [IO.File]::ReadAllText($plugin) | Should -Be 'the test build'
         (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        [IO.File]::ReadAllText($plugin) | Should -Be "the player's own"
+    }
+
+    It "plays a copy of the starter MSC save by default, and puts the player's back as it was" {
+        Set-Lock $lock $ours
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        [IO.File]::ReadAllText($save) | Should -Be 'the starter save'
+        [IO.File]::WriteAllText($save, 'msc wrote the copy')  # MSC writes its save as it starts
+        [IO.File]::ReadAllText((Join-Path $repo 'launcher\saves\MSC\defaultES2File.txt')) | Should -Be 'the starter save'
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+        (Get-Item -LiteralPath $save).LastWriteTime | Should -Be $saveTime
+    }
+
+    It "plays the player's own MSC save only opted in, and puts it back as it was before the session" {
+        Set-Lock $lock $ours
+        $env:PERKELERIM_MSC_SAVE = 'player'
+        $run = Invoke-Fake 'scripts\test-deploy.ps1' 'deploy'
+        $run.Code | Should -Be 0
+        $run.Text | Should -BeLike "*plays the player's own save*"
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+        [IO.File]::WriteAllText($save, 'msc wrote it')
+        $stray = Join-Path (Split-Path $save) 'new.txt'
+        [IO.File]::WriteAllText($stray, 'a file msc added')
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+        (Get-Item -LiteralPath $save).LastWriteTime | Should -Be $saveTime
+        Test-Path $stray | Should -BeFalse
+    }
+
+    It "puts the player's MSC save back on forget, and drops only the game's files" {
+        Set-Lock $lock $ours
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        $stray = Join-Path (Split-Path $save) 'new.txt'
+        [IO.File]::WriteAllText($stray, 'a file msc added')
+        $run = Invoke-Fake 'scripts\test-deploy.ps1' 'forget'
+        $run.Code | Should -Be 0
+        $run.Text | Should -BeLike "*Put back the player's My Summer Car save*"
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+        (Get-Item -LiteralPath $save).LastWriteTime | Should -Be $saveTime
+        Test-Path $stray | Should -BeFalse
+        [IO.File]::ReadAllText($plugin) | Should -Be 'the test build'  # the game's files stay as they are
+        Test-Path $store | Should -BeFalse
+    }
+
+    It "doesn't keep a file MSC added as the player's when the session deploys again" {
+        Set-Lock $lock $ours
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        $stray = Join-Path (Split-Path $save) 'new.txt'
+        [IO.File]::WriteAllText($stray, 'a file msc added')
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0  # restarted for a new build
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        Test-Path $stray | Should -BeFalse
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
+    }
+
+    It 'plays the starter save where MSC has no save folder yet, and leaves none of it behind' {
+        Set-Lock $lock $ours
+        Remove-Item -Recurse -Force (Split-Path $save)
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'deploy').Code | Should -Be 0
+        [IO.File]::ReadAllText($save) | Should -Be 'the starter save'
+        (Invoke-Fake 'scripts\test-deploy.ps1' 'restore').Code | Should -Be 0
+        Test-Path $save | Should -BeFalse
+    }
+
+    It 'refuses a session whose starter MSC save is missing, touching nothing' {
+        Set-Lock $lock $ours
+        Remove-Item -Recurse -Force (Join-Path $repo 'launcher\saves')
+        $run = Invoke-Fake 'scripts\test-deploy.ps1' 'deploy'
+        $run.Code | Should -Be 1
+        $run.Text | Should -BeLike '*no My Summer Car save*'
+        [IO.File]::ReadAllText($save) | Should -Be "the player's save"
         [IO.File]::ReadAllText($plugin) | Should -Be "the player's own"
     }
 
