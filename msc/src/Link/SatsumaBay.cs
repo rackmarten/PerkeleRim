@@ -24,10 +24,17 @@ namespace PerkeleRim
         // The floor: grey, matte stone tiles (Riften keep's, 256 square, their top FloorTileTop above their
         // origin; mid-toned so neither it nor the Satsuma's dark parts glare or vanish) in four rows along X, a strip
         // PitHalfWidth wide down the middle of each lane between them. Under the pits that strip is the pit;
-        // elsewhere a row of tiles ChannelDrop lower fills it (a shallow channel), so no two tiles ever
-        // overlap at one height.
+        // elsewhere a row of tiles ChannelDrop lower fills it (a shallow channel), so the strip's tiles, which
+        // reach under the rows either side, never lie in their plane. Neighbours in a row overlap only by the sliver
+        // FloorTileScale gives them at the seam.
         public const string FloorPiece = "RifRmBgKeepFloorStone01";
         public const float FloorTileTop = 1f;
+        // Every floor tile (the hall's and the ramps') scaled up a little so neighbours overlap by about 2.5 at each seam.
+        // MSC's collision island takes the tiles' Havok shapes without the skin Havok puts round them (their tops come out
+        // 1 below the drawn floor), which left a crack about 1 wide at every seam, here and there along it: a wheel's ray
+        // dropped through for a frame and knocked the car, and a creeping Satsuma
+        // stalled on it leaving the pit.
+        public const float FloorTileScale = 1.01f;
         public const float Tile = 256f;
         public const int TilesX = 6;
         public const float FloorHalfX = Tile * TilesX / 2f;      // 768

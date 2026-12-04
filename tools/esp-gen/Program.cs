@@ -237,9 +237,9 @@ for (int i = 0; i < SatsumaBay.TilesX; i++)
 {
     float x = -SatsumaBay.FloorHalfX + SatsumaBay.Tile * (i + 0.5f);
     foreach (float side in new[] { 1f, -1f })
-        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor - SatsumaBay.FloorTileTop, 0f));
+        pieces.Add(Place(floorTile, x, lane + side * (SatsumaBay.PitHalfWidth + SatsumaBay.Tile / 2f), floor - SatsumaBay.FloorTileTop, 0f, scale: SatsumaBay.FloorTileScale));
     bool pit = x > SatsumaBay.PitX0 && x < SatsumaBay.PitX1;
-    pieces.Add(Place(floorTile, x, lane, (pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop) - SatsumaBay.FloorTileTop, 0f));
+    pieces.Add(Place(floorTile, x, lane, (pit ? floor - SatsumaBay.PitDepth : floor - SatsumaBay.ChannelDrop) - SatsumaBay.FloorTileTop, 0f, scale: SatsumaBay.FloorTileScale));
 }
 foreach (var lane in SatsumaBay.PitY)
 {
@@ -345,9 +345,10 @@ foreach (var lane in SatsumaBay.PitY)
 // ---- The ramps ----
 //
 // From the road straight up into each lane: a solid deck of the floor's stone tiles (one 256 wide, for the
-// whole car with room to spare), end to end at one slope from the floor's front edge down onto the road
-// (the last tile pulled back over the one before it, 2 lower, so the deck ends there), its foot at the
-// road's edge so the road stays clear (grass shows through the deck's lowest stretch, accepted). A
+// whole car with room to spare), end to end at one slope from the floor's front edge down onto the road,
+// its foot at the road's edge so the road stays clear (grass shows through the deck's lowest stretch,
+// accepted). The last tile runs on past the foot, sinking into the ground: pulled back over the one
+// before it, it had to lie 2 lower not to flicker, a step a wheel dropped off at a creep. A
 // plank on edge along each side, 35 above the deck, keeps a wheel from dropping off; the rails stop short
 // of the road so they don't block it. Between and beside the ramps, a low stone kerb along the front edge.
 const float kerb = 35f;
@@ -378,9 +379,8 @@ foreach (var lane in SatsumaBay.PitY)
     int tiles = (int)MathF.Ceiling(length / SatsumaBay.Tile);
     for (int k = 0; k < tiles; k++)
     {
-        bool last = k == tiles - 1 && tiles > 1;
-        float u = last ? length - SatsumaBay.Tile / 2f : SatsumaBay.Tile * (k + 0.5f);  // along the slope to this tile's middle
-        pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - (last ? 2f : 0f) - SatsumaBay.FloorTileTop * c, 0f, pitch: -pitch));
+        float u = SatsumaBay.Tile * (k + 0.5f);  // along the slope to this tile's middle
+        pieces.Add(Place(floorTile, SatsumaBay.FloorHalfX + u * c, lane, floor - u * s - SatsumaBay.FloorTileTop * c, 0f, pitch: -pitch, scale: SatsumaBay.FloorTileScale));
     }
     float railsTo = length - 450f;  // short of the road
     int rails = (int)MathF.Ceiling(railsTo / plankLength);
