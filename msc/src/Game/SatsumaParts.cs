@@ -1309,6 +1309,7 @@ namespace PerkeleRim.Game
             var on = new List<Transform>();  // its own list: the half-second scan refills parts meanwhile
             Find(on, lastPlayer);
             int off = 0;
+            var taken = new HashSet<string>();  // the loose parts' names ("(Clone)"), for Rehome
             for (int i = on.Count - 1; i >= 0; i--)
             {
                 var t = on[i];
@@ -1317,18 +1318,24 @@ namespace PerkeleRim.Game
                 var state = fsm != null ? fsm.Fsm.GetState("Remove part") : null;
                 if (state == null || SaveSync.SwitchState == null) continue;
                 SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
+                taken.Add(LooseName(t.name));
                 off++;
                 yield return null;
                 yield return null;
             }
+            // MSC's Remove part leaves the loose part at the scene's root; the starter save keeps them under CARPARTS, where
+            // the board, the keeper and `full` look for them, so the ones taken off go back there (a second for the
+            // removals that wait a moment before they let their part go).
+            foreach (var step in ASecond()) yield return step;
+            var carparts = GameObject.Find("CARPARTS");
+            var own = GarageMover.PlayersOwn();
+            int homed = Rehome(carparts, own, taken);
             // And what is fitted onto a loose part of the player's (the engine built on its block, `full noengine`; never
             // a shop's or the junkyard's), deepest first, so a scenario's strip leaves every part loose whatever was built
             // before.
             int offLoose = 0;
-            var carparts = GameObject.Find("CARPARTS");
             if (carparts != null)
             {
-                var own = GarageMover.PlayersOwn();
                 var fitted = new List<PlayMakerFSM>();
                 foreach (var fsm in carparts.GetComponentsInChildren<PlayMakerFSM>())  // active ones only
                 {
@@ -1343,16 +1350,51 @@ namespace PerkeleRim.Game
                     var state = fsm.Fsm.GetState("Remove part");
                     if (state == null || SaveSync.SwitchState == null) continue;
                     SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
+                    taken.Add(LooseName(fsm.gameObject.name));
                     offLoose++;
                     yield return null;
                     yield return null;
                 }
             }
+            if (offLoose > 0)
+            {
+                foreach (var step in ASecond()) yield return step;
+                homed += Rehome(carparts, own, taken);
+            }
             nextScan = 0f;
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
             Find(on, lastPlayer);
-            log($"satsuma: took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts");
+            log($"satsuma: took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts, {homed} put back under CARPARTS");
+        }
+
+        // A second of frames, so a coroutine waiting on Building sees it busy throughout.
+        static IEnumerable ASecond()
+        {
+            float until = Time.realtimeSinceStartup + 1f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+        }
+
+        // A fitted copy's name as its loose part has it: "sub frame(xxxxx)" -> "sub frame(Clone)".
+        static string LooseName(string name) =>
+            name.EndsWith("(xxxxx)") ? name.Substring(0, name.Length - "(xxxxx)".Length) + "(Clone)" : name;
+
+        // The player's loose Satsuma parts the strip took off (by name) that lie at the scene's root, where MSC's Remove
+        // part leaves them, moved under CARPARTS/PartsCar, where they lie in the starter save, their pose kept. Not
+        // anything else at the root (a thrown bottle is a "(Clone)" tagged PART too). Returns how many.
+        static int Rehome(GameObject carparts, Predicate<Vector3> own, HashSet<string> taken)
+        {
+            var group = carparts != null ? carparts.transform.Find("PartsCar") : null;
+            if (group == null) return 0;
+            int moved = 0;
+            foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())  // active ones only
+            {
+                var t = body.transform;
+                if (t.parent != null || !taken.Contains(t.name) || !t.CompareTag("PART") || !own(t.position)) continue;
+                t.SetParent(group, true);
+                moved++;
+            }
+            return moved;
         }
 
         static PlayMakerFSM Fsm(Transform t, string name)

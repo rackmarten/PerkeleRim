@@ -34,7 +34,7 @@
     {"cmd": "wait", "seconds": 5},
     {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
     {"label": "the Satsuma in its bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
-    {"label": "and MSC answered", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "the Satsuma over its pit (SatsumaBay's BodyX, BodyY from the bay marker; a later bay answer may not say so: last.body is only the move's)", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150"]},
     {"label": "every part off it, so the engine block is loose whatever an earlier scenario built (`full` puts it in the car)", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
     {"label": "the tools and the loose parts home, as at the session's start (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
     {"label": "the Satsuma built and bolted as a stock car, its wheels on, its engine built on its block but left loose for the hoist", "cmd": "pr.satsuma", "what": "full noengine", "expect": ["drawn == true"]},
