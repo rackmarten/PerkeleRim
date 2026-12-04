@@ -84,13 +84,21 @@ function Save-DeployStamps([string] $Store, [string[]] $Skip = @()) {
     [IO.File]::WriteAllText((Join-Path $Store 'deployed.json'), (ConvertTo-Json -InputObject $stamps), (New-Object Text.UTF8Encoding $false))
 }
 
-# The kept paths whose file isn't what the session's deploy wrote there.
+# The kept paths whose file is neither what the session's deploy wrote there nor the original again. A restore that
+# stopped partway (a game's DLL still held just after it was closed) has put some originals back already: counting
+# those as changed would refuse every further try, and every later session's deploy.
 function Get-ChangedSinceDeploy([string] $Store) {
     $file = Join-Path $Store 'deployed.json'
     if (-not (Test-Path -LiteralPath $file)) { return @() }
     $stamps = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+    $list = @(Read-SessionList $Store)
     foreach ($property in $stamps.PSObject.Properties) {
-        if ((Get-FileStamp $property.Name) -ne $property.Value) { $property.Name }
+        $now = Get-FileStamp $property.Name
+        if ($now -eq $property.Value) { continue }
+        $entry = @($list | Where-Object { $_.path -eq $property.Name }) | Select-Object -First 1
+        if ($entry -and $entry.absent -and -not $now) { continue }
+        if ($entry -and $entry.copy -and $now -and $now -eq (Get-FileStamp (Join-Path $Store $entry.copy))) { continue }
+        $property.Name
     }
 }
 

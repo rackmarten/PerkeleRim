@@ -89,7 +89,9 @@ switch ($Mode) {
         if (Restore-MscDoorstop $msc) { Write-Host "Put back My Summer Car's doorstop_config.ini (a hidden start hadn't)." }
         # A session that played its own MSC save: what MSC wrote there that neither save had goes too.
         $mscKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
-        $back = Restore-SessionFiles $store -Force:($Mode -eq 'restore-anyway')
+        # Said here too: skytest tries a failed restore again, and only the last try's error reaches its output.
+        try { $back = Restore-SessionFiles $store -Force:($Mode -eq 'restore-anyway') }
+        catch { Write-Warning "Restore stopped: $($_.Exception.Message)"; throw }
         $stray = Remove-MscStrayFiles $mscSaveDir $mscKept
         if ($stray) { Write-Host "Deleted what My Summer Car wrote beside the session's save: $($stray -join ', ')." }
         if ($back) { Write-Host "Put back the game's own files ($(@($back).Count))." } else { Write-Host 'Nothing kept to put back.' }

@@ -54,6 +54,26 @@ Describe 'Save-SessionFiles and Restore-SessionFiles' {
         [IO.File]::ReadAllText($ours) | Should -Be 'the player''s own'
     }
 
+    It 'finishes on a second try what a held file stopped halfway' {
+        $ErrorActionPreference = 'Stop'  # as the scripts run it (common.ps1)
+        $second = Join-Path $game 'Plugins\Msc.dll'
+        [IO.File]::WriteAllText($second, 'the player''s own mod')
+        Save-SessionFiles $store -Keep @($ours, $absent, $second) -Move @($other) | Should -BeTrue
+        foreach ($path in $ours, $absent, $second) { [IO.File]::WriteAllText($path, 'the test build') }
+        Save-DeployStamps $store
+        # As a game's DLL still held just after it was closed: readable, not writable.
+        $held = [IO.File]::Open($second, 'Open', 'Read', 'Read')
+        try { { Restore-SessionFiles $store } | Should -Throw } finally { $held.Dispose() }
+        [IO.File]::ReadAllText($ours) | Should -Be 'the player''s own'  # got this far
+        Test-Path $other | Should -BeFalse
+        @(Get-ChangedSinceDeploy $store).Count | Should -Be 0  # what's back isn't a change
+        (Restore-SessionFiles $store) | Should -Contain $second
+        [IO.File]::ReadAllText($second) | Should -Be 'the player''s own mod'
+        [IO.File]::ReadAllText($other) | Should -Be 'another mod'
+        Test-Path $absent | Should -BeFalse
+        Test-Path $store | Should -BeFalse
+    }
+
     It "doesn't watch a file the game writes itself" {
         Save-SessionFiles $store -Keep @($ours, $absent) | Should -BeTrue
         [IO.File]::WriteAllText($ours, 'the test build')
