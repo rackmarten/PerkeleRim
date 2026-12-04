@@ -15,7 +15,9 @@
 // on the car), and the empty arm pumped back up. Then
 // the board's parts request sends the jack and the hoist home (a jack left under the car throws the next build's car
 // out of the bay). MSC's state through `pr.tool` (ToolState), `pr.part` and `pr.lookat` at each step, pictures of both
-// games (`screenshot` from `pr.tool:jack`, `pr.tool:hoist` and the car, MSC's own view by `pr.mscshot`). Runs from a
+// games (`screenshot` from `pr.tool:jack`, `pr.tool:hoist` and the car, MSC's own view by `pr.mscshot`). The spanner is
+// clicked only once MSC names it under the crosshair (`pr.lookat` text, there while MSC's option OptionsPartNames is on,
+// as in the starter save; a timeout there after `cmd: aim: never on it` means the aim couldn't reach it). Runs from a
 // session's start. scripts/skytest.ps1 run scenarios/satsuma-jack-hoist.json; MSC's lines (`cmd: jack:`,
 // `cmd: hoist:`, `cmd: look:`) are in its PerkeleRim_spike.log, `tools:` in output_log.txt and PerkeleRim.log.
 {
@@ -101,6 +103,7 @@
     {"cmd": "wait", "seconds": 0.6},
     {"label": "Kumpo at the spanner that fits the wheel's nuts", "cmd": "pr.send", "line": "spanner wheelFL wheel_regula"},
     {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair (a click on anything else could take another size or knock something)", "cmd": "wait", "until": "text == spanner(13)", "for": "pr.lookat", "timeout": 6},
     {"label": "a left click takes it", "cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "nut 1 out", "cmd": "pr.send", "line": "look wheelFL wheel_regula BoltPM #1"},
