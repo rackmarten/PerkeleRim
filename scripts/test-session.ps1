@@ -165,11 +165,19 @@ function Remove-MscStrayFiles([string] $SaveDir, [string[]] $Kept) {
     return @($stray | ForEach-Object { $_.Name })
 }
 
+# The entries of $Store's list for files in MSC's save folder $SaveDir; none without a list (Read-SessionList's $null
+# would reach Where-Object, where skytest's strict mode refuses $null.path).
+function Get-MscKeptEntries([string] $Store, [string] $SaveDir) {
+    $list = Read-SessionList $Store
+    if (-not $list) { return @() }
+    return @($list | Where-Object { $_.path -like (Join-Path $SaveDir '*') })
+}
+
 # The player's MSC save files kept in $Store (the list's paths in $SaveDir) put back, with what MSC wrote beside them
 # deleted, for test-deploy.ps1 forget: it drops a session's out-of-date game files, but the save is never out of date.
 # Leaves $Store as it is. The paths put back or deleted.
 function Restore-MscSaveFiles([string] $Store, [string] $SaveDir) {
-    $entries = @(Read-SessionList $Store | Where-Object { $_.path -like (Join-Path $SaveDir '*') })
+    $entries = @(Get-MscKeptEntries $Store $SaveDir)
     if (-not $entries) { return @() }
     foreach ($entry in $entries) {  # every copy there before any file is touched
         if (-not $entry.absent -and -not (Test-Path -LiteralPath (Join-Path $Store $entry.copy))) { throw "The kept copy of $($entry.path) is missing: the player's save is left as it is, the kept files too." }

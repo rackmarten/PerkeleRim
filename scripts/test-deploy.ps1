@@ -76,7 +76,7 @@ switch ($Mode) {
         $mscPaths = @(Get-MscSavePaths $mscSaveDir $(if ($mscSave) { $mscSave } else { $mscSaveDir }))
         # A second deploy of a session that kept the player's save: a file MSC added meanwhile isn't the player's, so it
         # isn't kept (restore deletes it as a stray).
-        $mscListed = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
+        $mscListed = @(Get-MscKeptEntries $store $mscSaveDir | ForEach-Object { $_.path })
         $keep = $ours + @(if ($mscListed) { $mscPaths | Where-Object { $mscListed -contains $_ } } else { $mscPaths })
         if (Save-SessionFiles $store -Keep $keep -Move $others) {
             Write-Host "Kept the game's own files in $store$(if ($others) { "; set aside $(@($Aside) -join ', ')" })."
@@ -91,13 +91,13 @@ switch ($Mode) {
             Write-Host "My Summer Car plays the player's own save (PERKELERIM_MSC_SAVE=player); restore puts it back as it was."
         }
         # Skyrim rewrites plugins.txt as it runs, MSC its save (kept by this or an earlier deploy of the session).
-        $mscKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
+        $mscKept = @(Get-MscKeptEntries $store $mscSaveDir | ForEach-Object { $_.path })
         Save-DeployStamps $store -Skip (@($pluginsTxt) + $mscPaths + $mscKept)
     }
     { $_ -in 'restore', 'restore-anyway' } {
         if (Restore-MscDoorstop $msc) { Write-Host "Put back My Summer Car's doorstop_config.ini (a hidden start hadn't)." }
         # The player's MSC save files come back with the rest; what MSC wrote there that neither save had goes too.
-        $mscKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') } | ForEach-Object { $_.path })
+        $mscKept = @(Get-MscKeptEntries $store $mscSaveDir | ForEach-Object { $_.path })
         # Said here too: skytest tries a failed restore again, and only the last try's error reaches its output.
         try { $back = Restore-SessionFiles $store -Force:($Mode -eq 'restore-anyway') }
         catch { Write-Warning "Restore stopped: $($_.Exception.Message)"; throw }
@@ -115,7 +115,7 @@ switch ($Mode) {
     'forget' {
         if (Test-Path -LiteralPath $store) {
             # The player's MSC save is never out of date: it comes back, and only the game's files are dropped.
-            $saveKept = @(Read-SessionList $store | Where-Object { $_.path -like (Join-Path $mscSaveDir '*') })
+            $saveKept = @(Get-MscKeptEntries $store $mscSaveDir)
             if ($saveKept -and (Get-Process mysummercar -ErrorAction SilentlyContinue)) {
                 throw "scripts/test-deploy.ps1 forget refused: My Summer Car is running, and forget puts the player's save back. Close it first."
             }

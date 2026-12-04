@@ -129,7 +129,7 @@ Describe 'the scripts that write into the games' {
         function Invoke-Fake([string] $Script, [string] $Arguments = '', [switch] $GameRunning) {
             $found = if ($GameRunning) { "if (`$args -notcontains '-Id') { [pscustomobject]@{ Name = 'mysummercar' } }" } else { '' }
             $stubs = "function Get-Process { $found }; function Wait-Process { }; function Stop-Process { throw 'STUB: Stop-Process' }; function Start-Process { throw 'STUB: Start-Process' }; function dotnet { throw 'STUB: dotnet' }"
-            $command = "$stubs; try { & '$(Join-Path $repo $Script)' $Arguments *>&1 | Out-String -Width 4096; exit 0 } catch { `$_.Exception.Message; exit 1 }"
+            $command = "$stubs; Set-StrictMode -Version 3.0; try { & '$(Join-Path $repo $Script)' $Arguments *>&1 | Out-String -Width 4096; exit 0 } catch { `$_.Exception.Message; exit 1 }"
             $output = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -Command $command
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output -join ' ') -replace '\s+', ' ' }
         }
