@@ -13,14 +13,21 @@ either game.
 
 Most run in any order in one session. Three that build in the Satsuma bay put back what they depend on at their
 start. `satsuma-bolting.json` and `satsuma-jack-hoist.json` stand Kumpo by the bed again (14415, -16582), where the
-session's start wakes him (an earlier one may have left him on the grass, out of the jack's reach), and let the floor
-jack down should an earlier run have stopped with it raised. All three strip the
-Satsuma (`pr.satsuma bare`: every bolt out, then every part off, the engine built on its loose block too), as an earlier one may have built the car with the
-engine and gearbox in, then send the tools and loose parts home (the board's parts request, twice: right after a strip
-the doors can still be moving and slip off their slots) and the vehicles (the Satsuma set down over its pit again: a
-strip or the jack can shove it along the lane). `satsuma.json`, `satsuma-full.json`, `satsuma-drive.json` and
-`model-lighting.json` need a fresh session (the table says why), and `satsuma-garage.json` and `layout-preview.json`
-run through their own scripts.
+session's start wakes him (an earlier one may have left him on the grass, out of the jack's reach), let the floor jack
+down should an earlier run have stopped with it raised, and take MSC's 8 mm spanner from the set, which neither uses
+(MSC keeps one spanner out of the set at a time, and the one an earlier run left in Kumpo's hand is back in the set
+then). All three strip the Satsuma (`pr.satsuma bare`: every bolt out, then every part off, the engine built on its
+loose block too), as an earlier one may have built the car with the engine and gearbox in, then send the tools and
+loose parts home (the board's parts request, twice: right after a strip the doors can still be moving and slip off
+their slots) and the vehicles (the Satsuma set down over its pit again: a strip or the jack can shove it along the
+lane).
+
+One order still fails: `satsuma-bolting.json` after a scenario that built the car (`satsuma-jack-hoist.json`,
+`satsuma-full.json`, `satsuma-drive.json`, `model-read.json`). The left door goes on again after the strip, but its
+bolts' colliders stay off, so the aim never reaches them (`cmd: look: 0 within 60 m with 'door left(Clone) BoltPM'`)
+and MSC never counts it bolted. Run it before those, or in a session of its own. `satsuma.json`, `satsuma-full.json`,
+`satsuma-drive.json` and `model-lighting.json` need a fresh session (the table says why), and `satsuma-garage.json` and
+`layout-preview.json` run through their own scripts.
 
 | File | What it checks | Time from a running session |
 |---|---|---|

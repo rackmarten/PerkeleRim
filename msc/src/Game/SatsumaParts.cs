@@ -1370,7 +1370,15 @@ namespace PerkeleRim.Game
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
             Find(on, lastPlayer);
-            log($"satsuma: {loosened[0]} bolts turned out, took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts, {homed} put back under CARPARTS");
+            int stillFitted = 0;  // on a loose part of the player's: the next scenario's parts would be missing from their slots
+            if (carparts != null)
+                foreach (var fsm in carparts.GetComponentsInChildren<PlayMakerFSM>())
+                {
+                    if (fsm.FsmName != "Removal") continue;
+                    var body = LooseBody(fsm.transform.parent);
+                    if (body != null && own(body.position)) { stillFitted++; log($"satsuma: bare: {fsm.gameObject.name} still on the loose {body.name}"); }
+                }
+            log($"satsuma: {loosened[0]} bolts turned out, took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts, {stillFitted} still on loose parts, {homed} put back under CARPARTS");
         }
 
         // A second of frames, so a coroutine waiting on Building sees it busy throughout.
@@ -1384,9 +1392,10 @@ namespace PerkeleRim.Game
         static string LooseName(string name) =>
             name.EndsWith("(xxxxx)") ? name.Substring(0, name.Length - "(xxxxx)".Length) + "(Clone)" : name;
 
-        // The player's loose Satsuma parts the strip took off (by name) that lie at the scene's root, where MSC's Remove
-        // part leaves them, moved under CARPARTS/PartsCar, where they lie in the starter save, their pose kept. Not
-        // anything else at the root (a thrown bottle is a "(Clone)" tagged PART too). Returns how many.
+        // The player's loose Satsuma parts that lie at the scene's root, where MSC's Remove part leaves them (the ones the
+        // strip took off, by name, and any the bay has a slot for: the engine MSC let fall off its mounts as their bolts
+        // came out), moved under CARPARTS/PartsCar, where they lie in the starter save, their pose kept. Not anything else
+        // at the root (a thrown bottle is a "(Clone)" tagged PART too). Returns how many.
         static int Rehome(GameObject carparts, Predicate<Vector3> own, HashSet<string> taken)
         {
             var group = carparts != null ? carparts.transform.Find("PartsCar") : null;
@@ -1395,7 +1404,7 @@ namespace PerkeleRim.Game
             foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())  // active ones only
             {
                 var t = body.transform;
-                if (t.parent != null || !taken.Contains(t.name) || !t.CompareTag("PART") || !own(t.position)) continue;
+                if (t.parent != null || !(taken.Contains(t.name) || SatsumaBay.Listed(t.name)) || !t.CompareTag("PART") || !own(t.position)) continue;
                 t.SetParent(group, true);
                 moved++;
             }
