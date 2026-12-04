@@ -6,6 +6,8 @@
     <Skyrim>/PerkeleRim_autoload.txt exists) and waits until both sides log "link up".
     Killing the games discards anything unsaved in them. Unless -NoPlace, both windows are moved to the
     dev layout: Skyrim in the top right corner of the primary screen, MSC directly left of it, tops aligned.
+    Refuses, closing nothing, while someone else holds the games lock, and while a test session's files are kept unless
+    this checkout holds it (scripts/games-lock.ps1); -Force goes ahead all the same.
 .EXAMPLE
     scripts/restart-games.ps1           # deploy what's built and restart
     scripts/restart-games.ps1 -Build    # build first
@@ -15,18 +17,23 @@
 param(
     [switch] $Build,
     [switch] $NoPlace,
-    [int] $LinkTimeoutSeconds = 180
+    [int] $LinkTimeoutSeconds = 180,
+    [switch] $Force
 )
 
 . "$PSScriptRoot/common.ps1"
 $config = Get-LocalConfig
 $skyrim = Get-RequiredSetting $config 'SkyrimPath'
 $msc = Get-RequiredSetting $config 'MscPath'
+. "$PSScriptRoot/games-lock.ps1"
+function Assert-GamesOurs { Assert-GamesLock 'scripts/restart-games.ps1' -KeptToo -Force:$Force }
+Assert-GamesOurs
 
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 # A stale PerkeleRim.esp is refused before the games are closed (deploy-local.ps1 would refuse it after).
 . "$PSScriptRoot/esp-stale.ps1"
 Assert-EspFresh
+if ($Build) { Assert-GamesOurs }  # a session may have taken the games while it built
 
 $running = Get-Process mysummercar, SkyrimSE, skse64_loader -ErrorAction SilentlyContinue
 if ($running) {
@@ -37,7 +44,7 @@ if ($running) {
 
 # Windows can keep the plugin DLL locked for a few seconds after the process is gone.
 for ($attempt = 1; ; $attempt++) {
-    try { & "$PSScriptRoot/deploy-local.ps1"; break }
+    try { & "$PSScriptRoot/deploy-local.ps1" -Force:$Force; break }
     catch {
         if ($attempt -ge 10) { throw }
         Start-Sleep -Seconds 2
@@ -54,7 +61,7 @@ if (-not (Test-Path (Join-Path $msc 'PerkeleRim_autoload.txt'))) {
 if (-not (Test-Path (Join-Path $skyrim 'PerkeleRim_autoload.txt'))) {
     Write-Host 'No PerkeleRim_autoload.txt in Skyrim: it will stay at its main menu.' -ForegroundColor Yellow
 }
-& "$PSScriptRoot/launch-msc.ps1" -NoPlace:$NoPlace
+& "$PSScriptRoot/launch-msc.ps1" -NoPlace:$NoPlace -Force:$Force
 
 Write-Host 'Starting Skyrim (SKSE)'
 Start-Process -WorkingDirectory $skyrim (Join-Path $skyrim 'skse64_loader.exe')
