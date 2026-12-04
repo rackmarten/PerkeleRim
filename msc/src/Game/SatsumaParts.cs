@@ -1321,11 +1321,38 @@ namespace PerkeleRim.Game
                 yield return null;
                 yield return null;
             }
+            // And what is fitted onto a loose part of the player's (the engine built on its block, `full noengine`; never
+            // a shop's or the junkyard's), deepest first, so a scenario's strip leaves every part loose whatever was built
+            // before.
+            int offLoose = 0;
+            var carparts = GameObject.Find("CARPARTS");
+            if (carparts != null)
+            {
+                var own = GarageMover.PlayersOwn();
+                var fitted = new List<PlayMakerFSM>();
+                foreach (var fsm in carparts.GetComponentsInChildren<PlayMakerFSM>())  // active ones only
+                {
+                    if (fsm.FsmName != "Removal") continue;
+                    var body = LooseBody(fsm.transform.parent);
+                    if (body != null && own(body.position)) fitted.Add(fsm);
+                }
+                for (int i = fitted.Count - 1; i >= 0; i--)
+                {
+                    var fsm = fitted[i];
+                    if (fsm == null || !fsm.gameObject.activeInHierarchy || LooseBody(fsm.transform.parent) == null) continue;
+                    var state = fsm.Fsm.GetState("Remove part");
+                    if (state == null || SaveSync.SwitchState == null) continue;
+                    SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
+                    offLoose++;
+                    yield return null;
+                    yield return null;
+                }
+            }
             nextScan = 0f;
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
             Find(on, lastPlayer);
-            log($"satsuma: took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them)");
+            log($"satsuma: took {off} parts off, {on.Count} still on (without a Removal FSM: wiring, the halfshafts, as MSC has them), {offLoose} off loose parts");
         }
 
         static PlayMakerFSM Fsm(Transform t, string name)

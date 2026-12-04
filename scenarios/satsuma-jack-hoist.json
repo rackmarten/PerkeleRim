@@ -15,16 +15,28 @@
 // on the car), and the empty arm pumped back up. Then
 // the board's parts request sends the jack and the hoist home (a jack left under the car throws the next build's car
 // out of the bay). MSC's state through `pr.tool` (ToolState), `pr.part` and `pr.lookat` at each step, pictures of both
-// games (`screenshot` from `pr.tool:jack`, `pr.tool:hoist` and the car, MSC's own view by `pr.mscshot`). Runs from a
-// session's start. scripts/skytest.ps1 run scenarios/satsuma-jack-hoist.json; MSC's lines (`cmd: jack:`,
-// `cmd: hoist:`, `cmd: look:`) are in its PerkeleRim_spike.log, `tools:` in output_log.txt and PerkeleRim.log.
+// games (`screenshot` from `pr.tool:jack`, `pr.tool:hoist` and the car, MSC's own view by `pr.mscshot`). Runs in any
+// order in a session: its start stands Kumpo by the bed again, strips the car (`pr.satsuma bare`, so the block is
+// loose whatever an earlier scenario built) and sends the tools home. scripts/skytest.ps1 run
+// scenarios/satsuma-jack-hoist.json; MSC's lines (`cmd: jack:`, `cmd: hoist:`, `cmd: look:`) are in its
+// PerkeleRim_spike.log, `tools:` in output_log.txt and PerkeleRim.log.
 {
   "name": "satsuma-jack-hoist",
   "steps": [
-    {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"]},
+    // Kumpo back where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left
+    // (garage-board.json and the ones out on the open grass leave him south-east of the ramps, out of the jack's reach).
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
     {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
     {"label": "the Satsuma in its bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
     {"label": "and MSC answered", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off it, so the engine block is loose whatever an earlier scenario built (`full` puts it in the car)", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home, as at the session's start (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
     {"label": "the Satsuma built and bolted as a stock car, its wheels on, its engine built on its block but left loose for the hoist", "cmd": "pr.satsuma", "what": "full noengine", "expect": ["drawn == true"]},
     {"label": "MSC reports its floor jack in the bay", "cmd": "wait", "until": "placed == true", "for": "pr.tool jack", "timeout": 10},
     {"cmd": "pr.tool", "name": "jack", "expect": ["raised == false", "lift < 0.01"]},
