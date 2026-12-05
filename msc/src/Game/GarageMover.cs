@@ -266,11 +266,15 @@ namespace PerkeleRim.Game
             // point (a tyre, or bare, its sills or floor pan) goes BodyDrop above it, and it settles there on
             // its own, over the pit.
             float top = WheelFloor(r) ?? at.y;
-            car.rotation = rotation;
-            car.position = at;
-            float bottom;
-            if (Bottom(car, out bottom)) at.y += top + BodyDrop - bottom;
+            // Moved there first with everything hung on it (SetDown), so its drawn bottom can be measured, then set at
+            // its height. Moving only the car's transform here left the bodies of the parts on joints behind.
             link.SetDown(at, rotation);
+            float bottom;
+            if (Bottom(car, out bottom))
+            {
+                at.y += top + BodyDrop - bottom;
+                link.SetDown(at, rotation);
+            }
             bodyPlaced = true;
             settling = car;
             settledAt = Time.realtimeSinceStartup + 2f;
