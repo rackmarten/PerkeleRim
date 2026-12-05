@@ -12,7 +12,7 @@
     { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
     { "label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49 },
     { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
-    { "label": "the battery in and bolted", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true", "allTight == true"] },
+    { "label": "the battery in (it has no bolts of its own: its cables hold it)", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true"] },
     { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "wait", "seconds": 3 },
     { "label": "saved, the car ready", "cmd": "console", "command": "save PerkeleRimLoadRefitBattery" },
@@ -27,7 +27,7 @@
     { "label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimLoadRefitBattery" },
     { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
     { "label": "the items back, then the battery put on, its clamps turned in again", "cmd": "wait", "seconds": 30 },
-    { "label": "the battery on the car again, bolted up", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true", "allTight == true"] },
+    { "label": "the battery on the car again", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true"] },
     { "label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "load-refits-battery-after" },
 
     // The electrics: the key on (as satsuma-half-mounted.json does), MSC's Electrics on only with both cables bolted.
