@@ -39,7 +39,7 @@
      "expect": ["drawn == true", "attached > 8", "allDrawn == true"]},
     {"cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"]},
     {"label": "every part on the car marked where Skyrim draws it", "cmd": "pr.poses", "mark": true, "expect": ["parts > 8", "allMatch == true"]},
-    {"label": "before the load", "cmd": "screenshot", "name": "before-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=450 pitch=20"},
+    {"label": "before the load", "cmd": "screenshot", "name": "before-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25"},
 
     // The save loaded: MSC keeps the car as it is.
     {"label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimLoadPartsTest"},
@@ -49,7 +49,7 @@
      "expect": ["missing == 0", "marked > 8", "movedMax < 2", "turnedMax < 2", "allMatch == true"]},
     {"cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"]},
     {"cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "attached > 8"]},
-    {"label": "after the load", "cmd": "screenshot", "name": "after-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=450 pitch=20"},
+    {"label": "after the load", "cmd": "screenshot", "name": "after-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25"},
     {"label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "load-keeps-parts-after"}
   ]
 }
