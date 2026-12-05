@@ -28,6 +28,7 @@ namespace PerkeleRim.Game
             public FsmGameObject ThisPart;
             public FsmGameObject Fitted, Loose;  // parts MSC swaps objects for (the radiator): ActivateThis and SpawnThis
             public Transform Corner;             // a wheel (no database entry): the car's wheelFL..wheelRR it hangs below
+            public Transform Pivot;              // the battery (no database entry): the car's pivot_battery it hangs on
             public GameObject Part;              // ThisPart as the bolts below were read from
             public FsmFloat Tightness, Full;     // its BoltCheck, or null
             public readonly List<FsmInt> Stages = new List<FsmInt>();
@@ -171,13 +172,14 @@ namespace PerkeleRim.Game
                 }
             }
             FindWheels(known);
-            if (entries.Count != foundCount) log($"parts: {entries.Count} Satsuma parts in MSC's database and its wheels");
+            if (entries.Count != foundCount) log($"parts: {entries.Count} Satsuma parts in MSC's database, its wheels and its battery");
             foundCount = entries.Count;
         }
 
         PartReport? Read(Entry e, Vector3 feet)
         {
             if (e.Corner != null) return ReadWheel(e, feet);
+            if (e.Pivot != null) return ReadBattery(e, feet);
             if (e.Data == null) return null;
             bool installed = e.Installed != null && e.Installed.Value;
             var part = e.ThisPart != null ? e.ThisPart.Value : null;
@@ -217,8 +219,17 @@ namespace PerkeleRim.Game
             var car = GameObject.Find("SATSUMA(557kg, 248)");
             if (car == null) return;
             var found = new Dictionary<string, Transform>();
-            foreach (var t in car.GetComponentsInChildren<Transform>(true))  // one walk of the car for all four corners
+            Transform pivot = null;
+            foreach (var t in car.GetComponentsInChildren<Transform>(true))  // one walk of the car for all four corners and the battery
+            {
                 if (t.name.Length == 7 && t.name.StartsWith("wheel") && !found.ContainsKey(t.name)) found[t.name] = t;
+                if (pivot == null && t.name == BatteryPivot) pivot = t;
+            }
+            if (pivot != null)
+            {
+                if (battery == null || battery.Pivot != pivot) battery = new Entry { Name = "Battery", Pivot = pivot };
+                entries.Add(battery);
+            }
             foreach (var corner in Corners)
             {
                 Transform wheel;
@@ -231,6 +242,55 @@ namespace PerkeleRim.Game
         }
 
         readonly List<Entry> wheels = new List<Entry>();
+
+        // The battery has no entry under Database either: MSC hangs it on the car's pivot_battery by a FixedJoint. Whether it
+        // is in is MSC's own word, the Installed of the Data its Electrics checks (db_Battery, SatsumaFluids.ElectricsChecks),
+        // as "satsuma ready" reads it: after a handover the battery lay in its tray under the pivot without its joint, and
+        // MSC's Installed said false. Without that entry (not found yet), the battery below the pivot on its joint.
+        const string BatteryPivot = "pivot_battery";
+        Entry battery;
+        float nextBatteryLook;
+
+        static FsmBool BatteryInstalled(Transform car)
+        {
+            var t = car.Find(SatsumaFluids.ElectricsPath);
+            if (t == null) return null;
+            foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+            {
+                if (fsm.FsmName != "Electrics") continue;
+                var go = fsm.FsmVariables.FindFsmGameObject(SatsumaFluids.ElectricsChecks[0].Object);
+                if (go == null || go.Value == null) return null;
+                foreach (var data in go.Value.GetComponents<PlayMakerFSM>())
+                    if (data.FsmName == "Data") return data.FsmVariables.FindFsmBool(SatsumaFluids.ElectricsChecks[0].Bool);
+            }
+            return null;
+        }
+
+        PartReport? ReadBattery(Entry e, Vector3 feet)
+        {
+            GameObject part = null;
+            foreach (Transform t in e.Pivot)
+                if (t.name == SatsumaFluids.Battery && t.gameObject.activeInHierarchy) { part = t.gameObject; break; }
+            if (part != e.Part) Bind(e, part);
+            // MSC's Electrics sets its variables up only once it first runs (the key on): looked for again, once a second.
+            if (e.Installed == null && Time.realtimeSinceStartup >= nextBatteryLook)
+            {
+                nextBatteryLook = Time.realtimeSinceStartup + 1f;
+                var car = e.Pivot.root;
+                e.Installed = BatteryInstalled(car);
+            }
+            bool on = e.Installed != null ? e.Installed.Value && part != null : part != null && part.GetComponent<Joint>() != null;
+            var at = part != null ? part.transform.position : e.Pivot.position;
+            bool placed = part != null && (at - feet).sqrMagnitude < PlacedRadius * PlacedRadius;
+            return new PartReport
+            {
+                Name = e.Name,
+                Flags = PartReport.FlagsFor(on, false, false, placed),
+                Generation = island.Generation,
+                Position = placed ? island.IslandToSkyrim(new Vec3(at.x, at.y, at.z)) : new Vec3(0f, 0f, 0f),
+                Object = part != null ? unchecked((uint)part.transform.GetInstanceID()) : 0u,
+            };
+        }
 
         // Whether the wheels are among the entries: a rebuild while the car was away leaves them out until it is back.
         bool WheelsIn()
