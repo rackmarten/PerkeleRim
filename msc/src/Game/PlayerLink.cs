@@ -181,14 +181,15 @@ namespace PerkeleRim.Game
             this.log = log;
             InputShim.Feed = FeedInput;
             Func<Vector3, Vector3?> ground = p => { Vector3 g; return FindGround(p, out g) ? g : (Vector3?)null; };
-            van = new VehicleLink("HAYOSIKO(1500kg, 250)", "Hayosiko", new Vector3(3.5f, 0f, 2f), Wire.VehicleHayosiko, false, "PlayerKeyHayosiko", VehicleTune.Van, island, ground, log, new Vector3(0f, 0f, 6f));
-            moped = new VehicleLink("JONNEZ ES(Clone)", "Jonnez", new Vector3(0f, 0f, 2.5f), Wire.VehicleJonnez, true, null, VehicleTune.Moped, island, ground, log);
-            kekmet = new VehicleLink("KEKMET(350-400psi)", "Kekmet", new Vector3(0f, 0f, 4.5f), Wire.VehicleKekmet, true, null, VehicleTune.Kekmet, island, ground, log);
+            Func<int, int, bool> hasChunk = (x, y) => chunks.ContainsKey(CollisionChunk.KeyOf(x, y));
+            van = new VehicleLink("HAYOSIKO(1500kg, 250)", "Hayosiko", new Vector3(3.5f, 0f, 2f), Wire.VehicleHayosiko, false, "PlayerKeyHayosiko", VehicleTune.Van, island, ground, hasChunk, log, new Vector3(0f, 0f, 6f));
+            moped = new VehicleLink("JONNEZ ES(Clone)", "Jonnez", new Vector3(0f, 0f, 2.5f), Wire.VehicleJonnez, true, null, VehicleTune.Moped, island, ground, hasChunk, log);
+            kekmet = new VehicleLink("KEKMET(350-400psi)", "Kekmet", new Vector3(0f, 0f, 4.5f), Wire.VehicleKekmet, true, null, VehicleTune.Kekmet, island, ground, hasChunk, log);
             // The Gifu is 8.6 m long, 4.8 m of it behind its origin: parked well ahead, on flat ground under all of it.
-            gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, log);
+            gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, hasChunk, log);
             gifu.ParkHalfSize = new Vector2(1.3f, 4.6f);
             gifu.TankSize = 300f;  // its tank has no MaxCapacity; its cap trigger reads MaxCapacity=300 once its FSM is up
-            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, log);
+            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, hasChunk, log);
             satsuma.LeftAlone = true;
             satsuma.TankPath = SatsumaModel.TankPath;
             satsuma.Petrol = true;
@@ -1120,7 +1121,9 @@ namespace PerkeleRim.Game
                 DestroyChunk(chunks[key]);
                 chunks.Remove(key);
             }
-            if (drop.Count > 0) log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            if (drop.Count == 0) return;
+            log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            foreach (var v in vehicles) v.CheckGroundNow();  // runs later this LateUpdate, before the next physics step
         }
 
         // Puts the player down at the anchor once the ground under it has arrived. Until then it

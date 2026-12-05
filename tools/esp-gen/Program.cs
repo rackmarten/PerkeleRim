@@ -302,7 +302,8 @@ foreach (var stock in SatsumaBay.StockShelves)
 pieces.Add(Place(Base(skyrim.Furniture, "CommonBed01"), SatsumaBay.BedX, SatsumaBay.BedY, floor, MathF.PI));
 
 // The signs: an activator per section with its name (shown when Kumpo looks at it), on a Whiterun shop
-// sign's model, its bracket along the wall so the board hangs flat against it.
+// sign's model, its bracket along the wall so the board hangs flat against it. Its prompt says Read, not
+// Activate; reading it shows what its shelves are for (skse/src/garage/GarageBoard.cpp, at these base ids).
 var signModel = skyrim.MoveableStatics.First(r => r.EditorID == SatsumaBay.SignModelFrom).Model!.File.DataRelativePath.Path;
 foreach (var sign in SatsumaBay.Signs)
 {
@@ -310,6 +311,7 @@ foreach (var sign in SatsumaBay.Signs)
     {
         EditorID = $"PerkeleRimBaySign{sign.Section}",
         Name = SatsumaBay.SectionNames[(int)sign.Section],
+        ActivateTextOverride = "Read",
         Model = new Model { File = signModel },
     };
     mod.Activators.Add(signBase);
