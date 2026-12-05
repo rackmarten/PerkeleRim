@@ -111,7 +111,7 @@ namespace PerkeleRim
 
         public static bool IsExtra(string trigger) => trigger != null && HasWord(trigger, ExtraWords);
 
-        // A place a stock build ("satsuma full", "satsuma half") leaves empty.
+        // A place "satsuma full" (a stock build) leaves empty, and doesn't take a half mounted part off.
         public static bool NotStock(string trigger) => IsAftermarketChoice(trigger) || IsExtra(trigger);
 
         static bool HasWord(string s, string[] words)
