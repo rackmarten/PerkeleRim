@@ -640,6 +640,9 @@ namespace PerkeleRim.Game
                     yield break;
                 }
                 var material = Unlit(sub < shared.Length ? shared[sub] : null, look);
+                // A submesh MSC only casts a shadow with is never drawn, whatever the look: the stock tyre
+                // (TireOld) has a white one around it, which Skyrim drew as a whitewall stripe.
+                if (material != null && material.shader != null && VanModel.SkipShader(material.shader.name)) continue;
                 if (look != null && look.Keep != null && !look.Keep(material)) continue;
                 var triangles = triangleLists[sub];
                 if (triangles.Length == 0) continue;

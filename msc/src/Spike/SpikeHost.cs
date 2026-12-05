@@ -1160,7 +1160,7 @@ namespace PerkeleRim.Spike
                         Array.Copy(words, 1, kw, 0, kw.Length);
                         FsmDump.Run(kw);
                         break;
-                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off
+                    case "satsuma":  // "satsuma" lists the parts on it, "satsuma here" brings it in front of the player, "satsuma half" / "satsuma bare" put half its parts on or all off, "satsuma full [loose]" builds and bolts a stock car, "satsuma ready" builds it to run, "satsuma remove battery" takes that part off, "satsuma halfmount battery" leaves it half mounted
                         var satsumaLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                         if (satsumaLink != null) satsumaLink.SatsumaCommand(string.Join(" ", words, 1, words.Length - 1).ToLower());
                         else SpikeLog.Write("cmd: no PlayerLink");

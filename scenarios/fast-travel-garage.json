@@ -1,0 +1,44 @@
+// Fast travel from the garage with a part-built Satsuma in its bay. In a playtest Skyrim stayed on a black screen after
+// the travel autosave from the garage to Riverwood (its main thread stopped before the load screen opened), while MSC
+// kept running. Not reproduced here yet: this is the regression check for it. Stripped and half built again over its pit
+// (`pr.satsuma bare`, `half`), then to Riverwood through the map (`pr.travel` with `map`: the game's own Yes to the map's
+// fast travel question, so the fade and the travel autosave come too; the question box itself never opens); back to the
+// garage (the starter save loaded again, `pr.load`), every part taken off (`pr.satsuma bare`: they lie loose about the
+// bay) and to Riverwood once more. Each travel has to end with Skyrim running and MSC holding Kumpo in Riverwood; a hang
+// is the run's `exit 2` (the kit's watchdog logs every thread's stack in PerkeleRim.log). Each travel writes a real
+// Skyrim autosave into Skyrim's own Saves folder, over the oldest of the starter character's autosave slots (and an MSC
+// snapshot folder for it): it replaces your own autosaves of that character.
+{
+  "name": "fast-travel-garage",
+  "steps": [
+    {"label": "Kumpo by the bed in the garage, wherever an earlier run left him: Skyrim takes him, the starter save again", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 120},
+    {"label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15},
+    {"label": "every map marker shown (the starter save hasn't found Riverwood)", "cmd": "console", "command": "tmm 1"},
+    {"label": "the Satsuma over its pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
+    {"label": "stripped first, whatever an earlier run built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "half built: doors, front seats, bootlid, dashboard", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true", "attached > 8"]},
+
+    {"label": "1: fast travel to Riverwood through the map, the car half built in the bay", "cmd": "pr.travel", "place": "Riverwood", "map": true, "timeout": 90},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "1: Skyrim runs, MSC has Kumpo in Riverwood", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "1: Riverwood", "cmd": "screenshot", "name": "riverwood-half", "hud": true},
+
+    {"label": "back to the garage: Skyrim takes Kumpo, the starter save again (MSC keeps its car as it is)", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"label": "MSC takes Kumpo at the garage", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 120},
+    {"cmd": "wait", "seconds": 15},
+    {"label": "every map marker shown again (the load put them back)", "cmd": "console", "command": "tmm 1"},
+    {"cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off: they lie loose about the bay", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the bay with its loose parts", "cmd": "screenshot", "name": "bay-loose", "hud": true},
+
+    {"label": "2: fast travel to Riverwood through the map, the parts loose in the bay", "cmd": "pr.travel", "place": "Riverwood", "map": true, "timeout": 90},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "2: Skyrim runs, MSC has Kumpo in Riverwood", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "2: Riverwood", "cmd": "screenshot", "name": "riverwood-loose", "hud": true}
+  ]
+}
