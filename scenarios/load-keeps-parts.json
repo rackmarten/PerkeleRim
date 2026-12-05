@@ -38,7 +38,7 @@
     {"label": "half built: body panels, front seats, dashboard, radiator", "cmd": "pr.satsuma", "what": "half",
      "expect": ["drawn == true", "attached > 8", "allDrawn == true"]},
     {"cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"]},
-    {"label": "every part on the car marked where Skyrim draws it", "cmd": "pr.poses", "mark": true, "expect": ["parts > 8", "allMatch == true"]},
+    {"label": "every part on the car marked where Skyrim draws it", "cmd": "pr.poses", "mark": true, "expect": ["parts > 8", "unmarked == 0", "allMatch == true"]},
     {"label": "before the load", "cmd": "screenshot", "name": "before-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25"},
 
     // The save loaded: MSC keeps the car as it is.
@@ -46,7 +46,7 @@
     {"label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"]},
     {"label": "the items back and the bay stood again", "cmd": "wait", "seconds": 15},
     {"label": "every part still on the car, on its slot", "cmd": "pr.poses",
-     "expect": ["missing == 0", "marked > 8", "movedMax < 2", "turnedMax < 2", "allMatch == true"]},
+     "expect": ["missing == 0", "marked > 8", "unmeasured == 0", "measured > 8", "movedMax < 2", "turnedMax < 2", "allMatch == true"]},
     {"cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"]},
     {"cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "attached > 8"]},
     {"label": "after the load", "cmd": "screenshot", "name": "after-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25"},

@@ -1185,8 +1185,9 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddCommand("pr.poses", "[mark=1]",
                 "Every part on the Satsuma (not their moving pieces) as Skyrim draws it, against the poses mark=1 remembered: parts, "
-                "allMatch (each node where MSC has it), marked, missing (marked parts no longer on the car), movedMax and turnedMax "
-                "over the marked parts still on it, worst (the one that moved most) and missingNames",
+                "allMatch (each node where MSC has it), marked (unmarked: parts on the car without a Skyrim node to mark), missing "
+                "(marked parts no longer on the car) and missingNames, measured (marked parts on the car measured against their mark; "
+                "unmeasured: those without a Skyrim node now), movedMax and turnedMax over the measured ones, worst (the one that moved most)",
                 [](Call& a_call) -> Json {
                     static std::unordered_map<std::uint32_t, Protocol::AttachedPart> marks;
                     auto set = std::make_unique<Protocol::PartSet>();
@@ -1198,7 +1199,7 @@ namespace PerkeleRim::TestKit
                         marks.clear();
                     }
                     std::unordered_set<std::uint32_t> seen;
-                    std::size_t parts = 0;
+                    std::size_t parts = 0, unmarked = 0, measured = 0, unmeasured = 0;
                     bool        allMatch = true;
                     float       movedMax = 0.0f, turnedMax = 0.0f;
                     std::string worst;
@@ -1217,13 +1218,20 @@ namespace PerkeleRim::TestKit
                         if (mark) {
                             if (applied) {
                                 marks[entry.part] = *applied;
+                            } else {
+                                unmarked++;
                             }
                             continue;
                         }
                         const auto it = marks.find(entry.part);
-                        if (it == marks.end() || !applied) {
+                        if (it == marks.end()) {
                             continue;
                         }
+                        if (!applied) {
+                            unmeasured++;  // on the car, but Skyrim has no node for it to measure
+                            continue;
+                        }
+                        measured++;
                         const auto moved = PartSets::Between(it->second, *applied);
                         if (moved.units > movedMax) {
                             movedMax = moved.units;
@@ -1243,7 +1251,9 @@ namespace PerkeleRim::TestKit
                         missingNames += (missingNames.empty() ? "" : ", ") + (model ? model->name : std::format("{:08X}", id));
                     }
                     return JsonObject{ { "parts", static_cast<double>(parts) }, { "allMatch", allMatch },
-                        { "marked", static_cast<double>(marks.size()) }, { "missing", static_cast<double>(missing) },
+                        { "marked", static_cast<double>(marks.size()) }, { "unmarked", static_cast<double>(unmarked) },
+                        { "missing", static_cast<double>(missing) }, { "measured", static_cast<double>(measured) },
+                        { "unmeasured", static_cast<double>(unmeasured) },
                         { "missingNames", missingNames }, { "movedMax", movedMax }, { "turnedMax", turnedMax }, { "worst", worst } };
                 });
 
