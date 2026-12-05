@@ -983,7 +983,7 @@ namespace PerkeleRim::Protocol
     // an insult, a gesture now and then) on a copy of his skeleton. Each bone's translation (units) and rotation
     // (x, y, z, w) relative to his model's root, Skyrim axes, in his model's node order; model is the ModelChunk
     // model they belong to (Skyrim ignores a pose for another one). Sent while a clip plays or blends, and once
-    // a second besides. The nodes' rest pose (ModelNode) is his pose with no clip playing.
+    // a second while Kumpo is near the stall. The nodes' rest pose (ModelNode) is his pose with no clip playing.
     inline constexpr std::uint32_t kTeimoBoneMax = 32;  // TeimoPose.bones
 
     struct TeimoBone

@@ -25,6 +25,11 @@ namespace PerkeleRim.Game
         uint lastModel;
         bool force;            // send now: a new model, or the run just ended
         int sent;
+        // Reused each pose: no garbage at 30 Hz.
+        readonly byte[] payload = new byte[sizeof(TeimoPose)];
+        Vector3[] moved = new Vector3[0];
+        Quaternion[] turned = new Quaternion[0];
+        const float StaleFill = 0.25f;  // past this much of the ring used, only a forced pose goes out
 
         public TeimoMoves(Action<string> log)
         {
@@ -167,6 +172,7 @@ namespace PerkeleRim.Game
             if (!force)
             {
                 if (run != null ? now - lastSent < SendEvery : !near || now - lastSent < KeepEvery) return;
+                if (link.OutboundFill() > StaleFill) return;  // busy: this pose would be stale when read
             }
             var pose = new TeimoPose { model = model, count = (uint)Math.Min(rig.Bones.Length, (int)Wire.TeimoBoneMax) };
             float weight = 0f;
@@ -178,8 +184,11 @@ namespace PerkeleRim.Game
                 while (i < run.Length - 1 && at > lengths[i]) { at -= lengths[i]; i++; }
                 rig.Sample(run[i], Mathf.Min(at, lengths[i]));
             }
-            var moved = new Vector3[pose.count];
-            var turned = new Quaternion[pose.count];
+            if (moved.Length != pose.count)
+            {
+                moved = new Vector3[pose.count];
+                turned = new Quaternion[pose.count];
+            }
             for (int i = 0; i < pose.count; i++)
             {
                 var b = rig.Bones[i];
@@ -215,10 +224,10 @@ namespace PerkeleRim.Game
                 bone.rotation[3] = q.w;
                 pose.Set(i, bone);
             }
-            var payload = new byte[sizeof(TeimoPose)];
             fixed (byte* p = payload) *(TeimoPose*)p = pose;
-            if (!link.Send(MessageType.TeimoPose, payload, payload.Length)) return;  // the ring is full: next frame
-            lastSent = now;
+            bool went = link.Send(MessageType.TeimoPose, payload, payload.Length);
+            lastSent = now;  // a failed send waits its turn like a sent one, not rebuilt every frame
+            if (!went) return;
             force = false;
             if (++sent == 1) log($"teimo: moves: his first pose sent ({pose.count} bones, model {model:X8})");
         }

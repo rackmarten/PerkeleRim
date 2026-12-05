@@ -5,6 +5,7 @@
 #include "model/ModelView.h"
 #include "player/PlayerSync.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -511,10 +512,37 @@ namespace PerkeleRim::Teimo
             SKSE::log::warn("teimo: bad TeimoPose ({} bytes)", a_size);
             return;
         }
-        std::memcpy(&state.pose, a_data, sizeof(state.pose));
-        if (state.pose.count > Protocol::kTeimoBoneMax) {
-            state.pose.count = 0;
+        Protocol::TeimoPose pose{};
+        std::memcpy(&pose, a_data, sizeof(pose));
+        if (pose.count > Protocol::kTeimoBoneMax) {
+            SKSE::log::warn("teimo: TeimoPose with {} bones, past {}", pose.count, Protocol::kTeimoBoneMax);
+            return;
         }
+        // Only sane numbers reach his nodes: finite, within his reach of his root, unit rotations.
+        constexpr float kBoneReach = 300.0f;  // units (4 m): no bone of his is farther from his feet
+        for (std::uint32_t i = 0; i < pose.count; i++) {
+            auto& bone = pose.bones[i];
+            float length = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                if (!std::isfinite(bone.rotation[k]) || (k < 3 && !std::isfinite(bone.translation[k]))) {
+                    SKSE::log::warn("teimo: TeimoPose bone {} isn't finite, dropped", i);
+                    return;
+                }
+                length += bone.rotation[k] * bone.rotation[k];
+            }
+            if (length < 1e-6f) {
+                SKSE::log::warn("teimo: TeimoPose bone {} has no rotation, dropped", i);
+                return;
+            }
+            length = std::sqrt(length);
+            for (int k = 0; k < 4; k++) {
+                bone.rotation[k] /= length;
+            }
+            for (int k = 0; k < 3; k++) {
+                bone.translation[k] = std::clamp(bone.translation[k], -kBoneReach, kBoneReach);
+            }
+        }
+        state.pose = pose;
         state.posed = true;
     }
 

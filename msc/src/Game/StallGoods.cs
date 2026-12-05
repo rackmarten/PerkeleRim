@@ -59,7 +59,7 @@ namespace PerkeleRim.Game
         bool[] noGroundLogged = new bool[0];
         float since;
         bool wasAway = true;
-        public bool KumpoNear => !wasAway;  // as of the last Update: Kumpo at the stall (TeimoMoves' idle gestures)
+        public bool KumpoNear => stall != null && !wasAway;  // as of the last Update: Kumpo at the stall (TeimoMoves' idle gestures)
         float pricesRead = -1e9f;
         readonly float[] prices = new float[StallShop.Products.Length];
         readonly string[] labels = new string[StallShop.Products.Length];
