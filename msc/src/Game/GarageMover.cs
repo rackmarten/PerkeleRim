@@ -80,7 +80,7 @@ namespace PerkeleRim.Game
             public Quaternion Rotation; // Unity's (the island only moves, never turns)
             public uint Worldspace, Cell;
             public bool Held;           // kinematic by Keep
-            public float HeldSince;     // realtime it was held from
+            public float GroundSince = float.NaN;  // realtime ground first showed up under it, held at this pose (HeldGround)
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
         }
@@ -606,24 +606,50 @@ namespace PerkeleRim.Game
             var inBay = new List<Rigidbody>();
             foreach (var b in bodies)
                 if (b.transform.position.y > IslandBelow || b.transform.position.y < LostBelow) inBay.Add(b);
-            // On any slot listed for its name (two copies of a part may lie on each other's). Parts without
-            // a slot of their own (taken a free one) aren't counted.
+            // On any slot listed for its name (two copies of a part may lie on each other's), at its height: one fallen
+            // off a shelf's board onto the floor under it is off. Parts without a slot of their own (taken a free one)
+            // aren't counted.
             foreach (var b in inBay)
             {
                 if (!SatsumaBay.Listed(b.name)) continue;
-                float nearest = float.MaxValue;
+                float nearest = float.MaxValue, above = 0f;
                 int slot = -1;
+                bool onIt = false;
+                float bottom;
+                if (!Bottom(b.transform, out bottom)) bottom = b.transform.position.y;
                 foreach (var i in SatsumaBay.SlotsFor(b.name))
                 {
                     var s = SatsumaBay.Slots[i];
-                    float d = Flat(b.transform.position - BayPoint(r, s.X, s.Y, s.Z));
-                    if (d < nearest) { nearest = d; slot = i; }
+                    var spot = BayPoint(r, s.X, s.Y, s.Z);
+                    float d = Flat(b.transform.position - spot);
+                    if (d < OnSlot && Mathf.Abs(bottom - spot.y) < SlotHeight) { onIt = true; break; }
+                    if (d < nearest) { nearest = d; slot = i; above = bottom - spot.y; }
                 }
-                if (nearest < OnSlot) on++;
+                if (onIt) on++;
                 else
                 {
                     off++;
-                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot} (at {b.transform.position}{(b.transform.parent == null ? ", at the scene's root" : "")})");
+                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot}, {above:0.00} m above it (at {b.transform.position}{(b.transform.parent == null ? ", at the scene's root" : "")})");
+                }
+            }
+            // The bay's tools that lie on the floor (the spanner set) on their spots too; the jack and the hoist roll
+            // about the bay at work, so they aren't counted.
+            foreach (var tool in SatsumaBay.Tools)
+            {
+                if (tool.Upright) continue;
+                var go = GameObject.Find("ITEMS/" + tool.Name);
+                var p = player();
+                if (go == null || (p != null && go.transform.IsChildOf(p))) continue;
+                var spot = BayPoint(r, tool.X, tool.Y, 0f);
+                var ground = findGround(spot);
+                float bottom;
+                if (!Bottom(go.transform, out bottom)) bottom = go.transform.position.y;
+                float flat = Flat(go.transform.position - spot), height = ground.HasValue ? bottom - ground.Value.y : 0f;
+                if (flat < OnSlot && Mathf.Abs(height) < SlotHeight) on++;
+                else
+                {
+                    off++;
+                    log($"garage: the {tool.Name} is {flat:0.00} m from its spot, {height:0.00} m above the floor there (at {go.transform.position})");
                 }
             }
         }
@@ -668,7 +694,7 @@ namespace PerkeleRim.Game
                     }
                     var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
-                    if (heldWhenTaken.Remove(body) && body.isKinematic) { added.Held = true; added.HeldSince = Time.realtimeSinceStartup; }
+                    if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
                     kept[body] = added;
                 }
             }
@@ -723,10 +749,15 @@ namespace PerkeleRim.Game
                 // Its ground: a moving part every frame, one lying still (or held) every KeepSlices frames.
                 if (k.Known && (k.Held || body.IsSleeping()) && n % KeepSlices != slice) continue;
                 var ground = findGround(t.position);
-                // A held part waits for the surface it lay on, not just any ground: the garage's floor stands
-                // well above the terrain, and after a load the terrain under a part can come before the chunk
-                // with its floor tile (it fell through to the ground). After GroundWait any ground will do.
-                if (ground.HasValue && k.Held && UnderHall(t.position) && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
+                // A held part waits for the surface it lay on, not just any ground (HeldGround): the garage's floor
+                // stands well above the terrain, and the terrain under a part can come before the chunk with its floor
+                // tile (it fell through to the ground), the floor before a shelf's board. Any ground will do once
+                // ground has been under it for a while, counted from when it came, not from when the part was held.
+                if (ground.HasValue && k.Held)
+                {
+                    if (float.IsNaN(k.GroundSince)) k.GroundSince = Time.realtimeSinceStartup;
+                    if (!HeldGround.LetGo(true, UnderHall(t.position), RestsOn(t.position, ground.Value), Time.realtimeSinceStartup - k.GroundSince)) continue;
+                }
                 if (ground.HasValue)
                 {
                     if (k.Held) Hold(k, false);
@@ -766,7 +797,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
-            k.HeldSince = Time.realtimeSinceStartup;  // a new pose: wait for its surface afresh
+            k.GroundSince = float.NaN;  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -836,7 +867,7 @@ namespace PerkeleRim.Game
 
         static void Hold(Kept k, bool hold)
         {
-            if (hold && !k.Held) k.HeldSince = Time.realtimeSinceStartup;
+            if (hold && !k.Held) k.GroundSince = float.NaN;
             k.Held = hold;
             if (!hold)
             {
