@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PerkeleRim.Protocol;
@@ -102,8 +103,25 @@ namespace PerkeleRim.Tests
         public void TheFistTouchesACapsuleBeforeItsAxis()
         {
             // Level punch at a vertical capsule 1.5 m out, radius 0.3 + fist 0.15: first touch at 1.05 m.
-            float at = Actors.Touches(new Vec3(0f, 1.6f, 0f), new Vec3(0f, 0f, 1f), 1.5f, 0f, 0.45f, new Vec3(0f, 1.8f, 0f));
+            float at = Actors.Touches(new Vec3(0f, 1.6f, 0f), new Vec3(0f, 0f, 1f), new Vec3(0f, 0f, 1.5f), new Vec3(0f, 1.8f, 1.5f), 0.45f);
             Assert.That(at, Is.EqualTo(1.05f).Within(1e-4f));
+        }
+
+        [Test]
+        public void ABlockerInFrontOfABodyPastTheReachStopsThePunch()
+        {
+            // Kumpo a step back from the counter: the eye at 1.6 m looks down at a good at 1.2 m height, its
+            // near face 1.75 m along the punch; Teimo's axis at 2.2 m, past the 2 m reach. The fist still
+            // grazes his capsule at the reach's end, but his capsule meets the punch's line past the good.
+            var eye = new Vec3(0f, 1.6f, 0f);
+            var down = new Vec3(0f, -0.4f, 1.7f);
+            float length = (float)Math.Sqrt(down.y * down.y + down.z * down.z);
+            down = new Vec3(0f, down.y / length, down.z / length);
+            var teimo = new List<ActorBody> { Body(1, 0f, 2.2f) };
+            float distance;
+            Assert.That(Actors.Punch(eye, down, 2f, 0.15f, teimo, out distance), Is.EqualTo(0));  // nothing in the way
+            Assert.That(Actors.Punch(eye, down, 2f, 0.15f, teimo, out distance, 0f, 1.75f), Is.EqualTo(-1));
+            Assert.That(Actors.Touches(eye, down, new Vec3(0f, 0f, 2.2f), new Vec3(0f, 1.8f, 2.2f), 0.3f), Is.GreaterThan(1.75f));
         }
 
         [Test]

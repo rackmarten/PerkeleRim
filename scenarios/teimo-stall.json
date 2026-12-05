@@ -31,6 +31,12 @@
 
     // Sausages on the counter's back edge, right in front of Teimo, and a click at them: the click is MSC's Hit
     // (they're past MSC's reach), the fist stops at them and Teimo, who it would touch just behind, isn't hit.
+    { "label": "Kumpo a step back from the counter (Teimo past the punch's 2 m)", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 160 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
     { "label": "sausages onto the counter's back edge", "cmd": "pr.send", "line": "shop take sausages" },
     { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.send", "line": "shop counter back" },
@@ -41,6 +47,12 @@
     { "cmd": "wait", "seconds": 1.5 },
     { "label": "Teimo not punched from the back edge", "cmd": "pr.teimo", "expect": ["hits == 0", "fighting == false", "drawn == true"] },
     { "label": "the sausages on the back edge", "cmd": "screenshot", "name": "back-edge", "hud": true },
+    { "label": "Kumpo back at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 140 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
 
     // Then in the middle of the counter, a click at them from just past MSC's reach: no punch. Then paid for: fresh.
     { "label": "sausages onto the middle of the counter", "cmd": "pr.send", "line": "shop take sausages" },

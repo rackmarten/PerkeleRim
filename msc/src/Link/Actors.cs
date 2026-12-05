@@ -72,19 +72,23 @@ namespace PerkeleRim
                 if (top.y < b.Feet.y + topMin) top = new Vec3(top.x, b.Feet.y + topMin, top.z);
                 float d = SegmentDistance(origin, end, b.Bottom, top, out s, out t);
                 if (d > bodies[i].Radius + fist || s * reach >= distance) continue;
-                if (blocked < reach && Touches(origin, direction, s * reach, d, b.Radius, Sub(top, b.Bottom)) >= blocked) continue;
+                if (blocked < reach && Touches(origin, direction, b.Bottom, top, b.Radius) >= blocked) continue;
                 best = i;
                 distance = s * reach;
             }
             return best;
         }
 
-        // Meters along a punch (direction unit) where it first comes within touch of a capsule's axis,
-        // which it passes closest to at closest meters, d away; axis: the capsule's axis (zero for a
-        // sphere). Along the punch the gap to the axis
-        // line grows with the sine of the angle between them.
-        public static float Touches(Vec3 origin, Vec3 direction, float closest, float d, float touch, Vec3 axis)
+        // Meters along a punch's line (direction unit, not cut at its reach) where it first comes within
+        // touch of a capsule's axis from bottom to top (the same point for a sphere). Along the line the
+        // gap to the axis grows with the sine of the angle between them.
+        public static float Touches(Vec3 origin, Vec3 direction, Vec3 bottom, Vec3 top, float touch)
         {
+            const float Line = 1000f;  // meters: the punch's line, as good as endless
+            float s, t;
+            float d = SegmentDistance(origin, Add(origin, Scale(direction, Line)), bottom, top, out s, out t);
+            float closest = s * Line;
+            var axis = Sub(top, bottom);
             float sine = 1f;
             float length = Length(axis);
             if (length > 1e-4f)
