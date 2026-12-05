@@ -156,6 +156,7 @@ namespace PerkeleRim.Game
             Moves++;
             placedGeneration = 0;
             held = false;
+            heldHung.Clear();
             float rest;
             Ground = ColliderBelow(car, out rest);
             clearance = Ground != null ? Mathf.Clamp(rest + RestMargin, ParkClearance, 3f) : ParkClearance;
@@ -409,22 +410,80 @@ namespace PerkeleRim.Game
             var at = island.SkyrimToIsland(home.Position);
             var position = new Vector3(at.x, at.y, at.z);
             var rotation = new Quaternion(home.Rotation.x, home.Rotation.y, home.Rotation.z, home.Rotation.w);
-            Moves++;
-            car.position = position;
-            car.rotation = rotation;
-            if (body != null)
-            {
-                body.position = position;
-                body.rotation = rotation;
-                if (!body.isKinematic)
-                {
-                    body.velocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                }
-            }
+            MoveTo(position, rotation, Vector3.zero, Vector3.zero);
             heldVelocity = heldAngular = Vector3.zero;
             nextGroundCheck = 0f;
             log($"vehicle: the {driverName} is where it was left, ({home.Position.x:0},{home.Position.y:0},{home.Position.z:0})");
+        }
+
+        // Moves the vehicle to position and rotation (island space) at once, and every body hanging on it along with it,
+        // each keeping its pose relative to the vehicle's body. The Satsuma's parts MSC hangs on joints (the battery, the
+        // headlights, the doors, the seats, the fenders) are bodies of their own under it, and moving the car's transform
+        // left their physics behind: a handover's move broke their joints, the battery dropped off the car and the
+        // headlights hung in the air behind it. velocity and angular: the vehicle's speed after the move (what hangs on
+        // it moves with it, or stands still while it is held); null keeps every body's own.
+        readonly List<Rigidbody> hung = new List<Rigidbody>();
+        readonly List<Vector3> hungAt = new List<Vector3>();
+        readonly List<Quaternion> hungTurn = new List<Quaternion>();
+        readonly List<Vector3> hungMass = new List<Vector3>();  // its centre of mass from the vehicle's, the vehicle's frame
+        const float FarHung = 3f;  // meters below the vehicle's body: a loose body under it without a joint this low has fallen off  // its centre of mass from the vehicle's, the vehicle's frame
+
+        void MoveTo(Vector3 position, Quaternion rotation, Vector3? velocity = null, Vector3? angular = null)
+        {
+            Moves++;
+            hung.Clear();
+            hungAt.Clear();
+            hungTurn.Clear();
+            hungMass.Clear();
+            if (body != null)
+            {
+                var from = body.position;
+                var back = Quaternion.Inverse(body.rotation);
+                foreach (var b in car.GetComponentsInChildren<Rigidbody>())
+                {
+                    if (b == body) continue;
+                    var at = b.position;
+                    var turn = b.rotation;
+                    // One lying on the car without a joint (the battery in its tray after its Remove part) that has fallen
+                    // off it, through the island while it was cleared: back onto the pivot it hangs below, not carried
+                    // along metres under the car.
+                    var pivot = b.transform.parent;
+                    if (!b.isKinematic && b.GetComponent<Joint>() == null && b.CompareTag("PART") && pivot != null && pivot != car
+                        && at.y < from.y - FarHung && !OnPlayer(b.transform))
+                    {
+                        log($"vehicle: {b.name} lay {(at - from).magnitude:0.0} m off the {driverName}, put back on its {pivot.name}");
+                        at = pivot.position;
+                        turn = pivot.rotation;
+                    }
+                    hung.Add(b);
+                    hungAt.Add(back * (at - from));
+                    hungTurn.Add(back * turn);
+                    hungMass.Add(back * (at == b.position ? b.worldCenterOfMass - body.worldCenterOfMass : at - from));
+                }
+            }
+            car.position = position;
+            car.rotation = rotation;
+            if (body == null) return;
+            body.position = position;
+            body.rotation = rotation;
+            var v = velocity ?? Vector3.zero;
+            var w = angular ?? Vector3.zero;
+            if (velocity.HasValue && !body.isKinematic)
+            {
+                body.velocity = v;
+                body.angularVelocity = w;
+            }
+            for (int i = 0; i < hung.Count; i++)
+            {
+                var b = hung[i];
+                var offset = rotation * hungAt[i];
+                b.position = position + offset;
+                b.rotation = rotation * hungTurn[i];
+                if (!velocity.HasValue || b.isKinematic) continue;
+                bool still = body.isKinematic;  // held: what hangs on it waits with it (Hold(false) lets them go together)
+                b.velocity = still ? Vector3.zero : v + Vector3.Cross(w, rotation * hungMass[i]);  // about the centres of mass
+                b.angularVelocity = still ? Vector3.zero : w;
+            }
         }
 
         // Left in another worldspace or interior than the new anchor's: held far below the island,
@@ -433,9 +492,7 @@ namespace PerkeleRim.Game
         {
             away = true;
             Hold(true);
-            Moves++;
-            car.position = new Vector3(car.position.x, AwayHeight, car.position.z);
-            if (body != null) body.position = car.position;
+            MoveTo(new Vector3(car.position.x, AwayHeight, car.position.z), car.rotation, Vector3.zero, Vector3.zero);
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: the {driverName} stays in worldspace {home.Worldspace:X8} cell {home.Cell:X8}, put away for gen {island.Generation}");
         }
@@ -445,9 +502,7 @@ namespace PerkeleRim.Game
         {
             away = true;
             Hold(true);
-            Moves++;
-            car.position = new Vector3(car.position.x, AwayHeight, car.position.z);
-            if (body != null) body.position = car.position;
+            MoveTo(new Vector3(car.position.x, AwayHeight, car.position.z), car.rotation, Vector3.zero, Vector3.zero);
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: the {driverName} waits to be called, put away for gen {island.Generation}");
         }
@@ -488,19 +543,7 @@ namespace PerkeleRim.Game
             if (car == null) return;
             away = false;
             Hold(false);
-            Moves++;
-            car.position = position;
-            car.rotation = rotation;
-            if (body != null)
-            {
-                body.position = position;
-                body.rotation = rotation;
-                if (!body.isKinematic)
-                {
-                    body.velocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                }
-            }
+            MoveTo(position, rotation, Vector3.zero, Vector3.zero);
             heldVelocity = heldAngular = Vector3.zero;
             spotGeneration = 0;
             Remember();
@@ -668,23 +711,11 @@ namespace PerkeleRim.Game
             var rotation = new Quaternion(b.Rotation.x, b.Rotation.y, b.Rotation.z, b.Rotation.w);
             var velocity = new Vector3(b.Velocity.x, b.Velocity.y, b.Velocity.z);
             var angular = new Vector3(b.Angular.x, b.Angular.y, b.Angular.z);
-            Moves++;
-            car.position = position;
-            car.rotation = rotation;
-            if (body != null)
+            MoveTo(position, rotation, velocity, angular);
+            if (body != null && body.isKinematic)
             {
-                body.position = position;
-                body.rotation = rotation;
-                if (body.isKinematic)
-                {
-                    heldVelocity = velocity;
-                    heldAngular = angular;
-                }
-                else
-                {
-                    body.velocity = velocity;
-                    body.angularVelocity = angular;
-                }
+                heldVelocity = velocity;
+                heldAngular = angular;
             }
             nextGroundCheck = 0f;
             restoring = true;
@@ -702,9 +733,7 @@ namespace PerkeleRim.Game
         public void Shift(Vector3 delta)
         {
             if (car == null) return;
-            car.position += delta;
-            Moves++;
-            if (body != null) body.position = car.position;
+            MoveTo(car.position + delta, body != null ? body.rotation : car.rotation);
         }
 
         // Brings the vehicle the player sits in to a new anchor: across so the feet land over it, and
@@ -810,19 +839,7 @@ namespace PerkeleRim.Game
                 log($"vehicle: the {driverName} came back inside the island's statics and no clear spot is near, left as it is");
                 return false;
             }
-            Moves++;
-            car.position = placed;
-            car.rotation = yaw;
-            if (body != null)
-            {
-                body.position = placed;
-                body.rotation = yaw;
-                if (!body.isKinematic)
-                {
-                    body.velocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                }
-            }
+            MoveTo(placed, yaw, Vector3.zero, Vector3.zero);
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: the {driverName} came back inside the island's statics, stood upright {new Vector2(offset.Value.x, offset.Value.z).magnitude:0.0} m away on clear ground");
             return true;
@@ -831,16 +848,9 @@ namespace PerkeleRim.Game
         // On its wheels at ground, facing the way it faced (its forward flattened).
         void SetUpright(Vector3 ground)
         {
-            Shift(new Vector3(ground.x - car.position.x, ground.y + clearance - car.position.y, ground.z - car.position.z));
             var f = car.forward;
             var u = car.up;
-            car.rotation = Quaternion.Euler(0f, Upright.Heading(f.x, f.z, u.x, u.z), 0f);
-            if (body != null)
-            {
-                body.rotation = car.rotation;
-                body.velocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-            }
+            MoveTo(new Vector3(ground.x, ground.y + clearance, ground.z), Quaternion.Euler(0f, Upright.Heading(f.x, f.z, u.x, u.z), 0f), Vector3.zero, Vector3.zero);
         }
 
         // MSC's push key next to the vehicle (the player on foot): a rolled vehicle that has come to
@@ -868,6 +878,12 @@ namespace PerkeleRim.Game
             // fuel NaN until a tank is read (PROTOCOL: NaN without one), as the state goes out away or not playing too.
             var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
+            // A new anchor has cleared the island under a vehicle it placed: held where it is until the player is put down
+            // on the new island and it is placed for it (PutHome). Left free it fell for those frames, a second at times,
+            // and the parts hung on it with it.
+            if (car != null && !playing && !away && home != null && island.HasAnchor && placedGeneration != island.Generation
+                && (player == null || !Carries(player)))
+                Hold(true, $"the island rebuilt under the {driverName}");
             if (car == null || !playing)
             {
                 if (link != null && wireId != 0)
@@ -987,19 +1003,7 @@ namespace PerkeleRim.Game
                 ground = FlatSpot(feet, yaw) ?? findGround(spot);
             }
             spot = (ground ?? spot) + Vector3.up * clearance;
-            Moves++;
-            car.position = spot;
-            car.rotation = yaw;
-            if (body != null)
-            {
-                body.position = spot;
-                body.rotation = yaw;
-                if (!body.isKinematic)
-                {
-                    body.velocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                }
-            }
+            MoveTo(spot, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it (the Satsuma called mid-build)
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: parked the {driverName} for gen {island.Generation} at ({spot.x:0.00},{spot.y:0.00},{spot.z:0.00}){(ground.HasValue ? "" : ", no ground yet, holding it")}");
         }
@@ -1061,9 +1065,24 @@ namespace PerkeleRim.Game
             return null;
         }
 
-        void Hold(bool hold)
+        // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a
+        // part on a joint, and one MSC left lying on the car without its joint (the battery in its tray after its Remove
+        // part), which held loose fell through the cleared island while the car waited, and was carried to the new spot
+        // metres below the car. Not a car something else holds still (satsuma full's jack): letting go of that one
+        // dropped the car off the jack.
+        readonly List<Rigidbody> heldHung = new List<Rigidbody>();
+
+        // Below MSC's PLAYER: the player sat in the vehicle, and what is in his hand.
+        static bool OnPlayer(Transform t)
+        {
+            for (; t != null; t = t.parent) if (t.name == "PLAYER") return true;
+            return false;
+        }
+
+        void Hold(bool hold, string why = null)
         {
             if (body == null || hold == held) return;
+            if (hold && body.isKinematic) return;  // someone else's hold; theirs to let go
             held = hold;
             Moves++;
             if (hold)
@@ -1071,13 +1090,31 @@ namespace PerkeleRim.Game
                 heldVelocity = body.velocity;
                 heldAngular = body.angularVelocity;
                 body.isKinematic = true;
-                log($"vehicle: no ground under the {driverName}, holding it");
+                heldHung.Clear();
+                foreach (var b in car.GetComponentsInChildren<Rigidbody>())
+                {
+                    if (b == body || b.isKinematic || OnPlayer(b.transform)) continue;  // not the player sat in it, nor what he holds
+                    b.isKinematic = true;
+                    heldHung.Add(b);
+                }
+                log($"vehicle: {why ?? "no ground under the " + driverName}, holding it{(heldHung.Count > 0 ? $" and {heldHung.Count} bodies on it" : "")}");
             }
             else
             {
                 body.isKinematic = false;
                 body.velocity = heldVelocity;
                 body.angularVelocity = heldAngular;
+                // What hangs on it (the Satsuma's parts on joints) goes at the car's speed, not from rest: a car let go
+                // moving would jolt its joints.
+                foreach (var b in heldHung)
+                {
+                    if (b == null || !b.isKinematic || OnPlayer(b.transform)) continue;  // let go of since, or in MSC's hand now
+                    b.isKinematic = false;
+                    if (!b.transform.IsChildOf(car)) continue;  // taken off the car meanwhile: free, at rest
+                    b.velocity = heldVelocity + Vector3.Cross(heldAngular, b.worldCenterOfMass - body.worldCenterOfMass);
+                    b.angularVelocity = heldAngular;
+                }
+                heldHung.Clear();
                 log($"vehicle: ground under the {driverName}, letting it go");
             }
         }

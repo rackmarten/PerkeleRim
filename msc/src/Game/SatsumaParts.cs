@@ -26,7 +26,7 @@ namespace PerkeleRim.Game
     // and a new node in Skyrim that is never freed, so a part is asked again at most every RekeyEvery
     // seconds, that times its changes, and not after MaxLooks changes: one whose material keeps
     // changing (MSC fading it) stays as it last looked.
-    // On every part satsuma full puts on: logs its joint breaking (Unity's OnJointBreak) with the force, and its coming
+    // On every part satsuma full puts on, and every part on the car hung on a joint (a player's too): logs its joint breaking (Unity's OnJointBreak) with the force, and its coming
     // off the car or MSC switching it off, each once, with the time and what full was doing then (Doing). Parts that
     // fell off after going on (the seats, the bootlid, the rear bumper, a fender, all in one build) say what shoved them.
     // What hit it last (Unity's OnCollisionEnter on its body) goes with a break into the log, from the frame after (a step's
@@ -249,7 +249,12 @@ namespace PerkeleRim.Game
                 nextScan = Time.realtimeSinceStartup + ScanEvery;
                 Find(parts, player, pieceOf);
                 partSet.Clear();
-                foreach (var t in parts) partSet.Add(t);
+                foreach (var t in parts)
+                {
+                    partSet.Add(t);
+                    // Every part hung on a joint gets the break log, the ones a player fits by hand too.
+                    if (t != null && t.GetComponent<Joint>() != null) Watch(t);
+                }
                 var gone = new List<Transform>();
                 foreach (var t in models.Keys) if (t == null || !partSet.Contains(t)) gone.Add(t);
                 foreach (var t in gone)

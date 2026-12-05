@@ -150,11 +150,23 @@ namespace PerkeleRim.Game
             return d;
         }
 
+        // Whether t is mounted on something now: on a vehicle (MSC's cars have CarDynamics on their root) or on another
+        // part (a piston on a loose block). MSC keeps the body of some fitted parts on a joint to the car (the doors, the
+        // fenders, the bumpers, docs/PROTOCOL.md), so a part that lay loose when Skyrim saved can be the same body on the
+        // car now. Not the bay tools' bodies: the hoist's hook is tagged PART, and a block hung on it is restored with it.
+        static bool Mounted(Transform t)
+        {
+            if (GarageMover.UnderBayTool(t)) return false;
+            for (var a = t.parent; a != null; a = a.parent)
+                if (a.GetComponent<CarDynamics>() != null || a.CompareTag("PART")) return true;
+            return false;
+        }
+
         public void Restore(List<Snapshot.Body> saved, Transform player)
         {
             var byId = new Dictionary<int, Snapshot.Body>();
             foreach (var b in saved) byId[b.Id] = b;
-            int moved = 0, held = 0;
+            int moved = 0, held = 0, mounted = 0;
             // Roots before the bodies below them (the jack's lift pad, the hoist's hook, a block hung on it), so moving a
             // root afterwards never drags a restored child off its pose.
             var bodies = new List<KeyValuePair<int, Rigidbody>>();
@@ -169,6 +181,9 @@ namespace PerkeleRim.Game
                 if (!byId.TryGetValue(t.GetInstanceID(), out b)) continue;
                 byId.Remove(b.Id);
                 if (player != null && t.IsChildOf(player)) continue;
+                // Fitted since the save (MSC doesn't go back with Skyrim's load): it stays where MSC has it, on its slot.
+                // Set loose, its joint would tear it off the car, or leave it drawn by the wall or in the sky.
+                if (Mounted(t)) { mounted++; continue; }
                 var at = island.SkyrimToIsland(b.Position);
                 t.position = new Vector3(at.x, at.y, at.z);
                 t.rotation = new Quaternion(b.Rotation.x, b.Rotation.y, b.Rotation.z, b.Rotation.w);
@@ -199,7 +214,8 @@ namespace PerkeleRim.Game
             if (held > 0) holdUntil = Time.realtimeSinceStartup + HoldMax;
             nextScan = 0f;
             log($"items: {moved} of {saved.Count} saved items back, {held} held for their ground" +
-                (byId.Count > 0 ? $", {byId.Count} gone (used up, or from another MSC session)" : ""));
+                (mounted > 0 ? $", {mounted} left on the car or the part they're fitted to now" : "") +
+                (byId.Count > 0 ? $", {byId.Count} gone (used up, fitted without a body of their own, or from another MSC session)" : ""));
         }
 
         // A new anchor moved the island under the player: move the items along so each stays where it
