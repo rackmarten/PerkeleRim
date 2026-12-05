@@ -162,3 +162,44 @@ TEST_CASE("how far a piece moved: its origin and its turn")
     }
     CHECK(PartSets::Between(in, flipped).degrees < 0.1f);
 }
+
+TEST_CASE("a bolt's mesh, by MSC's name for it")
+{
+    CHECK(PartSets::IsBoltMesh("bolt1"));
+    CHECK(PartSets::IsBoltMesh("BoltPM"));
+    CHECK(PartSets::IsBoltMesh("wheel_nut"));
+    CHECK_FALSE(PartSets::IsBoltMesh("headlight right(Clone)"));
+    CHECK_FALSE(PartSets::IsBoltMesh("seattop"));
+    CHECK(PartSets::IsBoltMesh("BoltPM/bolt1"));
+    CHECK_FALSE(PartSets::IsBoltMesh("Bolts/handle"));  // only the object's own name
+    CHECK_FALSE(PartSets::IsBoltMesh("bolt1#1"));       // its second submesh: the same bolt
+}
+
+TEST_CASE("the bolts Skyrim draws for a part: its pieces, and any item around it")
+{
+    // A headlight (part 10, model 100, no bolt of its own) with its two bolts as pieces (model 200, one bolt mesh each)
+    // and the seat next to it (part 20) with a bolt of its own.
+    auto set = Set({ { 10, 100 }, { 11, 200 }, { 12, 200 }, { 20, 300 }, { 21, 200 } });
+    set.parts[1].parent = 10;
+    set.parts[2].parent = 10;
+    set.parts[4].parent = 20;
+    const auto boltMeshes = [](std::uint32_t a_model) -> std::uint32_t { return a_model == 200 ? 1 : a_model == 400 ? 2 : 0; };
+    const float at[3]{ 1000.0f, 2000.0f, 300.0f };
+    Protocol::ItemState items{};
+    CHECK(PartSets::DrawnBolts(set, 10, items, at, 50.0f, boltMeshes) == 2);
+
+    // The headlight carried and hung on the car, left an item: its Bolts (model 400, both bolts) drawn again beside it.
+    items.count = 2;
+    items.items[0] = { .id = 1, .model = 400, .flags = Protocol::kItemVisible, .position = { 1010.0f, 2000.0f, 300.0f } };
+    items.items[1] = { .id = 2, .model = 400, .flags = Protocol::kItemVisible, .position = { 1200.0f, 2000.0f, 300.0f } };  // far away
+    CHECK(PartSets::DrawnBolts(set, 10, items, at, 50.0f, boltMeshes) == 4);
+
+    // Not drawn: hidden, a Skyrim form, or a piece MSC hides.
+    items.items[0].flags = 0;
+    CHECK(PartSets::DrawnBolts(set, 10, items, at, 50.0f, boltMeshes) == 2);
+    items.items[0].flags = Protocol::kItemVisible | Protocol::kItemForm;
+    CHECK(PartSets::DrawnBolts(set, 10, items, at, 50.0f, boltMeshes) == 2);
+    set.parts[2].flags = 0;
+    CHECK(PartSets::DrawnBolts(set, 10, items, at, 50.0f, boltMeshes) == 1);
+    CHECK(PartSets::DrawnBolts(set, 0, items, at, 50.0f, boltMeshes) == 0);
+}
