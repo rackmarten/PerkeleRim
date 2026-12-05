@@ -210,7 +210,7 @@ namespace PerkeleRim.Game
             tools = new ToolLink(island, log);
             jackHandle = new JackHandle(log);
             items.KeptRestored = garage.Restored;
-            items.KeptPlaced = garage.Placed;
+            items.KeptCarry = garage.Carry;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
             finger = new FingerLink(log);

@@ -831,22 +831,35 @@ namespace PerkeleRim.Game
             foreach (var b in gone) kept.Remove(b);
         }
 
-        // ItemLink.Carry, on a new anchor (after Keep, the same frame): whether Keep put this bay tool (or the tool it
-        // hangs from, the hoist's hook) back where it lay, so it isn't carried too. One it doesn't (not noted yet: just
-        // put on its spot, dropped from Kumpo's hand, held waiting for its surface) is carried with the other items, and said.
-        public bool Placed(Transform t)
+        // ItemLink.Carry, on a new anchor (after Keep, the same frame): a bay tool, or a body under one (the hoist's hook,
+        // the jack's lift pad, which go with their tool), is GarageMover's, never moved by ItemLink. Keep put the ones it
+        // had noted back where they lay; one it hadn't (just put on its spot, dropped from Kumpo's hand, held waiting for
+        // its surface) comes along by the anchor's delta here, kept held until the surface it lay on is there (HeldGround),
+        // and said. Returns whether t is GarageMover's.
+        public bool Carry(Transform t, Vector3 delta)
         {
+            if (!UnderBayTool(t)) return false;
             var top = t;
             while (top.parent != null && top.parent != top.root) top = top.parent;
             var body = top.GetComponent<Rigidbody>();
-            if (body != null && placed.Contains(body)) return true;
-            if (top == t)
+            if (top != t || body == null || placed.Contains(body)) return true;
+            if (keptGeneration != island.Generation) { log($"garage: the {t.name} not carried: Keep hasn't seen the gen {island.Generation} anchor yet"); return true; }
+            Kept k;
+            string state = kept.TryGetValue(body, out k) ? (k.Held ? "held, not noted yet" : "not noted yet") : "not kept";
+            if (k == null)
             {
-                Kept k;
-                string state = body != null && kept.TryGetValue(body, out k) ? (k.Held ? "held, not noted yet" : "not noted yet") : "not kept";
-                log($"garage: the {t.name} ({state}) carried along to the gen {island.Generation} anchor");
+                k = new Kept { Body = body };
+                kept[body] = k;
             }
-            return false;
+            top.position += delta;
+            body.position = top.position;
+            k.Known = false;
+            k.Stale = false;
+            Hold(k, true);
+            k.GroundSince = float.NaN;
+            placed.Add(body);
+            log($"garage: the {t.name} ({state}) carried along to the gen {island.Generation} anchor");
+            return true;
         }
 
         // Back to its noted pose on the current island, held until its ground is there; in another
