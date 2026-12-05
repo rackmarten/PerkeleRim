@@ -68,6 +68,7 @@ namespace PerkeleRim.Game
         bool billKnown;               // billSent is what Skyrim has (false: send the bill whatever it is)
         readonly List<byte[]> outbox = new List<byte[]>();  // TeimoShop answers and thefts, in order, kept until sent
         readonly List<KeyValuePair<PlayMakerFSM, float>> freshening = new List<KeyValuePair<PlayMakerFSM, float>>();  // real items' Use FSMs, kept fresh until then
+        readonly List<GameObject> bought = new List<GameObject>();  // MSC's items paid for this visit, for the spike's "shop"
         float notEnoughUntil;
         string promptSet;
         FsmString interaction;
@@ -458,6 +459,7 @@ namespace PerkeleRim.Game
                 spots[live.Spot] = null;
                 paid.Add(live.Product, prices[live.Product]);
                 log($"stall: paid for {was}, now {real.name}");
+                bought.Add(real);
             }
             if (paid.Count == 0)
             {
@@ -670,6 +672,14 @@ namespace PerkeleRim.Game
                 if (live == null || live.Go == null) { lines.Add($"  {i}: empty"); continue; }
                 var at = SkyrimAt(live.Go);
                 lines.Add($"  {i}: {live.Go.name} {prices[live.Product]:0.00} mk at ({at.x:0},{at.y:0},{at.z:0}){(StallShop.OnCounter(at, stall) ? " on the counter" : "")}");
+            }
+            // What was bought, as MSC has it now: a spoiled one is named "spoiled ..." with a low condition.
+            bought.RemoveAll(go => go == null);
+            foreach (var go in bought)
+            {
+                var use = PocketLink.UseFsm(go);
+                var condition = use != null ? use.FsmVariables.FindFsmFloat("Condition") : null;
+                lines.Add($"  bought: {go.name}, condition {(condition != null ? condition.Value.ToString("0") : "none")}");
             }
             return string.Join("\n", lines.ToArray());
         }

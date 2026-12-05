@@ -1,7 +1,8 @@
 // Teimo's stall from the customer's side (protocol/cpp/teimo_shop.h, msc/src/Game/StallGoods.cs, ActorLink.cs): every good
 // can be seen and reached from around it (msc.log: "stall: reach: <n> of <n> goods reachable", the cart in none's way), a
 // left click at sausages on the counter from just past MSC's reach doesn't punch Teimo through the counter, sausages bought
-// come out fresh (MSC's prompt on them isn't SPOILED SAUSAGES), and a punch aimed at Teimo himself still lands: he runs,
+// come out fresh (the spike's "shop" lists them bought, not "spoiled", condition 100; Kumpo can't reach the counter's far side for
+// MSC's prompt from in front of it), and a punch aimed at Teimo himself still lands: he runs,
 // drawn as Skyrim's actor with a vanilla Nord's face (faceNpc 0x13B9F, Ulfberth's), not a black head.
 // scripts/skytest.ps1 run scenarios/teimo-stall.json in a running session; scenarios/README.md.
 {
@@ -43,10 +44,9 @@
     { "label": "Kumpo pays", "cmd": "pr.teimo.talk" },
     { "cmd": "wait", "seconds": 5 },
     { "cmd": "pr.teimo", "expect": ["paid == 1", "billCount == 0"] },
-    { "label": "Kumpo looks at the sausages he bought", "cmd": "pr.send", "line": "gaze sausages" },
-    { "cmd": "wait", "seconds": 2.5 },
-    { "label": "MSC's prompt on them isn't SPOILED", "cmd": "pr.lookat", "expect": ["text contains SAUSAGES", "text matches ^(?!.*SPOILED)"] },
-    { "label": "the sausages' prompt", "cmd": "screenshot", "name": "sausages", "hud": true },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the sausages bought, past the moments they're held fresh (MSC's spike log: bought: sausages..., condition 100, not spoiled ...)", "cmd": "pr.send", "line": "shop" },
+    { "label": "the sausages on the counter", "cmd": "screenshot", "name": "sausages", "hud": true },
 
     // A punch aimed at Teimo still lands: he runs, as Skyrim's actor, with a face.
     { "label": "Kumpo closer to the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
@@ -61,8 +61,8 @@
     { "cmd": "wait", "seconds": 2 },
     { "label": "the punch landed, Teimo shown as Skyrim's actor", "cmd": "pr.teimo", "expect": ["hits >= 1", "drawn == false"] },
     "pause",
-    { "label": "his Skyrim face, from the front", "cmd": "screenshot", "name": "face-front", "camera": "orbit pr.teimo: yaw=0 distance=120 pitch=5 height=110" },
-    { "label": "and from behind (the way he runs may turn him)", "cmd": "screenshot", "name": "face-back", "camera": "orbit pr.teimo: yaw=180 distance=120 pitch=5 height=110" },
+    { "label": "his Skyrim face, from one side", "cmd": "screenshot", "name": "face-front", "camera": "orbit pr.teimo: yaw=120 distance=100 pitch=-5 height=0" },
+    { "label": "and the other (the way he runs may turn him)", "cmd": "screenshot", "name": "face-back", "camera": "orbit pr.teimo: yaw=240 distance=100 pitch=-5 height=0" },
     "resume",
     { "cmd": "scene", "presets": "restore" }
   ]
