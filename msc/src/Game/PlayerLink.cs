@@ -1079,7 +1079,9 @@ namespace PerkeleRim.Game
                 DestroyChunk(chunks[key]);
                 chunks.Remove(key);
             }
-            if (drop.Count > 0) log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            if (drop.Count == 0) return;
+            log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            foreach (var v in vehicles) v.CheckGroundNow();  // runs later this LateUpdate, before the next physics step
         }
 
         // Puts the player down at the anchor once the ground under it has arrived. Until then it

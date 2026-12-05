@@ -994,6 +994,11 @@ namespace PerkeleRim.Game
             return top.HasValue ? new Vector3(spot.x, top.Value, spot.z) : (Vector3?)null;
         }
 
+        // Checks the ground at its next Update, not up to GroundCheckEvery later: the island just dropped chunks. A car
+        // standing across a dropped chunk's border is held before the next physics step instead of falling for a
+        // quarter second (the Satsuma over its pit sank 0.2 m toward the pit that way).
+        public void CheckGroundNow() => nextGroundCheck = 0f;
+
         // Whether the island has every chunk around it where it stands now (IslandHold.Around). Not checked in an
         // interior: there a chunk with none of the cell's triangles in it is never sent, and it would wait for ever.
         bool ChunksAround()
