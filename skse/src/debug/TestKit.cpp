@@ -221,10 +221,10 @@ namespace PerkeleRim::TestKit
         }
 
         // MSC's floor jack or engine hoist as MSC last reported it (ToolState).
-        Json DescribeTool(const Tools::Tool& a_tool)
+        JsonObject DescribeTool(const Tools::Tool& a_tool)
         {
             return JsonObject{ { "tool", Tools::Name(a_tool.tool) }, { "placed", a_tool.Placed() }, { "raised", a_tool.Raised() },
-                { "atLoad", a_tool.AtLoad() }, { "hooked", a_tool.Hooked() }, { "hookBolted", a_tool.HookBolted() }, { "lift", a_tool.lift },
+                { "held", a_tool.Held() }, { "atLoad", a_tool.AtLoad() }, { "hooked", a_tool.Hooked() }, { "hookBolted", a_tool.HookBolted() }, { "lift", a_tool.lift },
                 { "tightness", a_tool.tightness }, { "tightnessFull", a_tool.tightnessFull }, { "heading", a_tool.heading * 57.29578f },
                 { "x", a_tool.position[0] }, { "y", a_tool.position[1] }, { "z", a_tool.position[2] },
                 { "pointX", a_tool.point[0] }, { "pointY", a_tool.point[1] }, { "pointZ", a_tool.point[2] } };
@@ -1215,11 +1215,22 @@ namespace PerkeleRim::TestKit
                     return DescribePart(FindPart(name));
                 });
 
-            SkseTestKit::AddCommand("pr.tool", "<name>",
+            SkseTestKit::AddCommand("pr.tool", "<name> [mark=1]",
                 "MSC's floor jack or engine hoist (name: jack or hoist) as Skyrim last got it (ToolState): where it stands and works (the jack's lift pad, the "
-                "hoist's hook), its lift (the jack's, m; the hoist's arm angle, MSC's 330..380), raised (the jack can't be moved), and the "
-                "hoist's hook: at the block, the block on it, its bolts (tightness, hooked from tightnessFull)",
-                [](Call& a_call) -> Json { return DescribeTool(FindTool(a_call.Text("name"))); });
+                "hoist's hook), its lift (the jack's, m; the hoist's arm angle, MSC's 330..380), raised (the jack can't be moved), held (MSC's hand has it), and the "
+                "hoist's hook: at the block, the block on it, its bolts (tightness, hooked from tightnessFull); with mark=1 where it stands is remembered, "
+                "so later calls say how far it was moved since (moved, units on the floor)",
+                [](Call& a_call) -> Json {
+                    static std::unordered_map<std::uint32_t, std::array<float, 2>> marks;
+                    const auto& tool = FindTool(a_call.Text("name"));
+                    if (a_call.Flag("mark")) {
+                        marks[tool.tool] = { tool.position[0], tool.position[1] };
+                    }
+                    auto       out = DescribeTool(tool);
+                    const auto mark = marks.find(tool.tool);
+                    out.Set("moved", mark == marks.end() ? 0.0 : std::hypot(tool.position[0] - mark->second[0], tool.position[1] - mark->second[1]));
+                    return out;
+                });
 
             // pr.tool:<jack|hoist>: where the tool works (the jack's lift pad, the hoist's hook), facing the way its handle or
             // arm points, its state as the details of every probe.

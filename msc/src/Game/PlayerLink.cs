@@ -104,6 +104,7 @@ namespace PerkeleRim.Game
         ItemLink items;
         PartLink parts;
         ToolLink tools;
+        JackHandle jackHandle;
         readonly BoltFocus bolt = new BoltFocus();
         ParticleLink particles;
         ActorLink actors;
@@ -207,6 +208,7 @@ namespace PerkeleRim.Game
             items = new ItemLink(island, models, ground, log);
             parts = new PartLink(island, log);
             tools = new ToolLink(island, log);
+            jackHandle = new JackHandle(log);
             items.KeptRestored = garage.Restored;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
@@ -504,6 +506,7 @@ namespace PerkeleRim.Game
             windUp.Update(charge, Time.realtimeSinceStartup);
             items.Update(link, playing, player, player != null ? Feet() : Vector3.zero, satsumaParts.DrawsLit(boltMesh) ? null : boltMesh);
             parts.Update(link, playing, player != null ? Feet() : Vector3.zero);
+            jackHandle.Update(playing);
             tools.Update(link, playing, player != null ? Feet() : Vector3.zero);
             particles.Update(link, playing, player, player != null ? Feet() : Vector3.zero);
             var driven = playing ? Driven() : null;
@@ -684,7 +687,8 @@ namespace PerkeleRim.Game
         }
 
         // For PunchButton and BlockButton: on foot, nothing in the hands (MSC drops what it carries on
-        // a click), no MSC prompt for what the crosshair is on and nothing there MSC would pick up.
+        // a click, and lets go of a tool it drags, the floor jack or the engine hoist, on either click), no MSC prompt
+        // for what the crosshair is on and nothing there MSC would pick up.
         // watching: PlayerFunctions shows the watch, so the busy left hand is the guard itself.
         static bool HandsFree(bool watching)
         {
@@ -700,7 +704,7 @@ namespace PerkeleRim.Game
                    (assemble == null || !assemble.Value) && (disassemble == null || !disassemble.Value) && !RemovalUnder() &&
                    (watching || left == null || !left.Value) && (right == null || !right.Value) &&
                    (vehicle == null || string.IsNullOrEmpty(vehicle.Value)) &&
-                   !PocketLink.Carrying() && PocketLink.Aimed() == null;  // an item MSC picks up shows no prompt (empty bottles)
+                   !PocketLink.Carrying() && !PocketLink.HoldingTool() && PocketLink.Aimed() == null;  // an item MSC picks up shows no prompt (empty bottles)
         }
 
         // The keys MSC's Hit action (its punch), Watch action and the remapped hand actions

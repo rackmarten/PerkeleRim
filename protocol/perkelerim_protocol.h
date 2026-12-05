@@ -950,8 +950,9 @@ namespace PerkeleRim::Protocol
     // ToolState (v61): MSC's floor jack or engine hoist as MSC has it (protocol/cpp/tools.h, msc/src/Game/ToolLink.cs):
     // where it stands, how high it lifts and, the hoist, what hangs on its hook. MSC moves both itself (the player
     // pumps them through MSC's own Use and Usage FSMs); this only reports them. Sent while MSC has the player, when a
-    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved, the tool or its
-    // point moves more than kPartMoved or it turns more than 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
+    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved or comes to rest
+    // anywhere but where it was last sent, the tool or its point moves more than kPartMoved or it turns more than
+    // 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
     inline constexpr std::uint32_t kToolJack = 1;          // ToolState.tool: ITEMS/floor jack(itemx)
     inline constexpr std::uint32_t kToolHoist = 2;         // ITEMS/motor hoist(itemx)
     inline constexpr std::uint32_t kToolPlaced = 0x1;      // position and point are valid: on the current anchor's island
@@ -959,6 +960,7 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kToolAtLoad = 0x4;      // the hoist's hook triggers both touch the block's hoist points (Hook.Trigger1, Trigger2)
     inline constexpr std::uint32_t kToolHooked = 0x8;      // the engine block hangs on the hoist's hook
     inline constexpr std::uint32_t kToolHookBolted = 0x10; // the hook's bolts are in (Hook.HoistBolted: BoltCheck at BoltedYES)
+    inline constexpr std::uint32_t kToolHeld = 0x20;       // MSC's hand holds it (Hand :: PickUp in "Tool picked"): the player moves it
     inline constexpr float         kToolLiftMoved = 0.01f; // the lift (m, or degrees on the hoist) moves this much before it is sent again
 
     struct ToolState

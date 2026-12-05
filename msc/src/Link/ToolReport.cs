@@ -20,10 +20,12 @@ namespace PerkeleRim
         public const int Size = 52;  // sizeof(ToolState)
 
         // Whether now has to go out after last went: a flag, the anchor or the hook's bolts changed, the lift moved more
-        // than ToolLiftMoved, or the tool or its working point moved more than PartMoved or it turned more than
-        // HeadingTurned while placed. last null: never
-        // sent (or sent again from scratch).
-        public static bool ShouldSend(ToolReport? last, ToolReport now)
+        // than ToolLiftMoved or came to rest (the read before, previousLift, the same within LiftAtRest) anywhere but
+        // where it went out, or the tool or its working point moved more than PartMoved or it turned more than
+        // HeadingTurned while placed. last null: never sent (or sent again from scratch). The rest rule is for the jack
+        // let down from a pump or two: Raised clears below 0.01 m, on its way down, so that message has the lift still
+        // moving (0.001 to 0.008 in a playtest), and the last few millimetres never added up to ToolLiftMoved.
+        public static bool ShouldSend(ToolReport? last, ToolReport now, float previousLift = float.NaN)
         {
             if (last == null) return true;
             var l = last.Value;
@@ -31,9 +33,16 @@ namespace PerkeleRim
                 l.TightnessFull != now.TightnessFull)
                 return true;
             if (Math.Abs(l.Lift - now.Lift) > Wire.ToolLiftMoved) return true;
+            if (AtRest(previousLift, now.Lift) && Math.Abs(l.Lift - now.Lift) > LiftAtRest) return true;
             if ((now.Flags & Wire.ToolPlaced) == 0) return false;
             return Far(l.Position, now.Position) || Far(l.Point, now.Point) || Turned(l.Heading, now.Heading);
         }
+
+        // The lift (m, or the hoist's degrees) moving less than this from one read to the next stands still.
+        public const float LiftAtRest = 0.0005f;
+
+        // The lift stands still: it read the same (within LiftAtRest) the read before. NaN (no read before): no.
+        public static bool AtRest(float previousLift, float lift) => !float.IsNaN(previousLift) && Math.Abs(lift - previousLift) <= LiftAtRest;
 
         // Turned in place more than HeadingTurned radians, the long way round counted short.
         public const float HeadingTurned = 0.05f;
