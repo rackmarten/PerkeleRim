@@ -73,6 +73,18 @@ namespace PerkeleRim.Game
         float playerSince;     // when MSC's player showed up, -1 = not yet
 
         Snapshot pending;      // vehicles and items waiting for the handover
+
+        // The Satsuma's parts hung on it on a joint at the save (SatsumaParts.Hung), and after a load the ones of those that
+        // came off since put on again (SatsumaParts.Refit): MSC doesn't go back with Skyrim's load, so a muffler whose
+        // joint broke after the save lay on the floor where it fell.
+        public Func<System.Collections.Generic.List<Snapshot.Hung>> CaptureHung;
+        public Action<System.Collections.Generic.List<Snapshot.Hung>> Refit;
+
+        // This MSC run: hung parts are known by Unity instance id, which another run may give to another object.
+        static readonly string Run = Guid.NewGuid().ToString("N");
+
+        // Counts the loads that came: a refit still waiting from an earlier one is dropped.
+        public int Loads { get; private set; }
         uint pendingAfter;     // island generation when the load came; applied on a newer one
         float pendingUntil;
 
@@ -121,12 +133,14 @@ namespace PerkeleRim.Game
                     if (b != null) s.Vehicles.Add(b);
                 }
                 s.Items.AddRange(items.Capture(who));
+                if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
+                s.Run = Run;
             }
             try
             {
                 s.Store(folder);
                 log($"save: snapshot to {folder} in {clock.Elapsed.TotalMilliseconds:0.0} ms: {s.Globals.Count + s.Fsms.Count} values{TimeOfDay()}" +
-                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items" : ", MSC didn't have the player") + $" (key {key:X16})");
+                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" : ", MSC didn't have the player") + $" (key {key:X16})");
             }
             catch (Exception e) { log($"save: snapshot to {folder} FAILED: {e.Message}"); }
         }
@@ -134,6 +148,7 @@ namespace PerkeleRim.Game
         public void Load(ulong key, string folder)
         {
             waiting = null;  // a newer load replaces one still waiting
+            Loads++;
             var s = Snapshot.Load(folder);
             if (s == null || s.Key != key)
             {
@@ -209,6 +224,11 @@ namespace PerkeleRim.Game
                     v.Restore(b);
                 }
             items.Restore(s.Items, who);
+            if (Refit != null && s.HungParts.Count > 0)
+            {
+                if (s.Run == Run) Refit(s.HungParts);
+                else log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run: left as they are");
+            }
         }
 
         static void CaptureGlobals(Snapshot s)

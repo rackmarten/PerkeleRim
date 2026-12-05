@@ -54,6 +54,7 @@ namespace PerkeleRim.Game
         const int KeepSlices = 8;        // a part lying still has its ground checked every this many frames
         const float SlotHeight = 0.32f;  // meters above or below a slot a part still lies on it (boards are 0.64 apart)
         const float RestNear = 0.6f;     // meters: a held part is let go once a surface is this near under it
+        const float ToolDrop = 0.5f;     // meters a bay tool may drop from where it was noted before it's logged
 
         readonly Island island;
         readonly Func<Vector3, Vector3?> findGround;
@@ -80,13 +81,17 @@ namespace PerkeleRim.Game
             public Quaternion Rotation; // Unity's (the island only moves, never turns)
             public uint Worldspace, Cell;
             public bool Held;           // kinematic by Keep
-            public float HeldSince;     // realtime it was held from
+            public readonly GroundWait Ground = new GroundWait();  // ground under it while held at this pose (HeldGround)
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
         }
         readonly Dictionary<Rigidbody, Kept> kept = new Dictionary<Rigidbody, Kept>();
         float nextKeepScan;
         uint keptGeneration;
+        uint bayWorldspace, bayCell;  // the space the last bay request came from (PutOnSlot)
+        // The bay tools Keep put back (or away) for the current anchor; any other one ItemLink carries along with the
+        // other items (Placed), so a tool Keep hadn't noted yet doesn't stay behind at the old anchor's place.
+        readonly HashSet<Rigidbody> placed = new HashSet<Rigidbody>();
 
         public GarageMover(Island island, Func<Vector3, Vector3?> findGround, Func<VehicleLink> satsuma, Func<VehicleLink[]> vehicles, Func<Transform> player, Action<string> log)
         {
@@ -109,6 +114,8 @@ namespace PerkeleRim.Game
             if (pending.Count == 0) since = Time.realtimeSinceStartup;
             pending.Add(r);
             lastBay = r;
+            bayWorldspace = island.Worldspace;  // asked from the bay, so Kumpo is in its space
+            bayCell = island.Cell;
             log($"garage: asked for {What(r.What)} for gen {r.Generation}");
         }
 
@@ -458,7 +465,40 @@ namespace PerkeleRim.Game
                     if (under >= 0) taken.Add(under);
                 }
             }
-            var placed = SatsumaBay.Assign(Describe(bodies), taken);
+            Lay(r, bodies, SatsumaBay.Assign(Describe(bodies), taken), out slotted, out floor);
+            laidOut = true;
+            log($"garage: {bodies.Count} loose parts {(fromIsland ? "at home and on the island" : "at home")} put in the bay" +
+                (taken.Count > 0 ? $", {taken.Count} slots already taken" : ""));
+        }
+
+        // A part a load's refit couldn't put back on the car (SatsumaParts.Refit): onto a free slot for it in the bay, else
+        // the floor's pile, as the board lays one out. False while this MSC session knows no bay (no GarageBay yet).
+        public bool PutOnSlot(Rigidbody body)
+        {
+            if (!lastBay.HasValue || body == null) return false;
+            // Only a part lying loose (not one bolted to a loose block, nor the block on the hoist's hook), and only with
+            // Kumpo in the bay's space: elsewhere the bay's coordinates land on the wrong island.
+            if (!IsLoosePart(body)) { log($"garage: {body.name} not put in the bay: it isn't lying loose"); return false; }
+            if (island.Worldspace != bayWorldspace || island.Cell != bayCell) { log($"garage: {body.name} not put in the bay: Kumpo isn't in its space"); return false; }
+            var r = lastBay.Value;
+            var taken = new List<int>();
+            foreach (var b in LooseParts(true))
+            {
+                if (b == body) continue;
+                int under = SlotUnder(r, b.transform);
+                if (under >= 0) taken.Add(under);
+            }
+            var bodies = new List<Rigidbody> { body };
+            int slotted, floor;
+            Lay(r, bodies, SatsumaBay.Assign(Describe(bodies), taken), out slotted, out floor);
+            Restored(body);  // kept there, held until the surface under it is on the island
+            log($"garage: {body.name} put {(slotted > 0 ? "on its slot" : "on the floor")} in the bay");
+            return true;
+        }
+
+        void Lay(GarageMessages.Request r, List<Rigidbody> bodies, SatsumaBay.Placement[] placed, out int slotted, out int floor)
+        {
+            slotted = floor = 0;
             for (int i = 0; i < bodies.Count; i++)
             {
                 var t = bodies[i].transform;
@@ -487,9 +527,6 @@ namespace PerkeleRim.Game
                 Place(bodies[i], spot, Yaw(r, along));
                 Forget(bodies[i]);  // Keep notes its new place once it lies there
             }
-            laidOut = true;
-            log($"garage: {bodies.Count} loose parts {(fromIsland ? "at home and on the island" : "at home")} put in the bay" +
-                (taken.Count > 0 ? $", {taken.Count} slots already taken" : ""));
         }
 
         // The slot a part lies on (flat within OnSlot, its bottom on that slot's surface), or -1.
@@ -606,24 +643,52 @@ namespace PerkeleRim.Game
             var inBay = new List<Rigidbody>();
             foreach (var b in bodies)
                 if (b.transform.position.y > IslandBelow || b.transform.position.y < LostBelow) inBay.Add(b);
-            // On any slot listed for its name (two copies of a part may lie on each other's). Parts without
-            // a slot of their own (taken a free one) aren't counted.
+            // On any slot listed for its name (two copies of a part may lie on each other's), not below its height: one
+            // fallen off a shelf's board onto the floor under it is off; one lying on another part on the slot is on. Parts without a slot of their own (taken a free one)
+            // aren't counted.
             foreach (var b in inBay)
             {
                 if (!SatsumaBay.Listed(b.name)) continue;
-                float nearest = float.MaxValue;
+                float nearest = float.MaxValue, above = 0f;
                 int slot = -1;
+                bool onIt = false;
+                float bottom;
+                if (!Bottom(b.transform, out bottom)) bottom = b.transform.position.y;
                 foreach (var i in SatsumaBay.SlotsFor(b.name))
                 {
                     var s = SatsumaBay.Slots[i];
-                    float d = Flat(b.transform.position - BayPoint(r, s.X, s.Y, s.Z));
-                    if (d < nearest) { nearest = d; slot = i; }
+                    var spot = BayPoint(r, s.X, s.Y, s.Z);
+                    float d = Flat(b.transform.position - spot);
+                    if (d < OnSlot && bottom - spot.y > -SlotHeight) { onIt = true; break; }
+                    if (d < nearest) { nearest = d; slot = i; above = bottom - spot.y; }
                 }
-                if (nearest < OnSlot) on++;
+                if (onIt) on++;
                 else
                 {
                     off++;
-                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot} (at {b.transform.position}{(b.transform.parent == null ? ", at the scene's root" : "")})");
+                    if (off <= 12) log($"garage: {b.name} is {nearest:0.00} m off its nearest slot {slot}, {above:0.00} m above it (at {b.transform.position}{(b.transform.parent == null ? ", at the scene's root" : "")})");
+                }
+            }
+            // The bay's tools that lie on the floor (the spanner set) on their spots too; the jack and the hoist roll
+            // about the bay at work, so they aren't counted.
+            foreach (var tool in SatsumaBay.Tools)
+            {
+                if (tool.Upright) continue;
+                var go = GameObject.Find("ITEMS/" + tool.Name);
+                var p = player();
+                if (go == null || (p != null && go.transform.IsChildOf(p))) continue;
+                // On the island (or lost), as the parts: one at MSC's home isn't the bay's yet.
+                if (go.transform.position.y <= IslandBelow && go.transform.position.y >= LostBelow) continue;
+                var spot = BayPoint(r, tool.X, tool.Y, 0f);
+                var ground = findGround(spot);
+                float bottom;
+                if (!Bottom(go.transform, out bottom)) bottom = go.transform.position.y;
+                float flat = Flat(go.transform.position - spot), height = ground.HasValue ? bottom - ground.Value.y : 0f;
+                if (flat < OnSlot && Mathf.Abs(height) < SlotHeight) on++;
+                else
+                {
+                    off++;
+                    log($"garage: the {tool.Name} is {flat:0.00} m from its spot, {height:0.00} m above the floor there (at {go.transform.position})");
                 }
             }
         }
@@ -668,13 +733,17 @@ namespace PerkeleRim.Game
                     }
                     var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
-                    if (heldWhenTaken.Remove(body) && body.isKinematic) { added.Held = true; added.HeldSince = Time.realtimeSinceStartup; }
+                    if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
                     kept[body] = added;
                 }
             }
             var gone = new List<Rigidbody>();
             bool newAnchor = playing && island.HasAnchor && island.Generation != keptGeneration;
-            if (newAnchor) keptGeneration = island.Generation;
+            if (newAnchor)
+            {
+                keptGeneration = island.Generation;
+                placed.Clear();
+            }
             int slice = Time.frameCount % KeepSlices, n = 0;
             foreach (var k in kept.Values)
             {
@@ -716,24 +785,42 @@ namespace PerkeleRim.Game
                 {
                     // Where MSC's own save had it, for an anchor long gone: out of the way until laid out.
                     if (!k.Away) PutAway(k);
+                    if (newAnchor) placed.Add(body);
                     continue;
                 }
+                if (newAnchor && (k.Known || k.Away)) placed.Add(body);
                 if (newAnchor && k.Known) { PutBack(k); continue; }
                 if (k.Away) continue;
                 // Its ground: a moving part every frame, one lying still (or held) every KeepSlices frames.
                 if (k.Known && (k.Held || body.IsSleeping()) && n % KeepSlices != slice) continue;
                 var ground = findGround(t.position);
-                // A held part waits for the surface it lay on, not just any ground: the garage's floor stands
-                // well above the terrain, and after a load the terrain under a part can come before the chunk
-                // with its floor tile (it fell through to the ground). After GroundWait any ground will do.
-                if (ground.HasValue && k.Held && UnderHall(t.position) && !RestsOn(t.position, ground.Value) && Time.realtimeSinceStartup - k.HeldSince < GroundWait) continue;
+                // A held part waits for the surface it lay on, not just any ground (HeldGround): the garage's floor
+                // stands well above the terrain, and the terrain under a part can come before the chunk with its floor
+                // tile (it fell through to the ground), the floor before a shelf's board. Any ground will do once
+                // ground has been under it for a while, counted from when it came, not from when the part was held.
+                if (ground.HasValue && k.Held)
+                {
+                    if (!k.Ground.LetGo(true, UnderHall(t.position), RestsOn(t.position, ground.Value), Time.realtimeSinceStartup)) continue;
+                }
                 if (ground.HasValue)
                 {
-                    if (k.Held) Hold(k, false);
+                    if (k.Held)
+                    {
+                        // Let go over the garage onto other ground than it lay on (after HeldGround's wait): said, so a
+                        // part or tool that went missing that way shows in the log.
+                        if (UnderHall(t.position) && !RestsOn(t.position, ground.Value))
+                            log($"garage: {body.name} let go onto ground {t.position.y - ground.Value.y:0.00} m under it after {k.Ground.For(Time.realtimeSinceStartup):0} s without its own surface, at {t.position}");
+                        Hold(k, false);
+                    }
                     if (!k.Known || !body.isKinematic)
                     {
                         // Where it lies in Skyrim, and in which space.
-                        k.Position = island.IslandToSkyrim(new Vec3(t.position.x, t.position.y, t.position.z));
+                        var now = island.IslandToSkyrim(new Vec3(t.position.x, t.position.y, t.position.z));
+                        // A bay tool more than half a metre lower than where it was last noted, not carried (in hand it
+                        // isn't kept): it fell (the spanner set through the garage's floor in a playtest).
+                        if (k.Known && IsBayTool(t) && (k.Position.z - now.z) * Coords.MetersPerUnit > ToolDrop)
+                            log($"garage: the {body.name} dropped {(k.Position.z - now.z) * Coords.MetersPerUnit:0.00} m from where it lay, now at Skyrim ({now.x:0},{now.y:0},{now.z:0}), gen {island.Generation}");
+                        k.Position = now;
                         k.Rotation = t.rotation;
                         k.Worldspace = island.Worldspace;
                         k.Cell = island.Cell;
@@ -745,8 +832,40 @@ namespace PerkeleRim.Game
                     if (k.Known) PutBack(k);  // it may have dropped a little: back where it lay
                     Hold(k, true);
                 }
+                else k.Ground.LetGo(false, false, false, Time.realtimeSinceStartup);  // the ground it had is gone again (a chunk dropped): its wait starts afresh
             }
             foreach (var b in gone) kept.Remove(b);
+        }
+
+        // ItemLink.Carry, on a new anchor (after Keep, the same frame): a bay tool, or a body under one (the hoist's hook,
+        // the jack's lift pad, which go with their tool), is GarageMover's, never moved by ItemLink. Keep put the ones it
+        // had noted back where they lay; one it hadn't (just put on its spot, dropped from Kumpo's hand, held waiting for
+        // its surface) comes along by the anchor's delta here, kept held until the surface it lay on is there (HeldGround),
+        // and said. Returns whether t is GarageMover's.
+        public bool Carry(Transform t, Vector3 delta)
+        {
+            if (!UnderBayTool(t)) return false;
+            var top = t;
+            while (top.parent != null && top.parent != top.root) top = top.parent;
+            var body = top.GetComponent<Rigidbody>();
+            if (top != t || body == null || placed.Contains(body)) return true;
+            if (keptGeneration != island.Generation) { log($"garage: the {t.name} not carried: Keep hasn't seen the gen {island.Generation} anchor yet"); return true; }
+            Kept k;
+            string state = kept.TryGetValue(body, out k) ? (k.Held ? "held, not noted yet" : "not noted yet") : "not kept";
+            if (k == null)
+            {
+                k = new Kept { Body = body };
+                kept[body] = k;
+            }
+            top.position += delta;
+            body.position = top.position;
+            k.Known = false;
+            k.Stale = false;
+            Hold(k, true);
+            k.Ground.Restart();
+            placed.Add(body);
+            log($"garage: the {t.name} ({state}) carried along to the gen {island.Generation} anchor");
+            return true;
         }
 
         // Back to its noted pose on the current island, held until its ground is there; in another
@@ -766,7 +885,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
-            k.HeldSince = Time.realtimeSinceStartup;  // a new pose: wait for its surface afresh
+            k.Ground.Restart();  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -793,7 +912,7 @@ namespace PerkeleRim.Game
             // until the surface it lay on is (the terrain far under the garage's floor isn't).
             var ground = findGround(body.transform.position);
             if (!ground.HasValue || (UnderHall(body.transform.position) && !RestsOn(body.transform.position, ground.Value))) Hold(k, true);
-            else if (wasHeld) body.isKinematic = false;
+            else if (wasHeld || IsLoosePart(body)) body.isKinematic = false;  // not held: it lies on its ground (a part left kinematic by a refit's hand too)
             return true;
         }
 
@@ -831,12 +950,12 @@ namespace PerkeleRim.Game
         }
 
         // Whether that ground is the surface a part at p lies on: just under it, not the terrain far below. Only
-        // the island's surfaces count, so a held part lying on a vehicle in the garage waits GroundWait.
+        // the island's surfaces count, so a held part lying on a vehicle in the garage waits HeldGround.Wait.
         static bool RestsOn(Vector3 p, Vector3 ground) => p.y - ground.y < RestNear && p.y - ground.y > -RestNear;
 
         static void Hold(Kept k, bool hold)
         {
-            if (hold && !k.Held) k.HeldSince = Time.realtimeSinceStartup;
+            if (hold && !k.Held) k.Ground.Restart();
             k.Held = hold;
             if (!hold)
             {

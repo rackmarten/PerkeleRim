@@ -486,6 +486,121 @@ namespace PerkeleRim.Game
             return Building(AssembleSteps(triggers));
         }
 
+        // The parts MSC has hung on the car on a joint of their own (the doors, the bumpers, the muffler), for a Skyrim
+        // save's snapshot (SaveSync): their bolts all the way in or not.
+        public List<Snapshot.Hung> Hung()
+        {
+            var list = new List<Snapshot.Hung>();
+            if (car == null) return list;
+            var own = car.GetComponent<Rigidbody>();
+            foreach (var body in car.GetComponentsInChildren<Rigidbody>())
+            {
+                var t = body.transform;
+                if (body == own || t.GetComponent<Joint>() == null || !IsPartObject(t)) continue;
+                var bolts = OwnBolts(t);
+                bool tight = bolts.Count > 0;
+                foreach (var b in bolts) if (b.Stage.Value < 8) tight = false;
+                list.Add(new Snapshot.Hung { Id = t.GetInstanceID(), Name = t.name, Tight = tight });
+            }
+            return list;
+        }
+
+        // A part's own bolts: not those of a part hung on it (a mudflap on a fender), which go with that part.
+        static List<Bolt> OwnBolts(Transform part)
+        {
+            var bolts = new List<Bolt>();
+            AddBolts(part, null, bolts);
+            bolts.RemoveAll(b => b.Screw == null || Owner(b.Screw.transform, part) != part);
+            return bolts;
+        }
+
+        // After a Skyrim load (SaveSync): the parts that were hung on the car at the save and lie loose now (their joint
+        // broke since, and MSC doesn't go back with Skyrim's load) go on again through their place's own Assembly, as
+        // "fit" puts one on, the very same body; the ones bolted up then get their bolts turned all the way in again. One
+        // MSC won't take goes onto its slot in the bay (toSlot, GarageMover.PutOnSlot) rather than lying where it fell.
+        // goOn: checked before each part (MSC still has Kumpo, no newer load came); false stops the refit there.
+        public IEnumerator Refit(List<Snapshot.Hung> saved, Func<Rigidbody, bool> toSlot, Func<bool> goOn)
+        {
+            probing = false;
+            return Building(RefitSteps(saved, toSlot, goOn));
+        }
+
+        IEnumerator RefitSteps(List<Snapshot.Hung> saved, Func<Rigidbody, bool> toSlot, Func<bool> goOn)
+        {
+            if (car == null) { log("satsuma: refit: no Satsuma"); yield break; }
+            var byId = new Dictionary<int, Transform>();
+            foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
+                byId[body.transform.GetInstanceID()] = body.transform;
+            var names = new Dictionary<int, string>();
+            foreach (var h in saved) names[h.Id] = h.Name;
+            // Loose: lying on its own off the car (GarageMover.IsLoosePart), or lying on the car without its joint (the
+            // battery in its tray after it came off, LyingOnCar).
+            Func<Transform, bool> loose = t => t != null && t.GetComponent<Rigidbody>() != null &&
+                (t.IsChildOf(car) ? LyingOnCar(t) : GarageMover.IsLoosePart(t.GetComponent<Rigidbody>()));
+            var off = Snapshot.FellOff(saved, id =>
+            {
+                Transform t;
+                bool found = byId.TryGetValue(id, out t) && t != null;
+                return Snapshot.OnCarNow(found, found && t.name == names[id], found && loose(t));
+            });
+            if (off.Count == 0) yield break;
+            var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
+            var pivot = pivotVar != null && pivotVar.Value != null ? pivotVar.Value.transform : null;
+            if (pivot == null) { log("satsuma: refit: no ItemPivot"); yield break; }
+            loosenedFor.Clear();
+            loosened.Clear();
+            int on = 0;
+            var left = new List<string>();
+            foreach (var h in off)
+            {
+                if (car == null || (goOn != null && !goOn())) { left.Add("the rest (stopped: Kumpo handed back, something in his hand, or another load)"); break; }
+                var part = byId[h.Id];
+                if (part == null) continue;
+                // Again just before it's tried: one refitted with the part before (a part on it) is on now, one picked up
+                // or hung on the hoist since isn't loose.
+                if (!loose(part))
+                {
+                    if (part.IsChildOf(car)) on++;
+                    else left.Add($"{h.Name} (no longer lying loose)");
+                    continue;
+                }
+                // Its empty place: an Assembly on the car (on again since the part came off; looked up for each part, as
+                // one refitted before may carry the next one's) that wants a part of its name.
+                PlayMakerFSM place = null;
+                foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
+                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && Wanted(f) == part.name && !HasItsPart(f)) { place = f; break; }
+                var tried = new Try();
+                if (place != null)
+                {
+                    // Only this body: not another of its name lying nearer (a spare muffler on a shelf).
+                    var only = new Dictionary<string, List<Transform>> { { part.name, new List<Transform> { part } } };
+                    loosened.Clear();
+                    foreach (var step in Put(place, pivot, tried, only)) yield return step;
+                    // What the place turned out first to take it (the battery's cable clamps): back in, on or not.
+                    if (loosened.Count > 0)
+                    {
+                        var back = new int[2];
+                        foreach (var step in Turn(new List<Bolt>(loosened), "TIGHTEN", back)) yield return step;
+                        loosened.Clear();
+                    }
+                }
+                if (tried.Outcome != SatsumaBuild.Outcome.On || tried.Part == null)
+                {
+                    var body = part != null ? part.GetComponent<Rigidbody>() : null;
+                    bool slotted = body != null && car != null && loose(part) && toSlot != null && toSlot(body);
+                    left.Add($"{h.Name} ({(place == null ? "no empty place for it" : tried.Outcome.ToString())}{(slotted ? ", put in the bay instead" : ", left where it lies")})");
+                    continue;
+                }
+                on++;
+                if (!h.Tight) continue;
+                var counts = new int[2];
+                foreach (var step in Turn(OwnBolts(tried.Part), "TIGHTEN", counts)) yield return step;
+            }
+            log($"satsuma: refit after the load: {on} of {off.Count} parts that came off since the save back on" +
+                (left.Count > 0 ? ", not: " + string.Join(", ", left.ToArray()) : ""));
+            nextScan = 0f;
+        }
+
         // A spike command's steps with PartSetBuilding set meanwhile, however it ends ("satsuma ready" wraps all of
         // its own in it, so the test kit's pr.satsuma answers once the fill is done too).
         public IEnumerator Building(IEnumerator steps)
@@ -508,6 +623,7 @@ namespace PerkeleRim.Game
             int on = 0;
             var loosePart = LooseParts();
             loosenedFor.Clear();
+            loosened.Clear();
             foreach (var name in triggers)
             {
                 var trigger = FindBelow(car, name);
@@ -674,6 +790,7 @@ namespace PerkeleRim.Game
             var build = new SatsumaBuild();
             fitted.Clear();
             loosenedFor.Clear();
+            loosened.Clear();
             turning = false;
             int pass = 0, turned = 0;
             engineIn = !withEngine;  // left out: as if in, so it's never tried
@@ -1488,6 +1605,7 @@ namespace PerkeleRim.Game
         // its clamps turned out before every pass's try and in again by the pass's bolting, and full, counting those as new
         // bolts, would never end early.
         readonly HashSet<int> loosenedFor = new HashSet<int>();
+        readonly List<Bolt> loosened = new List<Bolt>();  // the bolts LoosenFirst turned out (Refit turns them in again)
 
         IEnumerable LoosenFirst(PlayMakerFSM place)
         {
@@ -1505,6 +1623,7 @@ namespace PerkeleRim.Game
                 var stage = f.FsmVariables.FindFsmInt("Stage");
                 if (stage != null) bolts.Add(new Bolt { Screw = f, Stage = stage });
             }
+            loosened.AddRange(bolts.FindAll(b => b.Stage.Value > 0));
             var counts = new int[2];
             foreach (var step in Turn(bolts, "UNTIGHTEN", counts)) yield return step;
             if (place == null) yield break;

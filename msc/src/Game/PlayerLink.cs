@@ -211,6 +211,7 @@ namespace PerkeleRim.Game
             tools = new ToolLink(island, log);
             jackHandle = new JackHandle(log);
             items.KeptRestored = garage.Restored;
+            items.KeptCarry = garage.Carry;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
             finger = new FingerLink(log);
@@ -227,6 +228,13 @@ namespace PerkeleRim.Game
             DeathGuard.Install(log);
             ConsumeWatch.Install(log);
             saves = new SaveSync(island, vehicles, items, () => playing, () => player, log);
+            saves.CaptureHung = () =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                return satsumaParts.Hung();
+            };
+            saves.Refit = hung => StartCoroutine(RefitAfterLoad(hung));
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -312,8 +320,42 @@ namespace PerkeleRim.Game
         public void DumpItems() => items.Dump();
         public void DumpParts(string word) => parts.Dump(word);
 
+        // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
+        // items have had a moment on the new island, MSC has Kumpo and his hand is empty (the refit holds each part in it),
+        // and no build is running (it would take the hand). Dropped when another load comes meanwhile (its own refit
+        // follows), and stopped between parts once Kumpo is handed back or another load comes.
+        const float RefitWaitMax = 120f;
+
+        System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
+        {
+            int load = saves.Loads;
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
+            {
+                if (saves.Loads != load) yield break;
+                if (Time.realtimeSinceStartup - start > RefitWaitMax)
+                {
+                    log($"satsuma: refit after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    yield break;
+                }
+                yield return null;
+            }
+            satsuma.Find();
+            satsumaParts.Attach(satsuma.Car);
+            var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
+            while (steps.MoveNext()) yield return steps.Current;
+        }
+
+        static bool HandHolds()
+        {
+            var pivot = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
+            return pivot != null && pivot.Value != null && pivot.Value.transform.childCount > 0;
+        }
+
         // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
         // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
+
         public void FitParts(string[] triggers)
         {
             satsuma.Find();

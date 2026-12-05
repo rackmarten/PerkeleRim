@@ -142,6 +142,7 @@ namespace PerkeleRim.Game
         // within the MSC session that took it). Items in the player's hands now stay there; ones
         // without ground yet are held until it arrives. Beer cases get their bottle count back.
         public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the bay's tools
+        public Func<Transform, Vector3, bool> KeptCarry;  // GarageMover.Carry: the bay's tools on a new anchor
 
         static int Depth(Transform t)
         {
@@ -230,7 +231,14 @@ namespace PerkeleRim.Game
             foreach (var t in items)
             {
                 if (t == null || t.IsChildOf(player) || (t.position + delta - feet).sqrMagnitude > keep) continue;
-                if (GarageMover.IsSatsumaPart(t) || GarageMover.UnderBayTool(t)) continue;  // the Satsuma's parts and the bay's tools (the hoist's hook too) keep their place in Skyrim themselves (GarageMover)
+                // The Satsuma's parts keep their place in Skyrim themselves, and the bay's tools (the hoist's hook too) are
+                // GarageMover's: put back, or carried along and held for their surface there.
+                if (GarageMover.IsSatsumaPart(t)) continue;
+                if (GarageMover.UnderBayTool(t))
+                {
+                    if (KeptCarry != null) KeptCarry(t, delta);
+                    continue;
+                }
                 t.position += delta;
                 var body = t.GetComponent<Rigidbody>();
                 if (body != null)
