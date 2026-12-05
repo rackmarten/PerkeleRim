@@ -113,7 +113,7 @@ namespace PerkeleRim.Game
             }
             if (layer < 0) PickLayer(player.gameObject.layer);
             Place(driving);
-            Punch(link, driving, view);
+            Punch(link, driving, view, player);
             Throws(link, player, driving);
             Piss(link, player, view);
             RunOverBodies(link, driven);
@@ -403,7 +403,7 @@ namespace PerkeleRim.Game
             log("actors: cleared the capsules");
         }
 
-        void Punch(Link link, bool driving, Transform view)
+        void Punch(Link link, bool driving, Transform view, Transform player)
         {
             if (!driving && view != null && punchAt < 0f && cInput.GetKeyDown("Hit")) punchAt = Time.time + PunchDelay;
             if (punchAt < 0f || Time.time < punchAt) return;
@@ -414,7 +414,7 @@ namespace PerkeleRim.Game
             var from = view.position;
             var way = view.forward;
             float distance;
-            int hit = Actors.Punch(new Vec3(from.x, from.y, from.z), new Vec3(way.x, way.y, way.z), PunchReach, FistRadius, now, out distance, Actors.ReachTop);
+            int hit = Actors.Punch(new Vec3(from.x, from.y, from.z), new Vec3(way.x, way.y, way.z), FistReach(from, way, player), FistRadius, now, out distance, Actors.ReachTop);
             if (hit < 0)
             {
                 log($"actors: punch hit nobody ({now.Count} actors near)");
@@ -431,6 +431,23 @@ namespace PerkeleRim.Game
             fixed (byte* p = payload) *(PunchEvent*)p = punch;
             bool sent = link.Send(MessageType.PunchEvent, payload, payload.Length);
             log($"actors: punch landed on {now[hit].Id:X8} at {distance:0.00} m{(sent ? "" : ", but the ring is full")}");
+        }
+
+        // How far the fist gets before something solid stops it (a counter, a wall, a car, an item on a
+        // shelf), a fist's width past it: a click at Teimo's goods doesn't punch him through his counter.
+        // The capsules, the player and triggers don't stop it.
+        float FistReach(Vector3 from, Vector3 way, Transform player)
+        {
+            int mask = ~0;
+            if (layer >= 0) mask &= ~(1 << layer);
+            if (solidLayer >= 0) mask &= ~(1 << solidLayer);
+            float reach = PunchReach;
+            foreach (var hit in Physics.RaycastAll(from, way, PunchReach, mask))
+            {
+                if (hit.collider == null || hit.collider.isTrigger || (player != null && hit.collider.transform.IsChildOf(player))) continue;
+                reach = Mathf.Min(reach, hit.distance + FistRadius);
+            }
+            return reach;
         }
 
         // MSC's push stance (J, both hands up): every capsule the hands touch in front is shoved away

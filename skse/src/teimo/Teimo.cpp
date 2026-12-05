@@ -19,6 +19,10 @@ namespace PerkeleRim::Teimo
         constexpr auto          kModelName = "PerkeleRim.Teimo"sv;  // msc/src/Game/TeimoModel.cs
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
+        // Whose face his Skyrim body wears: a vanilla Nord man of Skyrim.esm with FaceGen of his own
+        // (meshes and tint in Skyrim's archives). Teimo's record (a farmer's copy) has none, and a Skyrim
+        // NPC without FaceGen draws with a black head; shown while he runs, fights or MSC has no model.
+        constexpr RE::FormID    kFaceNpc = 0x00013B9F;  // Ulfberth War-Bear, Whiterun's smith: bearded, far from Riverwood
 
         std::vector<RE::NiPointer<RE::NiNode>> retired;  // his nodes replaced (MSC restarted): kept so they are never freed
 
@@ -52,6 +56,7 @@ namespace PerkeleRim::Teimo
             std::uint32_t             stolen = 0;
             std::uint32_t             bounty = 0;
             std::uint32_t             shorts = 0;
+            std::uint32_t             hits = 0;  // punches and things thrown that reached him since the game loaded
             float                     money = -1.0f;
             std::uint32_t             stallSent = 0;
             std::uint32_t             paySeq = 0;
@@ -227,6 +232,28 @@ namespace PerkeleRim::Teimo
         }
     }
 
+    namespace
+    {
+        // His base record takes its face from kFaceNpc (as an NPC templated on another for its traits
+        // does): FaceGen, head parts and tint, before his 3D first loads. His own race, voice and AI stay.
+        void WearFace(RE::Actor* a_teimo)
+        {
+            auto* npc = a_teimo->GetActorBase();
+            auto* face = RE::TESForm::LookupByID<RE::TESNPC>(kFaceNpc);
+            if (!npc || !face || face == npc) {
+                SKSE::log::warn("teimo: no face to wear (his base {}, Skyrim.esm's {:08X} {}): his Skyrim head may be black",
+                    npc ? "found" : "missing", kFaceNpc, face ? "found" : "missing");
+                return;
+            }
+            if (face->race != npc->race) {
+                SKSE::log::warn("teimo: {:08X} is of another race than his base: his own face kept", kFaceNpc);
+                return;
+            }
+            npc->faceNPC = face;
+            SKSE::log::info("teimo: his Skyrim body wears {:08X}'s face ({})", kFaceNpc, face->GetName());
+        }
+    }
+
     void OnDataLoaded()
     {
         auto* data = RE::TESDataHandler::GetSingleton();
@@ -239,6 +266,7 @@ namespace PerkeleRim::Teimo
         }
         state.home = teimo->GetAngleZ();
         state.homeAt = teimo->GetPosition();
+        WearFace(teimo);
         SKSE::log::info("teimo: at his stall in Riverwood ({:08X}) at ({:.0f},{:.0f},{:.0f}) facing {:.2f}", state.id, teimo->GetPositionX(),
             teimo->GetPositionY(), teimo->GetPositionZ(), state.home);
     }
@@ -259,6 +287,7 @@ namespace PerkeleRim::Teimo
         state.paid = 0;
         state.paidTotal = 0.0f;
         state.stolen = 0;
+        state.hits = 0;
         state.bounty = 0;
         state.shorts = 0;
         state.money = -1.0f;
@@ -388,6 +417,9 @@ namespace PerkeleRim::Teimo
     {
         if (!IsTeimo(a_target) || a_target->IsDead()) {
             return;
+        }
+        if (!a_piss) {
+            state.hits++;
         }
         const auto topic = a_piss ? Topic::kPissed : Topic::kHit;
         if (const auto say = state.talk.OnInsult(topic, state.clock, FlatDistance(a_target->GetPosition(), a_player->GetPosition()))) {
@@ -541,6 +573,10 @@ namespace PerkeleRim::Teimo
         if (teimo) {
             s.found = true;
             s.position = teimo->GetPosition();
+            s.fighting = teimo->IsInCombat();
+            if (auto* npc = teimo->GetActorBase()) {
+                s.faceNpc = npc->GetRootFaceNPC() ? npc->GetRootFaceNPC()->GetFormID() : 0;
+            }
             if (auto* player = RE::PlayerCharacter::GetSingleton()) {
                 s.distance = FlatDistance(s.position, player->GetPosition());
                 const auto to = player->GetPosition();
@@ -564,6 +600,7 @@ namespace PerkeleRim::Teimo
         s.shorts = state.shorts;
         s.money = state.money;
         s.stallSent = state.stallSent;
+        s.hits = state.hits;
         return s;
     }
 

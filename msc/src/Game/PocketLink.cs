@@ -472,7 +472,7 @@ namespace PerkeleRim.Game
 
         // ---- Into the pocket ----
 
-        static PlayMakerFSM UseFsm(GameObject go)
+        internal static PlayMakerFSM UseFsm(GameObject go)
         {
             foreach (var f in go.GetComponents<PlayMakerFSM>())
                 if (f.FsmName == "Use") return f;

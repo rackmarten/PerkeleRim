@@ -30,6 +30,7 @@ namespace PerkeleRim.Game
         const float GiveUp = 3f;        // seconds a stolen good waits for MSC's spawner before it's gone with no bounty
         const float SpawnRetry = 0.5f;  // seconds between its tries
         const float PriceEvery = 30f;   // seconds at least between two readings of MSC's prices
+        const float FreshFor = 3f;      // seconds a real item is kept fresh: MSC's spawner copies a shop bag spot's (spoiled) condition for a moment
 
         readonly Island island;
         readonly Func<Vector3, Vector3?> findGround;
@@ -66,6 +67,7 @@ namespace PerkeleRim.Game
         StallShop.Bill billSent;      // the bill Skyrim last got (kShopBill); resent until they match
         bool billKnown;               // billSent is what Skyrim has (false: send the bill whatever it is)
         readonly List<byte[]> outbox = new List<byte[]>();  // TeimoShop answers and thefts, in order, kept until sent
+        readonly List<KeyValuePair<PlayMakerFSM, float>> freshening = new List<KeyValuePair<PlayMakerFSM, float>>();  // real items' Use FSMs, kept fresh until then
         float notEnoughUntil;
         string promptSet;
         FsmString interaction;
@@ -113,6 +115,7 @@ namespace PerkeleRim.Game
         // Every LateUpdate. playing: MSC owns the player and it stands on the current island.
         public void Update(Link link, bool playing, Vector3 feet)
         {
+            KeepFresh();
             if (stall == null) return;
             if (island.Generation != stall.Generation || island.Anchor.x != anchor.x || island.Anchor.y != anchor.y || island.Anchor.z != anchor.z)
             {
@@ -549,6 +552,12 @@ namespace PerkeleRim.Game
             if (real == null && !dropAnyway) return null;
             Destroy(live);
             if (real == null) return null;
+            var use = PocketLink.UseFsm(real);
+            if (use != null)
+            {
+                freshening.Add(new KeyValuePair<PlayMakerFSM, float>(use, Time.realtimeSinceStartup + FreshFor));
+                KeepFresh();
+            }
             real.transform.position = at;
             real.transform.rotation = turn;
             var body = real.GetComponent<Rigidbody>();
@@ -560,6 +569,21 @@ namespace PerkeleRim.Game
                 body.angularVelocity = spin;
             }
             return real;
+        }
+
+        // Teimo sells fresh food: a new item's condition is held at new (100) for its first moments, as
+        // PocketLink does for food taken out of the pocket. Left alone, it may take on a stale shop bag
+        // spot's condition from MSC's spawner and come out spoiled ("SPOILED SAUSAGES").
+        void KeepFresh()
+        {
+            float now = Time.realtimeSinceStartup;
+            for (int i = freshening.Count - 1; i >= 0; i--)
+            {
+                var use = freshening[i].Key;
+                if (use == null || now > freshening[i].Value) { freshening.RemoveAt(i); continue; }
+                var condition = use.FsmVariables.FindFsmFloat("Condition");
+                if (condition != null) condition.Value = 100f;
+            }
         }
 
         void Destroy(Live live)
@@ -648,6 +672,68 @@ namespace PerkeleRim.Game
                 lines.Add($"  {i}: {live.Go.name} {prices[live.Product]:0.00} mk at ({at.x:0},{at.y:0},{at.z:0}){(StallShop.OnCounter(at, stall) ? " on the counter" : "")}");
             }
             return string.Join("\n", lines.ToArray());
+        }
+
+        // "shop reach": whether each good can be seen and reached from where Kumpo could stand. From 8 ways
+        // around it, ReachOut out and ReachUp above it (an eye bent over it), a ray to its middle has to
+        // reach it first, from a place clear of everything else (not inside the cart or a crate). Logged as
+        // "stall: reach: <n> of <m> goods reachable", then each good: how many ways, what blocks the others.
+        public string ReachCheck()
+        {
+            const float ReachOut = 0.8f, ReachUp = 0.6f, Eye = 0.12f;
+            if (stall == null) return "stall: reach: no stall";
+            int goods = 0, reachable = 0;
+            var lines = new List<string>();
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var live = spots[i];
+                if (live == null || live.Go == null) continue;
+                goods++;
+                var box = ColliderBox(live.Go);
+                int ways = 0;
+                var blockers = new List<string>();
+                for (int w = 0; w < 8; w++)
+                {
+                    var away = Quaternion.Euler(0f, w * 45f, 0f) * Vector3.forward;
+                    var eye = box.center + away * ReachOut + Vector3.up * ReachUp;
+                    string blocker = null;
+                    foreach (var c in Physics.OverlapSphere(eye, Eye))
+                        if (!c.isTrigger && !c.transform.IsChildOf(live.Go.transform) && !IsPlayer(c)) { blocker = "stands in " + c.name; break; }
+                    if (blocker == null)
+                    {
+                        var to = box.center - eye;
+                        RaycastHit nearest = new RaycastHit();
+                        bool any = false;
+                        foreach (var hit in Physics.RaycastAll(eye, to.normalized, to.magnitude + 0.2f))
+                            if (!hit.collider.isTrigger && !IsPlayer(hit.collider) && (!any || hit.distance < nearest.distance)) { nearest = hit; any = true; }
+                        if (any && !nearest.collider.transform.IsChildOf(live.Go.transform)) blocker = "hidden by " + nearest.collider.name;
+                    }
+                    if (blocker == null) ways++;
+                    else if (!blockers.Contains(blocker)) blockers.Add(blocker);
+                }
+                if (ways > 0) reachable++;
+                lines.Add($"  {i}: {live.Go.name} from {ways} of 8 ways{(blockers.Count > 0 ? "; " + string.Join(", ", blockers.ToArray()) : "")}");
+            }
+            lines.Insert(0, $"stall: reach: {reachable} of {goods} goods reachable");
+            var text = string.Join("\n", lines.ToArray());
+            log(text);
+            return text;
+        }
+
+        static bool IsPlayer(Collider c)
+        {
+            for (var t = c.transform; t != null; t = t.parent)
+                if (t.name == "PLAYER") return true;
+            return false;
+        }
+
+        static Bounds ColliderBox(GameObject go)
+        {
+            var colliders = go.GetComponentsInChildren<Collider>();
+            if (colliders.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
+            var b = colliders[0].bounds;
+            foreach (var c in colliders) b.Encapsulate(c.bounds);
+            return b;
         }
 
         // "shop take beer": a good of that product into MSC's hand, as a click on it does: one still

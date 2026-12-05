@@ -776,7 +776,7 @@ persistentCell.Persistent.Add(teimoRef);
 var stallPieces = new (string Piece, float X, float Y, float Z, float Rot)[]
 {
     ("RTMarketStall01", 0f, 40f, 0f, MathF.PI),
-    ("DBBrokenWagon", 330f, -50f, 0f, 1.75f),  // along the road, beside him
+    ("DBBrokenWagon", 480f, -50f, 0f, 1.75f),  // along the road, beside him, clear of the crates his goods stand on
     ("CrateSmallLong01", 135f, 30f, 24f, 0f),
     ("CrateSmall01", 135f, 60f, 72f, 0.4f),
     ("CrateSmall03", 120f, -40f, 24f, 0.2f),
