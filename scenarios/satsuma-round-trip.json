@@ -1,10 +1,11 @@
 // The built Satsuma stays upright over its pit through a trip away and back. In a playtest the operator drove the van
-// from Honningbrew Meadery back to the garage and found the car on its roof: the Satsuma stands over the pit across a
-// chunk border (Skyrim x 14336), the island had dropped both its chunks behind the player, and driving back the chunk
-// with the car's middle came about 6 s before the one with the floor under its other side. The car was let go on half a
-// floor and tipped into the pit (MSC's log: "ground under the Satsuma, letting it go" right after the first chunk). It
-// now waits until every chunk within 4 m of its footprint is there (msc/src/Link/IslandHold.cs; MSC's log: "ground
-// under the middle of the Satsuma, holding it until the island all around it has come").
+// to Honningbrew Meadery and back to the garage and found the car on its roof: the Satsuma stands over the pit 1.5 m from
+// the border between chunks (6,-8) and (7,-8) (Skyrim x 14336), the island had dropped both behind the player, and
+// driving back (7,-8), across the border, came about 6 s before (6,-8). Its floor reaches over the border (each static
+// triangle goes with the chunk its middle is in), so the car's middle found ground there; it was let go on it and tipped
+// into the pit (MSC's log: "ground under the Satsuma, letting it go" right after (7,-8)). It now waits until every chunk
+// within 4 m of its footprint is there (msc/src/Link/IslandHold.cs; MSC's log: "ground under the middle of the Satsuma,
+// holding it until the island all around it has come").
 // Built and bolted whole in the bay (`pr.satsuma full`), set down over the pit on its four wheels (the board's
 // `vehicles`), then two trips, each checked with the car's up axis (upZ: 1 on its wheels, -1 on its roof) and where it is:
 // 1. fast travel to Riverwood (no map: no autosave), back by a handover on the grass south-east of the ramps;

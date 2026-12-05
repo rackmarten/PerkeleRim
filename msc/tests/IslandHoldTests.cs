@@ -59,5 +59,26 @@ namespace PerkeleRim.Tests
             Assert.That(IslandHold.Around(600f, 1024f, 1f, 2.3f), Is.EquivalentTo(new[] { Chunk(0, 0) }));
             Assert.That(IslandHold.Around(600f, 1024f, 1.3f, 4.6f), Is.EquivalentTo(new[] { Chunk(-1, 0), Chunk(0, 0) }));
         }
+
+        [Test]
+        public void AllThereOnlyWithEveryChunkAround()
+        {
+            // The Satsuma over its pit: (6,-8) with its middle, (7,-8) across the border, as the playtest had them.
+            var have = new HashSet<KeyValuePair<int, int>> { Chunk(7, -8) };
+            System.Func<int, int, bool> has = (x, y) => have.Contains(Chunk(x, y));
+            Assert.That(IslandHold.AllThere(0, 14229f, -15787f, 1f, 2.3f, has), Is.False);
+            have.Clear();
+            have.Add(Chunk(6, -8));
+            Assert.That(IslandHold.AllThere(0, 14229f, -15787f, 1f, 2.3f, has), Is.False);
+            have.Add(Chunk(7, -8));
+            Assert.That(IslandHold.AllThere(0, 14229f, -15787f, 1f, 2.3f, has), Is.True);
+        }
+
+        [Test]
+        public void AnInteriorNeverWaitsForChunks()
+        {
+            Assert.That(IslandHold.AllThere(0x00015207, -1301f, -1273f, 1f, 2.3f, (x, y) => false), Is.True);
+            Assert.That(IslandHold.AllThere(0, -1301f, -1273f, 1f, 2.3f, (x, y) => false), Is.False);
+        }
     }
 }

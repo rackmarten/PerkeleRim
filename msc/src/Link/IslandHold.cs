@@ -22,6 +22,17 @@ namespace PerkeleRim
         public static bool Hold(bool driven, bool middleGround, bool chunksThere) =>
             !middleGround || (!driven && !chunksThere);
 
+        // Whether the island has every chunk around a vehicle at Skyrim x, y (Around) in the space whose interior cell is
+        // cell (0 outdoors). Always in an interior: there a chunk with none of the cell's triangles in it is never sent,
+        // and the vehicle would wait for ever.
+        public static bool AllThere(uint cell, float x, float y, float halfX, float halfZ, Func<int, int, bool> hasChunk)
+        {
+            if (cell != 0) return true;
+            foreach (var c in Around(x, y, halfX, halfZ))
+                if (!hasChunk(c.Key, c.Value)) return false;
+            return true;
+        }
+
         // The chunks (CollisionChunk.ChunkIndex) a vehicle at Skyrim x, y waits for: every one within the circle
         // around its footprint (halfX by halfZ meters each side of its origin) grown by Margin. The square around that
         // circle is smaller than a chunk, so its four corners land in every chunk it touches.

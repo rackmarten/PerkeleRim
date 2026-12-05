@@ -999,15 +999,11 @@ namespace PerkeleRim.Game
         // quarter second (the Satsuma over its pit sank 0.2 m toward the pit that way).
         public void CheckGroundNow() => nextGroundCheck = 0f;
 
-        // Whether the island has every chunk around it where it stands now (IslandHold.Around). Not checked in an
-        // interior: there a chunk with none of the cell's triangles in it is never sent, and it would wait for ever.
+        // Whether the island has every chunk around it where it stands now (IslandHold.AllThere).
         bool ChunksAround()
         {
-            if (island.Cell != 0) return true;
             var at = island.IslandToSkyrim(Vec3From(car.position));
-            foreach (var c in IslandHold.Around(at.x, at.y, ParkHalfSize.x, ParkHalfSize.y))
-                if (!hasChunk(c.Key, c.Value)) return false;
-            return true;
+            return IslandHold.AllThere(island.Cell, at.x, at.y, ParkHalfSize.x, ParkHalfSize.y, hasChunk);
         }
 
         void Park(Transform player, Vector3 feet)
