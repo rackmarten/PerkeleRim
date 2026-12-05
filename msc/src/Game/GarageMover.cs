@@ -636,8 +636,8 @@ namespace PerkeleRim.Game
             var inBay = new List<Rigidbody>();
             foreach (var b in bodies)
                 if (b.transform.position.y > IslandBelow || b.transform.position.y < LostBelow) inBay.Add(b);
-            // On any slot listed for its name (two copies of a part may lie on each other's), at its height: one fallen
-            // off a shelf's board onto the floor under it is off. Parts without a slot of their own (taken a free one)
+            // On any slot listed for its name (two copies of a part may lie on each other's), not below its height: one
+            // fallen off a shelf's board onto the floor under it is off; one lying on another part on the slot is on. Parts without a slot of their own (taken a free one)
             // aren't counted.
             foreach (var b in inBay)
             {
@@ -652,7 +652,7 @@ namespace PerkeleRim.Game
                     var s = SatsumaBay.Slots[i];
                     var spot = BayPoint(r, s.X, s.Y, s.Z);
                     float d = Flat(b.transform.position - spot);
-                    if (d < OnSlot && Mathf.Abs(bottom - spot.y) < SlotHeight) { onIt = true; break; }
+                    if (d < OnSlot && bottom - spot.y > -SlotHeight) { onIt = true; break; }
                     if (d < nearest) { nearest = d; slot = i; above = bottom - spot.y; }
                 }
                 if (onIt) on++;
