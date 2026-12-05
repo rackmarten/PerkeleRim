@@ -74,6 +74,39 @@ namespace PerkeleRim
             return string.Join(", ", missing.ToArray());
         }
         public static string ElectricsMissing(bool?[] values) => Missing(ElectricsChecks, values);
+
+        // Whether MSC's database has the battery in: the Electrics check on db_Battery's Installed (ElectricsChecks[0]),
+        // what MSC itself reads before the key powers anything. Null when not read.
+        public static bool? BatteryIn(bool?[] electrics) => electrics != null && electrics.Length > 0 ? electrics[0] : null;
+
+        // "satsuma ready"'s closing verdict, from what MSC reads (never from where the battery object hangs: the
+        // playtest's ready said "battery on the car" with the battery lying in its tray, Installed false, and the dash
+        // stayed dark). "" when MSC's electrics and starter have everything they check; else a line that starts with
+        // FAILED and names what MSC misses.
+        public static string ReadyVerdict(bool?[] electrics, bool?[] starter)
+        {
+            var problems = new List<string>();
+            var battery = BatteryIn(electrics);
+            if (battery != true) problems.Add(battery == null ? "MSC's battery entry not read" : "MSC says the battery isn't in");
+            if (electrics == null) problems.Add("no Electrics FSM");
+            else
+            {
+                // The battery said once, above: the rest of what the Electrics checks.
+                var rest = new ElectricsCheck[ElectricsChecks.Length - 1];
+                var values = new bool?[rest.Length];
+                System.Array.Copy(ElectricsChecks, 1, rest, 0, rest.Length);
+                System.Array.Copy(electrics, 1, values, 0, System.Math.Min(values.Length, System.Math.Max(0, electrics.Length - 1)));
+                var e = Missing(rest, values);
+                if (e.Length > 0) problems.Add("its electrics miss " + e);
+            }
+            if (starter == null) problems.Add("no Starter FSM");
+            else
+            {
+                var s = StarterMissing(starter);
+                if (s.Length > 0) problems.Add("its starter misses " + s);
+            }
+            return problems.Count == 0 ? "" : "FAILED: " + string.Join("; ", problems.ToArray());
+        }
         public static string StarterMissing(bool?[] values) => Missing(StarterChecks, values);
 
         // Parts of a stock car the starter save has none of, which a player buys at Teimo's: "satsuma ready" gets them
