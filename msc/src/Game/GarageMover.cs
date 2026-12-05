@@ -912,7 +912,7 @@ namespace PerkeleRim.Game
             // until the surface it lay on is (the terrain far under the garage's floor isn't).
             var ground = findGround(body.transform.position);
             if (!ground.HasValue || (UnderHall(body.transform.position) && !RestsOn(body.transform.position, ground.Value))) Hold(k, true);
-            else body.isKinematic = false;  // not held: it lies on its ground (a part left kinematic by a refit's hand too)
+            else if (wasHeld || IsLoosePart(body)) body.isKinematic = false;  // not held: it lies on its ground (a part left kinematic by a refit's hand too)
             return true;
         }
 

@@ -533,7 +533,10 @@ namespace PerkeleRim.Game
                 byId[body.transform.GetInstanceID()] = body.transform;
             var names = new Dictionary<int, string>();
             foreach (var h in saved) names[h.Id] = h.Name;
-            Func<Transform, bool> loose = t => t != null && t.GetComponent<Rigidbody>() != null && !t.IsChildOf(car) && GarageMover.IsLoosePart(t.GetComponent<Rigidbody>());
+            // Loose: lying on its own off the car (GarageMover.IsLoosePart), or lying on the car without its joint (the
+            // battery in its tray after it came off, LyingOnCar).
+            Func<Transform, bool> loose = t => t != null && t.GetComponent<Rigidbody>() != null &&
+                (t.IsChildOf(car) ? LyingOnCar(t) : GarageMover.IsLoosePart(t.GetComponent<Rigidbody>()));
             var off = Snapshot.FellOff(saved, id =>
             {
                 Transform t;
@@ -545,6 +548,7 @@ namespace PerkeleRim.Game
             var pivot = pivotVar != null && pivotVar.Value != null ? pivotVar.Value.transform : null;
             if (pivot == null) { log("satsuma: refit: no ItemPivot"); yield break; }
             loosenedFor.Clear();
+            loosened.Clear();
             int on = 0;
             var left = new List<string>();
             foreach (var h in off)
@@ -619,6 +623,7 @@ namespace PerkeleRim.Game
             int on = 0;
             var loosePart = LooseParts();
             loosenedFor.Clear();
+            loosened.Clear();
             foreach (var name in triggers)
             {
                 var trigger = FindBelow(car, name);
@@ -785,6 +790,7 @@ namespace PerkeleRim.Game
             var build = new SatsumaBuild();
             fitted.Clear();
             loosenedFor.Clear();
+            loosened.Clear();
             turning = false;
             int pass = 0, turned = 0;
             engineIn = !withEngine;  // left out: as if in, so it's never tried

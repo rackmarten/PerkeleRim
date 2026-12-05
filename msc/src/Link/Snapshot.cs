@@ -64,13 +64,13 @@ namespace PerkeleRim
             public bool Tight;
         }
 
-        // The saved hung parts that fell off since: the ones the load finds loose now (onCarNow false), not the ones
-        // still on the car (true) or gone (null: used up, or from another MSC session).
         // What a saved hung part is now, for FellOff: found, its object under the saved id; sameName, still of the saved
         // name (not another object by now under that id); loose, lying loose on its own (GarageMover.IsLoosePart: not
         // on the car, not bolted to a loose block, not the block on the hoist's hook). Null for gone.
         public static bool? OnCarNow(bool found, bool sameName, bool loose) => !found || !sameName ? (bool?)null : !loose;
 
+        // The saved hung parts that fell off since: the ones the load finds loose now (onCarNow false), not the ones
+        // still on the car (true) or gone (null: used up, or from another MSC session).
         public static List<Hung> FellOff(List<Hung> saved, Func<int, bool?> onCarNow)
         {
             var list = new List<Hung>();
