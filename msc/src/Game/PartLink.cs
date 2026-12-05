@@ -334,21 +334,28 @@ namespace PerkeleRim.Game
             e.Tightness = e.Full = null;
             e.Stages.Clear();
             if (part == null) return;
+            var check = ReadBolts(part, e.Stages);
+            if (check == null) return;
+            e.Tightness = check.FsmVariables.FindFsmFloat("Tightness");
+            e.Full = check.FsmVariables.FindFsmFloat("BoltedYES");
+        }
+
+        // A part's own BoltCheck (null: none), with its own bolts' Screw stages added to stages: its BoltPMs, not a
+        // filler cap's thread (OpenCap :: Screw) nor the bolts of a part fitted onto it (a fender's mudflap), which
+        // have a BoltCheck of their own on the way up. Also SatsumaHold's.
+        internal static PlayMakerFSM ReadBolts(GameObject part, List<FsmInt> stages)
+        {
+            PlayMakerFSM check = null;
             foreach (var fsm in part.GetComponents<PlayMakerFSM>())
-            {
-                if (fsm.FsmName != "BoltCheck") continue;
-                e.Tightness = fsm.FsmVariables.FindFsmFloat("Tightness");
-                e.Full = fsm.FsmVariables.FindFsmFloat("BoltedYES");
-            }
-            // Its bolts (BoltPM), not a filler cap's thread (OpenCap :: Screw) nor the bolts of a part fitted onto it
-            // (a fender's mudflap): those have a BoltCheck of their own on the way up.
+                if (fsm.FsmName == "BoltCheck") check = fsm;
             foreach (var fsm in part.GetComponentsInChildren<PlayMakerFSM>(true))
             {
                 if (fsm.FsmName != "Screw" || fsm.gameObject == part || fsm.name.IndexOf("Bolt", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if (OwnedByAnother(fsm.transform, part.transform)) continue;
                 var stage = fsm.FsmVariables.FindFsmInt("Stage");
-                if (stage != null) e.Stages.Add(stage);
+                if (stage != null) stages.Add(stage);
             }
+            return check;
         }
 
         // A scene root by name that has that child, active or not (GameObject.Find finds only active objects).

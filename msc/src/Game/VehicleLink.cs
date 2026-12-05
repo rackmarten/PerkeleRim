@@ -88,7 +88,7 @@ namespace PerkeleRim.Game
             this.island = island;
             this.findGround = findGround;
             this.log = log;
-            tune = tuning.HasValue ? new VehicleTune(tuning.Value, driverName, log) : null;  // null: as MSC has it (the Satsuma, not driven yet)
+            tune = tuning.HasValue ? new VehicleTune(tuning.Value, driverName, log) : null;  // null: as MSC has it
         }
 
         // The ground the vehicle stood on before it was first moved, for the island chunks: the
@@ -890,6 +890,7 @@ namespace PerkeleRim.Game
                 Hold(true, $"the island rebuilt under the {driverName}");
             if (car == null || !playing)
             {
+                if (car != null && tune != null) tune.Pause();
                 if (link != null && wireId != 0)
                 {
                     link.WriteVehicle(ref state);
@@ -929,7 +930,11 @@ namespace PerkeleRim.Game
                 return;
             }
             Remember();
-            if (tune != null) tune.Update(driven);
+            if (tune != null)
+            {
+                tune.Resume();
+                tune.Update(driven);
+            }
             if (EndlessFuel && Time.realtimeSinceStartup >= nextTopUp)
             {
                 nextTopUp = Time.realtimeSinceStartup + 1f;
