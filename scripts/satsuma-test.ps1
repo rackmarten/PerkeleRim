@@ -11,15 +11,20 @@
     whatever MSC writes meanwhile. Run it in a fresh session: a session's Satsuma stays half built.
     -Full runs scenarios/satsuma-full.json instead (the stock car built and bolted, its engine and wheels in, checked through MSC's database,
     then moved) into out/<time>-satsuma-full/, with MSC's view as msc-full.png.
+    -HalfMounted runs scenarios/satsuma-half-mounted.json instead (the car built and readied, the battery and a headlight
+    left half mounted as a handover left them, then full and ready again, the headlight back on and MSC's electrics on
+    with the key) into out/<time>-satsuma-half-mounted/, and prints ready's lines and what full found half mounted.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
     scripts/satsuma-test.ps1 -Build -Keep
     scripts/satsuma-test.ps1 -Full
+    scripts/satsuma-test.ps1 -HalfMounted
 #>
 param(
     [switch] $Build,
     [switch] $Full,
+    [switch] $HalfMounted,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
@@ -29,8 +34,9 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
-$scenario = if ($Full) { 'satsuma-full' } else { 'satsuma' }
-$views = if ($Full) { @('full') } else { @('bare', 'half') }
+if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
+$scenario = if ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$views = if ($HalfMounted) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
@@ -78,6 +84,12 @@ try {
             Select-String 'PerkeleRim: satsuma: .*(joint broke|hit before its joint|came off the car|switched off on the car)' | ForEach-Object { $_.Line })
         Write-Host "Joint watch: $(if ($joints) { "$($joints.Count) lines" } else { 'no joint broke, nothing came off' })"
         $joints | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }
+        if ($HalfMounted) {
+            # What full found half mounted, and ready's battery lines and verdict ("satsuma ready: FAILED: ..." when MSC misses anything).
+            Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
+                Select-String 'PerkeleRim: (satsuma: full: .*(half mounted|lies on the car loose|has no Remove part)|satsuma: .*takes its part only with|satsuma halfmount|satsuma ready: (battery|FAILED|MSC.s electrics|at the end|after the build))' |
+                ForEach-Object { Write-Host "  $($_.Line)" }
+        }
         Write-Host "Results and pictures: $($run.FullName)"
     }
 } finally {

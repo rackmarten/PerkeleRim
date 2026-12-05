@@ -264,7 +264,8 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
-        // "satsuma remove <words>" takes the parts named like that off, "satsuma fuel <litres>" sets its tank's level as
+        // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
+        // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
         public void SatsumaCommand(string what)
         {
@@ -284,6 +285,7 @@ namespace PerkeleRim.Game
                 log($"satsuma: still building, \"satsuma {what}\" not started");  // two at once take the hand and the parts from each other
                 return;
             }
+            if (what.StartsWith("halfmount ")) { satsumaParts.HalfMount(what.Substring(10)); return; }
             switch (what)
             {
                 case "here":

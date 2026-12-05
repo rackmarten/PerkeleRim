@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - My Summer Car no longer freezes for seconds when the games link up (each time Skyrim or My Summer Car starts). It used to read each vehicle's model for Skyrim in one frame, two seconds and more for the van or the Gifu, and a key pressed meanwhile was lost; it now reads them a little every frame, and much faster. The vehicles show in Skyrim once their model is there, as before.
 - Skyrim no longer crashes going through a load door or `coc` into or out of an interior while My Summer Car has a vehicle's lamps on. The lamps' lights kept the rooms of the cell they were switched on in, and Skyrim's culling could still use them after that cell was gone; now they go out as the load screen opens and come back on once Kumpo is in his new place.
 - Whirlwind Sprint shouted right after loading a save or taking Kumpo back into My Summer Car gets its whole dash. The ground ahead of him wasn't there yet, so he fell through it, was put back where he stood and stopped after a metre and a half. Now the ground along the dash is built first, and the dash waits a moment for it (or, if it still isn't there, stops at its edge).
+- The Satsuma's stock tyres no longer look like whitewalls in Skyrim. My Summer Car gives each tyre an invisible copy that only casts its shadow, and Skyrim drew it as a white stripe around the tyre. Every model read from My Summer Car now leaves such shadow-only shapes out, as the vehicles already did.
 
 ## [0.2.2] - 2026-11-23
 

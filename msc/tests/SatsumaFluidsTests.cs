@@ -122,5 +122,21 @@ namespace PerkeleRim.Tests
                 "the third in-game try: its nut never turned in");
             Assert.That(SatsumaFluids.StarterMissing(new bool?[] { true, true, true, true }), Is.Empty);
         }
+
+        [Test]
+        public void ReadyFailsLoudlyWhenMscSaysTheBatteryIsntIn()
+        {
+            var all = new bool?[] { true, true, true, true, true };
+            var starter = new bool?[] { true, true, true, true };
+            Assert.That(SatsumaFluids.BatteryIn(all), Is.True);
+            Assert.That(SatsumaFluids.BatteryIn(null), Is.Null);
+            Assert.That(SatsumaFluids.ReadyVerdict(all, starter), Is.Empty, "everything MSC checks: no verdict line");
+            var playtest = SatsumaFluids.ReadyVerdict(new bool?[] { false, true, true, true, true }, starter);
+            Assert.That(playtest, Is.EqualTo("FAILED: MSC says the battery isn't in"),
+                "the playtest: the battery in its tray, Installed false, and ready said \"battery on the car\"; named once");
+            Assert.That(SatsumaFluids.ReadyVerdict(new bool?[] { true, false, true, true, true }, starter), Is.EqualTo("FAILED: its electrics miss the plus cable bolted"));
+            Assert.That(SatsumaFluids.ReadyVerdict(all, new bool?[] { false, true, true, true }), Is.EqualTo("FAILED: its starter misses the starter cable bolted"));
+            Assert.That(SatsumaFluids.ReadyVerdict(null, null), Does.StartWith("FAILED: MSC's battery entry not read; no Electrics FSM; no Starter FSM"));
+        }
     }
 }
