@@ -937,15 +937,15 @@ namespace PerkeleRim.Game
         }
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
-        // aftermarket choices of a place that has a stock part.
+        // places a stock build leaves empty (SatsumaModel.NotStock: aftermarket choices and extras).
         List<PlayMakerFSM> Places(GameObject carparts, Predicate<Vector3> near)
         {
             var fsms = new List<PlayMakerFSM>();
             foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
-                if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name)) fsms.Add(f);
+                if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name)) fsms.Add(f);
             if (carparts != null)
                 foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>())
-                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && near(f.transform.position)) fsms.Add(f);
+                    if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name) && near(f.transform.position)) fsms.Add(f);
             return fsms;
         }
 

@@ -85,8 +85,8 @@ namespace PerkeleRim
 
         // The aftermarket choices for a place that has a stock part of its own, by the trigger's name: rally and long
         // coil springs, rally shocks, bucket seats, the racing and twin carburettors, racing headers, exhaust and
-        // muffler, the dual tip, the subwoofer panel (an extra without a stock part, the racing harness, goes on if the
-        // player has one). "satsuma full" builds a stock car, so it
+        // muffler, the dual tip, the subwoofer panel (the racing harness is an extra, IsExtra). "satsuma full" builds a
+        // stock car, so it
         // leaves these places to their stock trigger (trigger_coilspring_rl, trigger_seat_driver, trigger_carburator,
         // trigger_steel, ...). A trigger taking one of two parts takes the stock one through its HandChild (the
         // radiator: the other is HandChild2; the gear stick's HandChild1, the GT console its HandChild2).
@@ -95,8 +95,29 @@ namespace PerkeleRim
         public static bool IsAftermarketChoice(string trigger)
         {
             if (trigger == null || trigger.IndexOf("harness", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            foreach (var w in AftermarketWords)
-                if (trigger.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return HasWord(trigger, AftermarketWords);
+        }
+
+        // The aftermarket extras, places with no stock part of their own, by the trigger's name: the xmas lights, seat,
+        // wheel and dash covers, the amplifier and subwoofers, the racing harness, the extinguisher and n2o, window
+        // wrap and grille, spoilers, fender flares, side skirts, the turbo, the extra gauges and the radar buster.
+        // "satsuma full" builds a stock car, so they stay where they lie (the bay's shelves) even when the player has them.
+        static readonly string[] ExtraWords =
+        {
+            "xmas_lights", "seat_cover", "wheel_cover", "dash_cover", "amplifier", "subwoofer", "harness", "extinguisher",
+            "n2o", "black_wrap", "window_grille", "spoiler", "flare_", "sideskirt", "turbo", "tachometer", "extra_gauges",
+            "fuel_mix_gauge", "radar_buster",
+        };
+
+        public static bool IsExtra(string trigger) => trigger != null && HasWord(trigger, ExtraWords);
+
+        // A place a stock build ("satsuma full", "satsuma half") leaves empty.
+        public static bool NotStock(string trigger) => IsAftermarketChoice(trigger) || IsExtra(trigger);
+
+        static bool HasWord(string s, string[] words)
+        {
+            foreach (var w in words)
+                if (s.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;
         }
 
