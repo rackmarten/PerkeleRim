@@ -39,6 +39,7 @@ namespace PerkeleRim.Game
         readonly Island island;
         readonly Action<string> log;
         readonly Func<Vector3, Vector3?> findGround;
+        readonly Func<Vector3, bool> hasChunk;  // whether the island has the chunk under a point (island space)
         readonly VehicleTune tune;
 
         Transform car;
@@ -50,6 +51,7 @@ namespace PerkeleRim.Game
         uint placedGeneration;
         bool held;
         Vector3 heldVelocity, heldAngular;
+        bool waitLogged;  // logged that it waits for the island under its wheels, this hold
         float nextGroundCheck;
         float nextTopUp;
         bool toppedUp;  // KeepFull logged its first top-up
@@ -72,9 +74,11 @@ namespace PerkeleRim.Game
         float spotHeading;    // Skyrim radians
 
         public VehicleLink(string objectName, string driverName, Vector3 parkOffset, uint wireId, bool onCall, string keyVariable,
-            VehicleTune.Settings? tuning, Island island, Func<Vector3, Vector3?> findGround, Action<string> log, Vector3? callOffset = null)
+            VehicleTune.Settings? tuning, Island island, Func<Vector3, Vector3?> findGround, Func<Vector3, bool> hasChunk, Action<string> log,
+            Vector3? callOffset = null)
         {
             this.callOffset = callOffset;
+            this.hasChunk = hasChunk;
             this.objectName = objectName;
             this.driverName = driverName;
             this.parkOffset = parkOffset;
@@ -941,7 +945,16 @@ namespace PerkeleRim.Game
                     restoring = false;
                     if (MoveToClearSpot()) ground = findGround(car.position);
                 }
-                Hold(!ground.HasValue);
+                // Held while the island isn't all there under it: no ground under its middle, or the chunk under its
+                // middle or one of its wheels still to come or dropped (GroundWait).
+                bool hold = GroundWait.Hold(driven, ground.HasValue, ground.HasValue && ChunksUnder());
+                if (hold && ground.HasValue)
+                {
+                    if (held && !waitLogged) log($"vehicle: ground under the middle of the {driverName}, holding it until the island under each of its wheels has come");
+                    waitLogged = true;
+                }
+                else waitLogged = false;
+                Hold(hold, ground.HasValue ? $"the island not all there under the {driverName}'s wheels" : null);
                 if (ground.HasValue)
                 {
                     if (ground.Value.y - car.position.y > FellThroughDepth) PutBackAfterSinking(ground.Value);
@@ -979,6 +992,16 @@ namespace PerkeleRim.Game
                 if (g.HasValue && (!top.HasValue || g.Value.y > top.Value)) top = g.Value.y;
             }
             return top.HasValue ? new Vector3(spot.x, top.Value, spot.z) : (Vector3?)null;
+        }
+
+        // Whether the island has the chunks under its middle and under each of its wheels where it stands now.
+        bool ChunksUnder()
+        {
+            if (!hasChunk(car.position)) return false;
+            var yaw = Quaternion.Euler(0f, car.eulerAngles.y, 0f);
+            foreach (var corner in WheelCorners)
+                if (!hasChunk(car.position + yaw * corner)) return false;
+            return true;
         }
 
         void Park(Transform player, Vector3 feet)

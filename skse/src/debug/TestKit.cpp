@@ -368,7 +368,10 @@ namespace PerkeleRim::TestKit
             const float speed = std::sqrt(a_state.velocity[0] * a_state.velocity[0] + a_state.velocity[1] * a_state.velocity[1] +
                                           a_state.velocity[2] * a_state.velocity[2]);
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
-                { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
+                { "heading", Heading(a_state.rotation) * 57.29578 },
+                // Its up axis' height (1 on its wheels, 0 on its side, -1 on its roof): z of the rotation applied to up.
+                { "upZ", 1.0 - 2.0 * (a_state.rotation[0] * a_state.rotation[0] + a_state.rotation[1] * a_state.rotation[1]) },
+                { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
                 { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
                 { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 }, { "electrics", (a_state.flags & Protocol::kVehicleElectrics) != 0 },
                 { "starterWired", (a_state.flags & Protocol::kVehicleStarterWired) != 0 } };
@@ -931,7 +934,7 @@ namespace PerkeleRim::TestKit
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 
-            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
+            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how upright (upZ: 1 on its wheels, -1 on its roof), how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
                 [](Call& a_call) -> Json {
                     const auto             id = VehicleId(a_call.Text("vehicle"));
                     Protocol::VehicleState state{};

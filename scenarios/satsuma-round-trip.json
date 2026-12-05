@@ -1,0 +1,90 @@
+// The built Satsuma stays upright over its pit through a trip away and back. In a playtest the operator drove the van
+// from Honningbrew Meadery back to the garage and found the car on its roof: the Satsuma stands over the pit across a
+// chunk border (Skyrim x 14336), the island had dropped both its chunks behind the player, and driving back the chunk
+// with the car's middle came about 6 s before the one with the floor under its other side. The car was let go on half a
+// floor and tipped into the pit (MSC's log: "ground under the Satsuma, letting it go" right after the first chunk). It
+// now waits until the chunks under its middle and under each wheel are all there (msc/src/Link/GroundWait.cs; MSC's log:
+// "ground under the middle of the Satsuma, holding it until the island under each of its wheels has come").
+// Built and bolted whole in the bay (`pr.satsuma full`), set down over the pit on its four wheels (the board's
+// `vehicles`), then two trips, each checked with the car's up axis (upZ: 1 on its wheels, -1 on its roof) and where it is:
+// 1. fast travel to Riverwood (no map: no autosave), back by a handover on the grass south-east of the ramps;
+// 2. the playtest's own way back: Kumpo handed over on the road by Honningbrew Meadery (both of the car's chunks far out
+//    of the island), the van called, its key turned, and autodrive along the operator's route west to the ramps' foot
+//    (the points are the operator's van positions from the playtest's PerkeleRim.log, 18:13:33 to 18:13:58).
+// Needs a fresh session (the Satsuma stays built); about 15 min, most of it the build.
+{
+  "name": "satsuma-round-trip",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "built and bolted whole in the bay", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 100"] },
+    { "label": "set down over the pit on its four wheels", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "upright over its pit", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 14229 +- 100", "position.y ~ -15787 +- 100"] },
+    { "label": "the car before", "cmd": "screenshot", "name": "before", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+
+    // 1. Fast travel to Riverwood and back.
+    { "label": "1: fast travel to Riverwood", "cmd": "pr.travel", "place": "Riverwood", "timeout": 90 },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "1: MSC has Kumpo in Riverwood", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "1: Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "1: MSC takes him back by the garage", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 60 },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "1: upright where it was", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 14229 +- 100", "position.y ~ -15787 +- 100"] },
+    { "label": "1: the car after Riverwood", "cmd": "screenshot", "name": "after-travel", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+
+    // 2. From Honningbrew Meadery back to the garage in the van, the way the playtest came.
+    { "label": "2: Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 29365" },
+    { "cmd": "console", "command": "player.setpos y -13529" },
+    { "cmd": "console", "command": "player.setpos z -4300" },
+    { "cmd": "console", "command": "player.setangle z 256" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "2: MSC takes him on the road by Honningbrew", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 60 },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "2: the Satsuma held where it was, its chunks far out of the island", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["upZ > 0.95", "position.x ~ 14229 +- 100", "position.y ~ -15787 +- 100"] },
+    { "label": "2: the van comes", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "pr.send", "line": "drive HAYOSIKO" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "2: Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "2: Kumpo drives the van", "cmd": "pr.vehicle", "vehicle": "van", "expect": ["driven == true"] },
+    // The key: a click turns it on, a hold cranks (as satsuma-drive does with the Satsuma's).
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "2: MSC's prompt on the ignition", "cmd": "pr.lookat" },
+    { "label": "2: a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "2: held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 4 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "2: the van's engine runs", "cmd": "pr.vehicle", "vehicle": "van", "expect": ["engine == true"] },
+    { "cmd": "pr.send", "line": "autodrive 28843 -13657 28034 -14277 27039 -15035 25945 -14906 24946 -15021 24015 -15353 22713 -15012 21308 -15074 20335 -14653 19276 -14383 18145 -14098 17444 -13917 16664 -13903 kmh=30 reach=5" },
+    { "cmd": "wait", "seconds": 20 },
+    { "label": "2: on the way, the Satsuma still where it was", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["upZ > 0.95", "position.x ~ 14229 +- 100", "position.y ~ -15787 +- 100"] },
+    { "cmd": "wait", "seconds": 40 },
+    { "cmd": "pr.send", "line": "autodrive off" },
+    { "label": "2: the van by the ramps' foot", "cmd": "pr.vehicle", "vehicle": "van",
+      "expect": ["position.x ~ 16900 +- 1000", "position.y ~ -13900 +- 1000"] },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "2: upright where it was", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 14229 +- 100", "position.y ~ -15787 +- 100"] },
+    { "label": "2: the car after the drive back", "cmd": "screenshot", "name": "after-drive", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+    { "label": "2: MSC's view", "cmd": "pr.mscshot", "name": "msc-after-drive" },
+
+    // Every vehicle home, so the van doesn't stand in the next scenario's way.
+    { "cmd": "pr.garage.board", "what": "vehicles" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
