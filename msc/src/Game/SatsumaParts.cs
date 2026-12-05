@@ -486,6 +486,82 @@ namespace PerkeleRim.Game
             return Building(AssembleSteps(triggers));
         }
 
+        // The parts MSC has hung on the car on a joint of their own (the doors, the bumpers, the muffler), for a Skyrim
+        // save's snapshot (SaveSync): their bolts all the way in or not.
+        public List<Snapshot.Hung> Hung()
+        {
+            var list = new List<Snapshot.Hung>();
+            if (car == null) return list;
+            var own = car.GetComponent<Rigidbody>();
+            foreach (var body in car.GetComponentsInChildren<Rigidbody>())
+            {
+                var t = body.transform;
+                if (body == own || t.GetComponent<Joint>() == null || !IsPartObject(t)) continue;
+                var bolts = new List<Bolt>();
+                AddBolts(t, null, bolts);
+                bool tight = bolts.Count > 0;
+                foreach (var b in bolts) if (b.Stage.Value < 8) tight = false;
+                list.Add(new Snapshot.Hung { Id = t.GetInstanceID(), Name = t.name, Tight = tight });
+            }
+            return list;
+        }
+
+        // After a Skyrim load (SaveSync): the parts that were hung on the car at the save and lie loose now (their joint
+        // broke since, and MSC doesn't go back with Skyrim's load) go on again through their place's own Assembly, as
+        // "fit" puts one on, the very same body; the ones bolted up then get their bolts turned all the way in again.
+        public IEnumerator Refit(List<Snapshot.Hung> saved)
+        {
+            probing = false;
+            return Building(RefitSteps(saved));
+        }
+
+        IEnumerator RefitSteps(List<Snapshot.Hung> saved)
+        {
+            if (car == null) { log("satsuma: refit: no Satsuma"); yield break; }
+            var byId = new Dictionary<int, Transform>();
+            foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
+                byId[body.transform.GetInstanceID()] = body.transform;
+            var off = Snapshot.FellOff(saved, id =>
+            {
+                Transform t;
+                if (!byId.TryGetValue(id, out t) || t == null) return null;
+                return t.IsChildOf(car) || !t.CompareTag("PART") ? (bool?)true : false;
+            });
+            if (off.Count == 0) yield break;
+            var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
+            var pivot = pivotVar != null && pivotVar.Value != null ? pivotVar.Value.transform : null;
+            if (pivot == null) { log("satsuma: refit: no ItemPivot"); yield break; }
+            // Its empty place: an Assembly on the car, on again since the part came off, that wants a part of its name.
+            var places = new List<PlayMakerFSM>();
+            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
+                if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name)) places.Add(f);
+            loosenedFor.Clear();
+            int on = 0;
+            var left = new List<string>();
+            foreach (var h in off)
+            {
+                var part = byId[h.Id];
+                PlayMakerFSM place = null;
+                foreach (var f in places)
+                    if (f != null && f.gameObject.activeInHierarchy && Wanted(f) == part.name) { place = f; break; }
+                if (place == null) { left.Add($"{part.name} (no empty place for it)"); continue; }
+                // Only this body: not another of its name lying nearer (a spare muffler on a shelf).
+                var only = new Dictionary<string, List<Transform>> { { part.name, new List<Transform> { part } } };
+                var tried = new Try();
+                foreach (var step in Put(place, pivot, tried, only)) yield return step;
+                if (tried.Outcome != SatsumaBuild.Outcome.On || tried.Part == null) { left.Add($"{part.name} ({tried.Outcome})"); continue; }
+                on++;
+                if (!h.Tight) continue;
+                var bolts = new List<Bolt>();
+                AddBolts(tried.Part, null, bolts);
+                var counts = new int[2];
+                foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
+            }
+            log($"satsuma: refit after the load: {on} of {off.Count} parts that came off since the save back on" +
+                (left.Count > 0 ? ", not: " + string.Join(", ", left.ToArray()) : ""));
+            nextScan = 0f;
+        }
+
         // A spike command's steps with PartSetBuilding set meanwhile, however it ends ("satsuma ready" wraps all of
         // its own in it, so the test kit's pr.satsuma answers once the fill is done too).
         public IEnumerator Building(IEnumerator steps)

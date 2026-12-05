@@ -226,6 +226,13 @@ namespace PerkeleRim.Game
             DeathGuard.Install(log);
             ConsumeWatch.Install(log);
             saves = new SaveSync(island, vehicles, items, () => playing, () => player, log);
+            saves.CaptureHung = () =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                return satsumaParts.Hung();
+            };
+            saves.Refit = hung => StartCoroutine(RefitAfterLoad(hung));
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -313,6 +320,17 @@ namespace PerkeleRim.Game
 
         // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
         // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
+        // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
+        // items have had a moment on the new island; after a build that is still running (it would take the hand).
+        System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
+        {
+            for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until || satsumaParts.Busy; ) yield return null;
+            satsuma.Find();
+            satsumaParts.Attach(satsuma.Car);
+            var steps = satsumaParts.Refit(hung);
+            while (steps.MoveNext()) yield return steps.Current;
+        }
+
         public void FitParts(string[] triggers)
         {
             satsuma.Find();
