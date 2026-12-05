@@ -3,8 +3,8 @@
 // chunk border (Skyrim x 14336), the island had dropped both its chunks behind the player, and driving back the chunk
 // with the car's middle came about 6 s before the one with the floor under its other side. The car was let go on half a
 // floor and tipped into the pit (MSC's log: "ground under the Satsuma, letting it go" right after the first chunk). It
-// now waits until the chunks under its middle and under each wheel are all there (msc/src/Link/GroundWait.cs; MSC's log:
-// "ground under the middle of the Satsuma, holding it until the island under each of its wheels has come").
+// now waits until every chunk within 4 m of its footprint is there (msc/src/Link/IslandHold.cs; MSC's log: "ground
+// under the middle of the Satsuma, holding it until the island all around it has come").
 // Built and bolted whole in the bay (`pr.satsuma full`), set down over the pit on its four wheels (the board's
 // `vehicles`), then two trips, each checked with the car's up axis (upZ: 1 on its wheels, -1 on its roof) and where it is:
 // 1. fast travel to Riverwood (no map: no autosave), back by a handover on the grass south-east of the ramps;
@@ -83,8 +83,11 @@
     { "label": "2: the car after the drive back", "cmd": "screenshot", "name": "after-drive", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
     { "label": "2: MSC's view", "cmd": "pr.mscshot", "name": "msc-after-drive" },
 
-    // Every vehicle home, so the van doesn't stand in the next scenario's way.
-    { "cmd": "pr.garage.board", "what": "vehicles" },
+    // Out of the van (the board leaves a vehicle Kumpo sits in where it is), then every vehicle home, so the van
+    // doesn't stand in the next scenario's way.
+    { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "frames": 60 },
+    { "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]
 }

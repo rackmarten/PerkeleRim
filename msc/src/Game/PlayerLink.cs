@@ -181,7 +181,7 @@ namespace PerkeleRim.Game
             this.log = log;
             InputShim.Feed = FeedInput;
             Func<Vector3, Vector3?> ground = p => { Vector3 g; return FindGround(p, out g) ? g : (Vector3?)null; };
-            Func<Vector3, bool> hasChunk = HasChunk;
+            Func<int, int, bool> hasChunk = (x, y) => chunks.ContainsKey(CollisionChunk.KeyOf(x, y));
             van = new VehicleLink("HAYOSIKO(1500kg, 250)", "Hayosiko", new Vector3(3.5f, 0f, 2f), Wire.VehicleHayosiko, false, "PlayerKeyHayosiko", VehicleTune.Van, island, ground, hasChunk, log, new Vector3(0f, 0f, 6f));
             moped = new VehicleLink("JONNEZ ES(Clone)", "Jonnez", new Vector3(0f, 0f, 2.5f), Wire.VehicleJonnez, true, null, VehicleTune.Moped, island, ground, hasChunk, log);
             kekmet = new VehicleLink("KEKMET(350-400psi)", "Kekmet", new Vector3(0f, 0f, 4.5f), Wire.VehicleKekmet, true, null, VehicleTune.Kekmet, island, ground, hasChunk, log);
@@ -1125,13 +1125,6 @@ namespace PerkeleRim.Game
             SetMotor(true);
             placedGeneration = island.Generation;
             log($"player: placed on the island for gen {island.Generation} after {Time.realtimeSinceStartup - holdSince:0.0} s, feet at ({target.x:0.00},{target.y:0.00},{target.z:0.00})");
-        }
-
-        // Whether the island has the chunk under p (island space): its land and statics there have arrived.
-        bool HasChunk(Vector3 p)
-        {
-            var at = island.IslandToSkyrim(ToVec3(p));
-            return chunks.ContainsKey(CollisionChunk.KeyOf(CollisionChunk.ChunkIndex(at.x), CollisionChunk.ChunkIndex(at.y)));
         }
 
         // The island surface closest in height to p, straight above or below it.
