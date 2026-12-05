@@ -110,6 +110,36 @@ namespace PerkeleRim.Tests
             var bolting = jack;
             bolting.Tightness = 2f;
             Assert.That(ToolReport.ShouldSend(jack, bolting), Is.True);
+
+            var held = jack;
+            held.Flags |= Wire.ToolHeld;
+            Assert.That(ToolReport.ShouldSend(jack, held), Is.True);
+        }
+
+        [Test]
+        public void TheLiftGoesOutOnceItComesToRest()
+        {
+            // Let down from one pump: Raised clears at 0.008 on the way down, which goes out with the flag; the lift then
+            // comes to rest at 0, less than ToolLiftMoved further on.
+            var lowering = Jack();
+            lowering.Lift = 0.008f;
+            var down = lowering;
+            down.Lift = 0f;
+            Assert.That(ToolReport.ShouldSend(lowering, down), Is.False, "no read before: can't tell it stopped");
+            Assert.That(ToolReport.ShouldSend(lowering, down, 0.004f), Is.False, "still moving");
+            Assert.That(ToolReport.ShouldSend(lowering, down, 0f), Is.True, "at rest, 8 mm from what went out");
+            Assert.That(ToolReport.ShouldSend(down, down, 0f), Is.False, "at rest where it went out");
+            var settled = down;
+            settled.Lift = 0.0002f;
+            Assert.That(ToolReport.ShouldSend(down, settled, 0.0002f), Is.False, "within LiftAtRest of what went out");
+        }
+
+        [Test]
+        public void AtRestNeedsTwoReads()
+        {
+            Assert.That(ToolReport.AtRest(float.NaN, 0f), Is.False);
+            Assert.That(ToolReport.AtRest(0.33f, 0.33f), Is.True);
+            Assert.That(ToolReport.AtRest(0.32f, 0.33f), Is.False);
         }
     }
 }
