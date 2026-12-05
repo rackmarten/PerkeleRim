@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace PerkeleRim::Teimo
@@ -71,6 +72,7 @@ namespace PerkeleRim::Teimo
             std::uint32_t             poses = 0;      // poses put on his nodes since the game loaded
             float                     moved = 0.0f;   // units the farthest bone stands from where it was built, as of the last pose
             bool                      mismatchLogged = false;
+            bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
         } state;
 
         constexpr RE::FormID kWhiterunCrime = 0x000267EA;  // Skyrim.esm CrimeFactionWhiterun: Riverwood is in Whiterun Hold
@@ -186,6 +188,7 @@ namespace PerkeleRim::Teimo
                 state.rest.push_back(bone->local.translate);
             }
             state.mismatchLogged = false;
+            state.badPoseLogged = false;
             state.lit = 0;
             state.model = model;
             state.shown = false;
@@ -515,7 +518,9 @@ namespace PerkeleRim::Teimo
         Protocol::TeimoPose pose{};
         std::memcpy(&pose, a_data, sizeof(pose));
         if (pose.count > Protocol::kTeimoBoneMax) {
-            SKSE::log::warn("teimo: TeimoPose with {} bones, past {}", pose.count, Protocol::kTeimoBoneMax);
+            if (!std::exchange(state.badPoseLogged, true)) {
+                SKSE::log::warn("teimo: TeimoPose with {} bones, past {}", pose.count, Protocol::kTeimoBoneMax);
+            }
             return;
         }
         // Only sane numbers reach his nodes: finite, within his reach of his root, unit rotations.
@@ -525,13 +530,17 @@ namespace PerkeleRim::Teimo
             float length = 0.0f;
             for (int k = 0; k < 4; k++) {
                 if (!std::isfinite(bone.rotation[k]) || (k < 3 && !std::isfinite(bone.translation[k]))) {
-                    SKSE::log::warn("teimo: TeimoPose bone {} isn't finite, dropped", i);
+                    if (!std::exchange(state.badPoseLogged, true)) {
+                        SKSE::log::warn("teimo: TeimoPose bone {} isn't finite, dropped", i);
+                    }
                     return;
                 }
                 length += bone.rotation[k] * bone.rotation[k];
             }
             if (length < 1e-6f) {
-                SKSE::log::warn("teimo: TeimoPose bone {} has no rotation, dropped", i);
+                if (!std::exchange(state.badPoseLogged, true)) {
+                    SKSE::log::warn("teimo: TeimoPose bone {} has no rotation, dropped", i);
+                }
                 return;
             }
             length = std::sqrt(length);

@@ -169,6 +169,7 @@ namespace PerkeleRim.Game
                 run = null;
                 force = true;  // back to his stance
             }
+            if (force && now - lastSent < SendEvery) return;  // a forced pose that didn't go out: again at the run's rate
             if (!force)
             {
                 if (run != null ? now - lastSent < SendEvery : !near || now - lastSent < KeepEvery) return;
