@@ -13,18 +13,18 @@
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     { "cmd": "wait", "seconds": 8 },
     { "label": "his stance: poses arrive, his bones where they were built", "cmd": "pr.teimo", "expect": ["drawn == true", "poses > 0", "moved < 1"] },
-    { "label": "Teimo standing", "cmd": "screenshot", "name": "stance", "camera": "orbit pr.teimo: yaw=0 distance=260 pitch=5 height=110" },
+    { "label": "Teimo standing", "cmd": "screenshot", "name": "stance", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
 
     { "label": "his till (MSC's spike log: teimo: moves: asked: teimo_cash_register)", "cmd": "pr.send", "line": "teimo play teimo_cash_register" },
     { "cmd": "wait", "seconds": 1 },
     { "label": "his bones moved", "cmd": "pr.teimo", "expect": "moved > 3" },
-    { "label": "Teimo at his till", "cmd": "screenshot", "name": "till", "camera": "orbit pr.teimo: yaw=0 distance=260 pitch=5 height=110" },
+    { "label": "Teimo at his till", "cmd": "screenshot", "name": "till", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
     { "cmd": "wait", "seconds": 3 },
 
     { "label": "angry", "cmd": "pr.send", "line": "teimo play teimo_angry_in teimo_angry teimo_angry teimo_angry_out" },
     { "cmd": "wait", "seconds": 1.3 },
     { "cmd": "pr.teimo", "expect": "moved > 3" },
-    { "label": "Teimo angry", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=0 distance=260 pitch=5 height=110" },
+    { "label": "Teimo angry", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
     { "cmd": "wait", "seconds": 3 },
     { "label": "back to his stance", "cmd": "pr.teimo", "expect": "moved < 1" },
     { "cmd": "scene", "presets": "restore" }
