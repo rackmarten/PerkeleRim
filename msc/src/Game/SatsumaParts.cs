@@ -937,15 +937,15 @@ namespace PerkeleRim.Game
         }
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
-        // aftermarket choices of a place that has a stock part.
+        // places a stock build leaves empty (SatsumaModel.NotStock: aftermarket choices and extras).
         List<PlayMakerFSM> Places(GameObject carparts, Predicate<Vector3> near)
         {
             var fsms = new List<PlayMakerFSM>();
             foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
-                if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name)) fsms.Add(f);
+                if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name)) fsms.Add(f);
             if (carparts != null)
                 foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>())
-                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && near(f.transform.position)) fsms.Add(f);
+                    if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name) && near(f.transform.position)) fsms.Add(f);
             return fsms;
         }
 
@@ -1520,16 +1520,17 @@ namespace PerkeleRim.Game
         //    pivot, or far from it) is taken off through its own Remove part, so the pass fits it again from where it lies;
         //  - a part lying on the car that MSC counts as off (LyingOnCar: the battery in its tray after its Remove part) is
         //    said; the pass fits it like any loose part (Loose takes it, HasItsPart doesn't count it as on).
-        // Each place once a build (recovered), so a part that won't sit right isn't taken off forever.
+        // Each place once a build (recovered), so a part that won't sit right isn't taken off forever. Not the places a stock
+        // build leaves empty (SatsumaModel.NotStock): full wouldn't fit their part again, so a half mounted extra stays as it is.
         IEnumerable TakeOffHalfMounted(GameObject carparts, Predicate<Vector3> near, HashSet<int> recovered)
         {
             if (car == null) yield break;
             var all = new List<PlayMakerFSM>();
             foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>(true))
-                if (f.FsmName == "Assembly") all.Add(f);
+                if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name)) all.Add(f);
             if (carparts != null)
                 foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>(true))
-                    if (f.FsmName == "Assembly" && near(f.transform.position)) all.Add(f);
+                    if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name) && near(f.transform.position)) all.Add(f);
             // Places per entry over every place, on or not (entryPlaces counts the active ones only: a fitted part's trigger
             // is off).
             var sharing = new Dictionary<GameObject, int>();
