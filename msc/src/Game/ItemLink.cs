@@ -275,7 +275,7 @@ namespace PerkeleRim.Game
         void Scan(Transform player, Vector3 feet)
         {
             float keep = KeepRadius * KeepRadius;
-            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep);
+            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep || OnVehicle(t, player));
             var known = new HashSet<Transform>(items);
             float radius = Radius * Radius;
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
@@ -362,6 +362,18 @@ namespace PerkeleRim.Game
             if (t.IsChildOf(player) || body.isKinematic || body.mass > LooseMassMax) return false;
             var rootBody = t.root != t ? t.root.GetComponent<Rigidbody>() : null;
             return rootBody == null || rootBody.mass < VehicleMassMin;
+        }
+
+        // Whether an item taken earlier has gone onto a vehicle since: a Satsuma part carried loose and then hung on the
+        // car (a headlight, a door, a wheel, the engine block). The car draws it from then on (SatsumaParts), its bolts
+        // as pieces that turn; left an item, it was drawn twice, and its Bolts, shown once it is on, came along as one
+        // more item with every bolt still where it sat on the loose part. A fresh scan doesn't take it (IsItem: below a
+        // vehicle), save MSC's own items by name, and what is in the hands of a player sitting in the car.
+        static bool OnVehicle(Transform t, Transform player)
+        {
+            var root = t.root;
+            if (root == t || root.GetComponent<CarDynamics>() == null || t.IsChildOf(player)) return false;
+            return !t.name.Contains("(itemx)");
         }
 
         // Whether t (below piece) belongs to another tracked item nested in the piece, drawn on its own.

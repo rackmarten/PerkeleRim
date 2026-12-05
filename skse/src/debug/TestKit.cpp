@@ -103,15 +103,31 @@ namespace PerkeleRim::TestKit
         {
             const auto [attached, drawn] = OnCar(a_part.object);
             std::uint32_t pieces = 0;  // its moving pieces in the PartSet (its bolts on the car, a seat's back)
+            std::uint32_t boltsDrawn = 0;  // bolt meshes Skyrim draws for it: its own and its pieces', and items' around it
             if (attached) {
                 auto set = std::make_unique<Protocol::PartSet>();
+                auto items = std::make_unique<Protocol::ItemState>();  // 9 KB
                 if (LinkService::Get().ReadPartSet(*set)) {
                     for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
                         pieces += set->parts[i].parent == a_part.object ? 1 : 0;
                     }
+                    if (!a_part.Placed() || !LinkService::Get().ReadItems(*items)) {  // its position is only good placed
+                        items->count = 0;
+                    }
+                    constexpr float kAround = static_cast<float>(0.75 * Coords::kUnitsPerMeter);  // a part's bolts sit within that of its origin
+                    boltsDrawn = PartSets::DrawnBolts(*set, a_part.object, *items, a_part.position, kAround, [](std::uint32_t a_model) {
+                        const auto*   model = ModelView::Get(a_model);
+                        std::uint32_t n = 0;
+                        if (model) {
+                            for (const auto& mesh : model->meshes) {
+                                n += PartSets::IsBoltMesh(mesh.name) ? 1 : 0;
+                            }
+                        }
+                        return n;
+                    });
                 }
             }
-            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "pieces", pieces }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
+            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "pieces", pieces }, { "boltsDrawn", boltsDrawn }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
                 { "damaged", (a_part.flags & Protocol::kPartDamaged) != 0 }, { "placed", a_part.Placed() }, { "bolts", a_part.bolts },
                 { "boltsTight", a_part.boltsTight }, { "stages", a_part.stages }, { "allTight", a_part.AllTight() },
                 { "boltsOut", a_part.BoltsOut() }, { "tightness", a_part.tightness }, { "tightnessFull", a_part.tightnessFull },
