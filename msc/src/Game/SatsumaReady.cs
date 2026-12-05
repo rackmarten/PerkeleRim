@@ -13,7 +13,8 @@ namespace PerkeleRim.Game
     // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
     // whether it starts, from its parts, wiring, fluids and fuel. As a player does it: the battery into its tray if the
     // build left it out (MSC's own Assembly, as "fit trigger_battery" does), then the wires, then their bolts (MSC's
-    // TIGHTEN); the log says what MSC's Electrics and Starter read then.
+    // TIGHTEN); the log says what MSC's Electrics and Starter read then, and a "satsuma ready: FAILED: ..." line when they
+    // miss anything (the battery not in by MSC's database, a cable unbolted).
     // Also "satsuma remove <words>": the parts on
     // the car with those words in their name taken off through their Removal FSM (the battery, for a car that
     // won't start).
@@ -43,18 +44,28 @@ namespace PerkeleRim.Game
             // clamp is bolted), then every wire (the battery cables' clamps among them), then their bolts, so the battery
             // hears its cables bolted in MSC's own order. MSC's Electrics wants the battery in, both cables bolted, the
             // ignition wire and the relay; its Starter the starter cable bolted too.
-            if (Below(root, SatsumaFluids.Battery) == null)
+            // Whether it is in is MSC's word (its Electrics' db_Battery Installed), not where the battery object hangs: after
+            // a handover the battery lay in its tray under pivot_battery, Installed false, and ready took it for fitted.
+            // Fitting turns a bolted clamp out first (SatsumaParts.LoosenFirst); Tighten below turns it in again.
+            if (SatsumaFluids.BatteryIn(Read(root, SatsumaFluids.ElectricsPath, "Electrics", SatsumaFluids.ElectricsChecks)) != true)
             {
                 var steps = fit(new[] { SatsumaFluids.BatteryTrigger });
                 while (steps.MoveNext()) yield return steps.Current;
                 for (int i = 0; i < 30; i++) yield return null;  // a part counts as on once it stayed hung
+                root = car();
+                if (root == null) { log("satsuma ready: the car went away while fitting the battery"); yield break; }
             }
             var wire = Wire(root);
             while (wire.MoveNext()) yield return wire.Current;
             var tighten = Tighten(root);
             while (tighten.MoveNext()) yield return tighten.Current;
             log($"satsuma ready: at the end, {BatteryState(root)}");
-            log($"satsuma ready: battery {(Below(root, SatsumaFluids.Battery) != null ? "on the car" : "not on the car (none loose at home or on the island?)")}; electrics read {Electrics(root)}");
+            var electrics = Read(root, SatsumaFluids.ElectricsPath, "Electrics", SatsumaFluids.ElectricsChecks);
+            var starter = Read(root, SatsumaFluids.StarterPath, "Starter", SatsumaFluids.StarterChecks);
+            var battery = SatsumaFluids.BatteryIn(electrics);
+            log($"satsuma ready: battery {(battery == true ? "in" : battery == false ? "NOT in" : "not read")} (MSC's database); electrics read {Electrics(root)}");
+            var verdict = SatsumaFluids.ReadyVerdict(electrics, starter);
+            log(verdict.Length == 0 ? "satsuma ready: MSC's electrics and starter have everything they check" : "satsuma ready: " + verdict);
             Fill(root);
             var tune = TuneCarburettor(root);
             while (tune.MoveNext()) yield return tune.Current;

@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A Satsuma part you carried to the car by hand (a headlight, a door, a wheel) no longer shows its bolts twice once it's on, one turned in and one still sticking out where it sat on the loose part. Skyrim kept drawing the part as a loose item too, and its bolts came along with it, stuck as they were; each bolt is now drawn once, at its depth.
 - The garage board's "Bring loose car parts home" now brings back a Satsuma part you took off the car or carried and put down yourself. It only knew the parts where a save's load puts them, so a part you had taken off by hand stayed where it lay. Such a part now also keeps its place in the garage when Kumpo drives off, and a heavy one (the engine block) is drawn in Skyrim.
 - The Satsuma no longer stalls on a bump in its lane or on its ramp when you creep out of the garage in first gear. The garage's floor tiles had hairline cracks between them where My Summer Car drives, and a wheel dropping into one knocked the car about; the tiles now overlap. The ramps also came down into a dip at the road's edge, with the road rising again beyond it, and the ramp's last tile sat a little lower than the rest; each ramp now comes down onto the top of the road's camber and eases onto it. Needs the new `PerkeleRim.esp`.
 - Calling a dry Satsuma near a Dwemer Oil pump now tows it there with its fuel filler toward the pump (it sits on the Satsuma's fuel tank pipe, not where the other vehicles have theirs) and pulls its handbrake lever, as it does for the van and the Kekmet.
@@ -29,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - My Summer Car no longer freezes for seconds when the games link up (each time Skyrim or My Summer Car starts). It used to read each vehicle's model for Skyrim in one frame, two seconds and more for the van or the Gifu, and a key pressed meanwhile was lost; it now reads them a little every frame, and much faster. The vehicles show in Skyrim once their model is there, as before.
 - Skyrim no longer crashes going through a load door or `coc` into or out of an interior while My Summer Car has a vehicle's lamps on. The lamps' lights kept the rooms of the cell they were switched on in, and Skyrim's culling could still use them after that cell was gone; now they go out as the load screen opens and come back on once Kumpo is in his new place.
 - Whirlwind Sprint shouted right after loading a save or taking Kumpo back into My Summer Car gets its whole dash. The ground ahead of him wasn't there yet, so he fell through it, was put back where he stood and stopped after a metre and a half. Now the ground along the dash is built first, and the dash waits a moment for it (or, if it still isn't there, stops at its edge).
+- The Satsuma's stock tyres no longer look like whitewalls in Skyrim. My Summer Car gives each tyre an invisible copy that only casts its shadow, and Skyrim drew it as a white stripe around the tyre. Every model read from My Summer Car now leaves such shadow-only shapes out, as the vehicles already did.
 
 ## [0.2.2] - 2026-11-23
 
