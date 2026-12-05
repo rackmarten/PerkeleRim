@@ -125,7 +125,7 @@ namespace PerkeleRim.Game
             if (body != null)
             {
                 depenetration0 = body.maxDepenetrationVelocity;
-                body.maxDepenetrationVelocity = MaxDepenetration;
+                if (!settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;  // a WhilePlaying one's in Tune
             }
             lifted.Clear();
             probe = car.GetComponent<ContactProbe>();
@@ -383,8 +383,8 @@ namespace PerkeleRim.Game
                     // Assumes the box is upright in the car (MSC's are); its local y is the car's.
                     float scale = Mathf.Abs(t.lossyScale.y / car.lossyScale.y);
                     float lift = Mathf.Min(settings.BottomLift / Mathf.Max(scale, 1e-4f), box.size.y * 0.5f);
-                    box.center += Vector3.up * lift * 0.5f;
                     lifted.Add(new Lifted { Collider = c, Center = box.center, Size = box.size });
+                    box.center += Vector3.up * lift * 0.5f;
                     box.size -= Vector3.up * lift;
                     log($"vehicle tune: {name} {c.name} box bottom up {lift * scale:0.00} m");
                 }
