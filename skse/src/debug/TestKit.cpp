@@ -31,6 +31,8 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace PerkeleRim::TestKit
 {
@@ -1295,6 +1297,80 @@ namespace PerkeleRim::TestKit
                     out.Set("turnedMax", turnedMax);
                     out.Set("marked", mark);
                     return out;
+                });
+
+            SkseTestKit::AddCommand("pr.poses", "[mark=1]",
+                "Every part on the Satsuma (not their moving pieces) as Skyrim draws it, against the poses mark=1 remembered: parts, "
+                "allMatch (each node where MSC has it), marked (unmarked: parts on the car without a Skyrim node to mark), missing "
+                "(marked parts no longer on the car) and missingNames, measured (marked parts on the car measured against their mark; "
+                "unmeasured: those without a Skyrim node now), movedMax and turnedMax over the measured ones, worst (the one that moved most)",
+                [](Call& a_call) -> Json {
+                    static std::unordered_map<std::uint32_t, Protocol::AttachedPart> marks;
+                    auto set = std::make_unique<Protocol::PartSet>();
+                    if (!LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
+                        throw Error("MSC sends no Satsuma parts now");
+                    }
+                    const bool mark = a_call.Flag("mark");
+                    if (mark) {
+                        marks.clear();
+                    }
+                    std::unordered_set<std::uint32_t> seen;
+                    std::size_t parts = 0, unmarked = 0, measured = 0, unmeasured = 0;
+                    bool        allMatch = true;
+                    float       movedMax = 0.0f, turnedMax = 0.0f;
+                    std::string worst;
+                    for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
+                        const auto& entry = set->parts[i];
+                        if (entry.parent != 0) {
+                            continue;
+                        }
+                        parts++;
+                        seen.insert(entry.part);
+                        bool            matches = false;
+                        PartSets::Moved unused;
+                        DescribePose(entry, matches, unused);
+                        allMatch = allMatch && matches;
+                        const auto* applied = Applied(entry);
+                        if (mark) {
+                            if (applied) {
+                                marks[entry.part] = *applied;
+                            } else {
+                                unmarked++;
+                            }
+                            continue;
+                        }
+                        const auto it = marks.find(entry.part);
+                        if (it == marks.end()) {
+                            continue;
+                        }
+                        if (!applied) {
+                            unmeasured++;  // on the car, but Skyrim has no node for it to measure
+                            continue;
+                        }
+                        measured++;
+                        const auto moved = PartSets::Between(it->second, *applied);
+                        if (moved.units > movedMax) {
+                            movedMax = moved.units;
+                            const auto* model = entry.model ? ModelView::Get(entry.model) : nullptr;
+                            worst = model ? model->name : std::format("{:08X}", entry.part);
+                        }
+                        turnedMax = (std::max)(turnedMax, moved.degrees);
+                    }
+                    std::size_t missing = 0;
+                    std::string missingNames;
+                    for (const auto& [id, pose] : marks) {
+                        if (seen.contains(id)) {
+                            continue;
+                        }
+                        missing++;
+                        const auto* model = pose.model ? ModelView::Get(pose.model) : nullptr;
+                        missingNames += (missingNames.empty() ? "" : ", ") + (model ? model->name : std::format("{:08X}", id));
+                    }
+                    return JsonObject{ { "parts", static_cast<double>(parts) }, { "allMatch", allMatch },
+                        { "marked", static_cast<double>(marks.size()) }, { "unmarked", static_cast<double>(unmarked) },
+                        { "missing", static_cast<double>(missing) }, { "measured", static_cast<double>(measured) },
+                        { "unmeasured", static_cast<double>(unmeasured) },
+                        { "missingNames", missingNames }, { "movedMax", movedMax }, { "turnedMax", turnedMax }, { "worst", worst } };
                 });
 
             SkseTestKit::AddCommand("pr.lit", "[mark=1]",
