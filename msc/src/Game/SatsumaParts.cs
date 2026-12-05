@@ -533,12 +533,12 @@ namespace PerkeleRim.Game
                 byId[body.transform.GetInstanceID()] = body.transform;
             var names = new Dictionary<int, string>();
             foreach (var h in saved) names[h.Id] = h.Name;
+            Func<Transform, bool> loose = t => t != null && t.GetComponent<Rigidbody>() != null && !t.IsChildOf(car) && GarageMover.IsLoosePart(t.GetComponent<Rigidbody>());
             var off = Snapshot.FellOff(saved, id =>
             {
                 Transform t;
-                // Gone, or another object by now under that id (the name tells).
-                if (!byId.TryGetValue(id, out t) || t == null || t.name != names[id]) return null;
-                return t.IsChildOf(car) || !t.CompareTag("PART") ? (bool?)true : false;
+                bool found = byId.TryGetValue(id, out t) && t != null;
+                return Snapshot.OnCarNow(found, found && t.name == names[id], found && loose(t));
             });
             if (off.Count == 0) yield break;
             var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
@@ -549,25 +549,41 @@ namespace PerkeleRim.Game
             var left = new List<string>();
             foreach (var h in off)
             {
-                if (car == null || (goOn != null && !goOn())) { left.Add("the rest (stopped: Kumpo handed back, or another load)"); break; }
+                if (car == null || (goOn != null && !goOn())) { left.Add("the rest (stopped: Kumpo handed back, something in his hand, or another load)"); break; }
                 var part = byId[h.Id];
                 if (part == null) continue;
+                // Again just before it's tried: one refitted with the part before (a part on it) is on now, one picked up
+                // or hung on the hoist since isn't loose.
+                if (!loose(part))
+                {
+                    if (part.IsChildOf(car)) on++;
+                    else left.Add($"{h.Name} (no longer lying loose)");
+                    continue;
+                }
                 // Its empty place: an Assembly on the car (on again since the part came off; looked up for each part, as
                 // one refitted before may carry the next one's) that wants a part of its name.
                 PlayMakerFSM place = null;
                 foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
-                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && Wanted(f) == part.name) { place = f; break; }
+                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && Wanted(f) == part.name && !HasItsPart(f)) { place = f; break; }
                 var tried = new Try();
                 if (place != null)
                 {
                     // Only this body: not another of its name lying nearer (a spare muffler on a shelf).
                     var only = new Dictionary<string, List<Transform>> { { part.name, new List<Transform> { part } } };
+                    loosened.Clear();
                     foreach (var step in Put(place, pivot, tried, only)) yield return step;
+                    // What the place turned out first to take it (the battery's cable clamps): back in, on or not.
+                    if (loosened.Count > 0)
+                    {
+                        var back = new int[2];
+                        foreach (var step in Turn(new List<Bolt>(loosened), "TIGHTEN", back)) yield return step;
+                        loosened.Clear();
+                    }
                 }
                 if (tried.Outcome != SatsumaBuild.Outcome.On || tried.Part == null)
                 {
                     var body = part != null ? part.GetComponent<Rigidbody>() : null;
-                    bool slotted = body != null && car != null && !part.IsChildOf(car) && toSlot != null && toSlot(body);
+                    bool slotted = body != null && car != null && loose(part) && toSlot != null && toSlot(body);
                     left.Add($"{h.Name} ({(place == null ? "no empty place for it" : tried.Outcome.ToString())}{(slotted ? ", put in the bay instead" : ", left where it lies")})");
                     continue;
                 }
@@ -1583,6 +1599,7 @@ namespace PerkeleRim.Game
         // its clamps turned out before every pass's try and in again by the pass's bolting, and full, counting those as new
         // bolts, would never end early.
         readonly HashSet<int> loosenedFor = new HashSet<int>();
+        readonly List<Bolt> loosened = new List<Bolt>();  // the bolts LoosenFirst turned out (Refit turns them in again)
 
         IEnumerable LoosenFirst(PlayMakerFSM place)
         {
@@ -1600,6 +1617,7 @@ namespace PerkeleRim.Game
                 var stage = f.FsmVariables.FindFsmInt("Stage");
                 if (stage != null) bolts.Add(new Bolt { Screw = f, Stage = stage });
             }
+            loosened.AddRange(bolts.FindAll(b => b.Stage.Value > 0));
             var counts = new int[2];
             foreach (var step in Turn(bolts, "UNTIGHTEN", counts)) yield return step;
             if (place == null) yield break;

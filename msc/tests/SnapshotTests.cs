@@ -139,6 +139,25 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void OnlyALooseBodyOfTheSavedNameFellOff()
+        {
+            // Saved with the engine in, hoisted out since: the block on the hook and the head bolted to it aren't loose.
+            Assert.That(Snapshot.OnCarNow(true, true, false), Is.True);
+            Assert.That(Snapshot.OnCarNow(true, true, true), Is.False);  // the muffler on the floor
+            Assert.That(Snapshot.OnCarNow(false, false, false), Is.Null);  // gone
+            Assert.That(Snapshot.OnCarNow(true, false, true), Is.Null);  // another object under that id now
+            var saved = new List<Snapshot.Hung>
+            {
+                new Snapshot.Hung { Id = 1, Name = "block(Clone)", Tight = true },
+                new Snapshot.Hung { Id = 2, Name = "cylinder head(Clone)", Tight = true },
+                new Snapshot.Hung { Id = 3, Name = "exhaust muffler(Clone)", Tight = true },
+            };
+            var loose = new Dictionary<int, bool> { { 1, false }, { 2, false }, { 3, true } };
+            var off = Snapshot.FellOff(saved, id => Snapshot.OnCarNow(true, true, loose[id]));
+            Assert.That(off.ConvertAll(h => h.Name), Is.EqualTo(new List<string> { "exhaust muffler(Clone)" }));
+        }
+
+        [Test]
         public void NoFuelStaysNoFuel()
         {
             var s = new Snapshot { Key = 1 };

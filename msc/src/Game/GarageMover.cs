@@ -81,13 +81,14 @@ namespace PerkeleRim.Game
             public Quaternion Rotation; // Unity's (the island only moves, never turns)
             public uint Worldspace, Cell;
             public bool Held;           // kinematic by Keep
-            public float GroundSince = float.NaN;  // realtime ground first showed up under it, held at this pose (HeldGround)
+            public readonly GroundWait Ground = new GroundWait();  // ground under it while held at this pose (HeldGround)
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
         }
         readonly Dictionary<Rigidbody, Kept> kept = new Dictionary<Rigidbody, Kept>();
         float nextKeepScan;
         uint keptGeneration;
+        uint bayWorldspace, bayCell;  // the space the last bay request came from (PutOnSlot)
         // The bay tools Keep put back (or away) for the current anchor; any other one ItemLink carries along with the
         // other items (Placed), so a tool Keep hadn't noted yet doesn't stay behind at the old anchor's place.
         readonly HashSet<Rigidbody> placed = new HashSet<Rigidbody>();
@@ -113,6 +114,8 @@ namespace PerkeleRim.Game
             if (pending.Count == 0) since = Time.realtimeSinceStartup;
             pending.Add(r);
             lastBay = r;
+            bayWorldspace = island.Worldspace;  // asked from the bay, so Kumpo is in its space
+            bayCell = island.Cell;
             log($"garage: asked for {What(r.What)} for gen {r.Generation}");
         }
 
@@ -473,6 +476,10 @@ namespace PerkeleRim.Game
         public bool PutOnSlot(Rigidbody body)
         {
             if (!lastBay.HasValue || body == null) return false;
+            // Only a part lying loose (not one bolted to a loose block, nor the block on the hoist's hook), and only with
+            // Kumpo in the bay's space: elsewhere the bay's coordinates land on the wrong island.
+            if (!IsLoosePart(body)) { log($"garage: {body.name} not put in the bay: it isn't lying loose"); return false; }
+            if (island.Worldspace != bayWorldspace || island.Cell != bayCell) { log($"garage: {body.name} not put in the bay: Kumpo isn't in its space"); return false; }
             var r = lastBay.Value;
             var taken = new List<int>();
             foreach (var b in LooseParts(true))
@@ -793,8 +800,7 @@ namespace PerkeleRim.Game
                 // ground has been under it for a while, counted from when it came, not from when the part was held.
                 if (ground.HasValue && k.Held)
                 {
-                    if (float.IsNaN(k.GroundSince)) k.GroundSince = Time.realtimeSinceStartup;
-                    if (!HeldGround.LetGo(true, UnderHall(t.position), RestsOn(t.position, ground.Value), Time.realtimeSinceStartup - k.GroundSince)) continue;
+                    if (!k.Ground.LetGo(true, UnderHall(t.position), RestsOn(t.position, ground.Value), Time.realtimeSinceStartup)) continue;
                 }
                 if (ground.HasValue)
                 {
@@ -803,7 +809,7 @@ namespace PerkeleRim.Game
                         // Let go over the garage onto other ground than it lay on (after HeldGround's wait): said, so a
                         // part or tool that went missing that way shows in the log.
                         if (UnderHall(t.position) && !RestsOn(t.position, ground.Value))
-                            log($"garage: {body.name} let go onto ground {t.position.y - ground.Value.y:0.00} m under it after {Time.realtimeSinceStartup - k.GroundSince:0} s without its own surface, at {t.position}");
+                            log($"garage: {body.name} let go onto ground {t.position.y - ground.Value.y:0.00} m under it after {k.Ground.For(Time.realtimeSinceStartup):0} s without its own surface, at {t.position}");
                         Hold(k, false);
                     }
                     if (!k.Known || !body.isKinematic)
@@ -826,7 +832,7 @@ namespace PerkeleRim.Game
                     if (k.Known) PutBack(k);  // it may have dropped a little: back where it lay
                     Hold(k, true);
                 }
-                else k.GroundSince = float.NaN;  // the ground it had is gone again (a chunk dropped): its wait starts afresh
+                else k.Ground.LetGo(false, false, false, Time.realtimeSinceStartup);  // the ground it had is gone again (a chunk dropped): its wait starts afresh
             }
             foreach (var b in gone) kept.Remove(b);
         }
@@ -856,7 +862,7 @@ namespace PerkeleRim.Game
             k.Known = false;
             k.Stale = false;
             Hold(k, true);
-            k.GroundSince = float.NaN;
+            k.Ground.Restart();
             placed.Add(body);
             log($"garage: the {t.name} ({state}) carried along to the gen {island.Generation} anchor");
             return true;
@@ -879,7 +885,7 @@ namespace PerkeleRim.Game
             k.Body.position = t.position;
             k.Body.rotation = t.rotation;
             Hold(k, true);
-            k.GroundSince = float.NaN;  // a new pose: wait for its surface afresh
+            k.Ground.Restart();  // a new pose: wait for its surface afresh
         }
 
         // Far below the island, held: where the board (and a stand request) finds it.
@@ -906,7 +912,7 @@ namespace PerkeleRim.Game
             // until the surface it lay on is (the terrain far under the garage's floor isn't).
             var ground = findGround(body.transform.position);
             if (!ground.HasValue || (UnderHall(body.transform.position) && !RestsOn(body.transform.position, ground.Value))) Hold(k, true);
-            else if (wasHeld) body.isKinematic = false;
+            else body.isKinematic = false;  // not held: it lies on its ground (a part left kinematic by a refit's hand too)
             return true;
         }
 
@@ -949,7 +955,7 @@ namespace PerkeleRim.Game
 
         static void Hold(Kept k, bool hold)
         {
-            if (hold && !k.Held) k.GroundSince = float.NaN;
+            if (hold && !k.Held) k.Ground.Restart();
             k.Held = hold;
             if (!hold)
             {

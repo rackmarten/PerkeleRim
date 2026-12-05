@@ -328,12 +328,16 @@ namespace PerkeleRim.Game
         System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
         {
             int load = saves.Loads;
-            Func<bool> goOn = () => playing && saves.Loads == load;
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
             float start = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
             {
                 if (saves.Loads != load) yield break;
-                if (Time.realtimeSinceStartup - start > RefitWaitMax) { log("satsuma: refit after the load: Kumpo's hand never came free, not done"); yield break; }
+                if (Time.realtimeSinceStartup - start > RefitWaitMax)
+                {
+                    log($"satsuma: refit after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    yield break;
+                }
                 yield return null;
             }
             satsuma.Find();

@@ -18,4 +18,26 @@ namespace PerkeleRim
         public static bool LetGo(bool ground, bool overHall, bool restsOn, float groundFor) =>
             ground && (!overHall || restsOn || groundFor >= Wait);
     }
+
+    // One held part's wait (GarageMover's Kept): when ground first showed up under it at this pose. Restart when it is
+    // held anew or put back to a new pose; ground gone again starts the wait afresh.
+    public sealed class GroundWait
+    {
+        float since = float.NaN;
+
+        public bool Waiting => !float.IsNaN(since);
+
+        public void Restart() => since = float.NaN;
+
+        // Seconds ground has been under it (0 with none).
+        public float For(float now) => float.IsNaN(since) ? 0f : now - since;
+
+        // Called each time Keep looks at the held part (now: realtime seconds): whether to let it go.
+        public bool LetGo(bool ground, bool overHall, bool restsOn, float now)
+        {
+            if (!ground) { since = float.NaN; return false; }
+            if (float.IsNaN(since)) since = now;
+            return HeldGround.LetGo(true, overHall, restsOn, now - since);
+        }
+    }
 }

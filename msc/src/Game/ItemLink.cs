@@ -192,7 +192,6 @@ namespace PerkeleRim.Game
                 body.rotation = t.rotation;
                 if (KeptRestored != null && KeptRestored(body))
                 {
-                    holding.Remove(body);  // carried this frame maybe: GarageMover decides when it's let go
                     moved++;  // GarageMover keeps it (and holds it for its ground)
                     continue;
                 }
