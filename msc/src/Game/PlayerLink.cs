@@ -86,7 +86,8 @@ namespace PerkeleRim.Game
         VehicleLink van, moped, kekmet, gifu;
         // The Satsuma: drawn from its parts (SatsumaParts) and driven like the others once MSC lets it run (its
         // key, fuel, calls with \, snapshots). It stays in MSC's garage with its parts (LeftAlone) until the
-        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them.
+        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them;
+        // its suspension and body collider tuned for Skyrim's roads (VehicleTune.Satsuma).
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;
@@ -188,7 +189,7 @@ namespace PerkeleRim.Game
             gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, log);
             gifu.ParkHalfSize = new Vector2(1.3f, 4.6f);
             gifu.TankSize = 300f;  // its tank has no MaxCapacity; its cap trigger reads MaxCapacity=300 once its FSM is up
-            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, log);
+            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", VehicleTune.Satsuma, island, ground, log);
             satsuma.LeftAlone = true;
             satsuma.TankPath = SatsumaModel.TankPath;
             satsuma.Petrol = true;

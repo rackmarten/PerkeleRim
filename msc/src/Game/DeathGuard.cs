@@ -147,6 +147,7 @@ namespace PerkeleRim.Game
 
         static bool Prefix(Fsm __instance, FsmEvent fsmEvent)
         {
+            if (fsmEvent != null && fsmEvent.Name == "SAVEGAME") SatsumaHold.Saving();  // also the frame Skyrim takes the player back
             if (!Active || fsmEvent == null || fsmEvent.Name != "DEATH") return true;
             Hit(Wire.DamageCrash, $"DEATH to {__instance.GameObjectName} :: {__instance.Name}");
             // Which of MSC's FSMs take part in a death, for when one of them leaves something half done.
@@ -208,6 +209,7 @@ namespace PerkeleRim.Game
             nextSeatScan = Time.realtimeSinceStartup + SeatScanEvery;
             foreach (var seatJoint in UnityEngine.Object.FindObjectsOfType<Joint>())  // far fewer than transforms; every seat a crash can throw has one
             {
+                SatsumaHold.Seen(seatJoint);
                 var t = seatJoint.transform;
                 if (t.name != "DriverHeadPivot" || t.parent == null || !knownSeats.Add(t)) continue;
                 int pivots = 0;
@@ -232,6 +234,7 @@ namespace PerkeleRim.Game
         // and its Death FSM then throws the driver out (DEATH, the dead body set loose); the pivot
         // is a free body from then on, falling through the island or fighting PutDriversBack every
         // frame. While handed over the joints don't break (CrashSensor charges the hit instead).
+        // The Satsuma's bolted parts are held the same way by SatsumaHold, from the same scan.
         class HeldJoint
         {
             public Joint Joint;
@@ -253,6 +256,7 @@ namespace PerkeleRim.Game
                     held.Joint.breakTorque = held.Torque;
                 }
             heldJoints.Clear();
+            SatsumaHold.Hold(hold, log);
             seats.Clear();
             knownSeats.Clear();
             if (hold) FindNewSeats();
@@ -281,7 +285,7 @@ namespace PerkeleRim.Game
             }
         }
 
-        const float Unbreakable = 1e30f;  // PhysX keeps Mathf.Infinity as float.MaxValue
+        const float Unbreakable = JointHold<Joint>.Unbreakable;
 
         static bool InPlayer(Transform t, Transform seat)
         {
@@ -338,6 +342,7 @@ namespace PerkeleRim.Game
             }
             if (Time.realtimeSinceStartup >= nextSeatScan) FindNewSeats();
             KeepJointsHeld();
+            SatsumaHold.Keep();
             PutDriversBack();
             ResumeNeeds();
             if (death == null)

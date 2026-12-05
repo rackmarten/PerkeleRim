@@ -69,6 +69,11 @@ namespace PerkeleRim.Game
         // stopped by the ground), so it has the moped's soft bumps: a landing doesn't stall it, a
         // crash still does.
         public static readonly Settings Gifu = new Settings { Mass = 1f, CenterDrop = 0.2f, Spring = 1f, Travel = 1f, Grip = 1.3f, SoftBumps = true, LeaveTipUpY = Upright.MaxTiltCos };
+        // The Satsuma, built, caught its underside on Skyrim's roads: its body collider's bottom is lifted as the van's,
+        // so a hump meets the wheels first. MSC's suspension, grip and weight stay: a stiffer, longer suspension (1.15x
+        // to 1.4x the spring, 1.3x to 1.5x the travel, with the progressive springs) had it bouncing with a front wheel
+        // in the air and stuck on a hump of the road north of Whiterun's signpost that MSC's own suspension drives over.
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1f, Travel = 1f, BottomLift = 0.12f };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
