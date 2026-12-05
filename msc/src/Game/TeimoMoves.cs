@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using PerkeleRim.Protocol;
+using UnityEngine;
+
+namespace PerkeleRim.Game
+{
+    // Teimo at his stall moves as MSC's Teimo does (TeimoPose). His model (TeimoModel) has a node per bone,
+    // each carrying the rigid piece of him that bone weighs most on; this plays his own clips on a copy of
+    // his skeleton (a Rig: plain transforms, no FSMs, nothing drawn, so MSC's own Teimo in his shop is left
+    // alone) and sends where its bones are: the till when Kumpo pays, anger at an insult, a gesture now and
+    // then while Kumpo hangs about (TeimoGestures). Between them he stands in the pose he was baked in.
+    public unsafe class TeimoMoves
+    {
+        const float SendEvery = 1f / 30f;  // seconds between poses while a clip plays
+        const float KeepEvery = 1f;        // and while none does and Kumpo is near: Skyrim may have built him anew
+
+        readonly Action<string> log;
+        readonly System.Random random = new System.Random();
+        string[] run;          // the clips playing one after another, null = none
+        float[] lengths;
+        float runStart, runLength;
+        float nextIdle = -1f;
+        float lastSent = -1e9f;
+        uint lastModel;
+        bool force;            // send now: a new model, or the run just ended
+        int sent;
+
+        public TeimoMoves(Action<string> log)
+        {
+            this.log = log;
+        }
+
+        // A copy of his skeleton with his clips: the transforms below his root as he stood when baked.
+        public sealed class Rig
+        {
+            public Transform Root;
+            public Animation Animation;
+            public Transform[] Bones;  // the model's node order
+            Transform[] all;
+            Vector3[] restPosition;
+            Quaternion[] restRotation;
+            Vector3[] restScale;
+
+            public static Rig Build(Transform source, List<Transform> bones, Action<string> log)
+            {
+                Animation clips = null;
+                foreach (var a in source.GetComponentsInChildren<Animation>(true))
+                    if (a[TeimoGestures.CashRegister] != null) clips = a;
+                var holder = new GameObject("PerkeleRim.TeimoRig");
+                UnityEngine.Object.DontDestroyOnLoad(holder);
+                var map = new Dictionary<Transform, Transform>();
+                Copy(source, holder.transform, map);
+                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count] };
+                for (int i = 0; i < bones.Count; i++) rig.Bones[i] = map[bones[i]];
+                if (clips != null)
+                {
+                    rig.Animation = map[clips.transform].gameObject.AddComponent<Animation>();
+                    rig.Animation.playAutomatically = false;
+                    rig.Animation.cullingType = AnimationCullingType.AlwaysAnimate;
+                    foreach (AnimationState s in clips) rig.Animation.AddClip(s.clip, s.name);
+                }
+                rig.all = new Transform[map.Count];
+                map.Values.CopyTo(rig.all, 0);
+                rig.restPosition = new Vector3[rig.all.Length];
+                rig.restRotation = new Quaternion[rig.all.Length];
+                rig.restScale = new Vector3[rig.all.Length];
+                for (int i = 0; i < rig.all.Length; i++)
+                {
+                    rig.restPosition[i] = rig.all[i].localPosition;
+                    rig.restRotation[i] = rig.all[i].localRotation;
+                    rig.restScale[i] = rig.all[i].localScale;
+                }
+                log($"teimo: moves: a copy of his skeleton, {map.Count} transforms, {bones.Count} bones, " +
+                    (clips != null ? $"his clips from {ModelSender.PathBelow(source, clips.transform)}" : "no clips found: he stands still"));
+                return rig;
+            }
+
+            static void Copy(Transform from, Transform parent, Dictionary<Transform, Transform> map)
+            {
+                var t = new GameObject(from.name).transform;
+                t.parent = parent;
+                t.localPosition = from.localPosition;
+                t.localRotation = from.localRotation;
+                t.localScale = from.localScale;
+                map[from] = t;
+                for (int i = 0; i < from.childCount; i++) Copy(from.GetChild(i), t, map);
+            }
+
+            public bool Has(string clip) => Animation != null && Animation[clip] != null;
+            public float Length(string clip) => Has(clip) ? Animation[clip].length : 0f;
+
+            public void Rest()
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] == null) continue;
+                    all[i].localPosition = restPosition[i];
+                    all[i].localRotation = restRotation[i];
+                    all[i].localScale = restScale[i];
+                }
+            }
+
+            // The skeleton at time t of clip, alone (the bones it doesn't move at rest).
+            public void Sample(string clip, float t)
+            {
+                Rest();
+                var state = Has(clip) ? Animation[clip] : null;
+                if (state == null) return;
+                foreach (AnimationState s in Animation) s.enabled = false;
+                state.enabled = true;
+                state.weight = 1f;
+                state.time = t;
+                Animation.Sample();
+                state.enabled = false;
+            }
+        }
+
+        // His clips one after another, from now (TeimoGestures: a line, the till, the spike's "teimo play").
+        public void Play(string[] clips, string why)
+        {
+            var rig = TeimoModel.Rig;
+            if (rig == null || clips == null || clips.Length == 0) return;
+            var keep = new List<string>();
+            var times = new List<float>();
+            foreach (var c in clips)
+                if (rig.Has(c)) { keep.Add(c); times.Add(rig.Length(c)); }
+            if (keep.Count == 0)
+            {
+                log($"teimo: moves: none of {string.Join(", ", clips)} on his skeleton");
+                return;
+            }
+            run = keep.ToArray();
+            lengths = times.ToArray();
+            runStart = Time.time;
+            runLength = 0f;
+            foreach (var l in lengths) runLength += l;
+            log($"teimo: moves: {why}: {string.Join(", ", run)} ({runLength:0.0} s)");
+        }
+
+        // Every LateUpdate. model: the id his model went to Skyrim under (0 = none yet); near: Kumpo is at
+        // the stall (StallGoods), when idle gestures come and his pose is sent now and then.
+        public void Update(Link link, uint model, bool near)
+        {
+            var rig = TeimoModel.Rig;
+            if (rig == null || rig.Root == null || model == 0) return;
+            float now = Time.time;
+            if (model != lastModel)
+            {
+                lastModel = model;
+                force = true;
+                run = null;
+            }
+            if (!near) nextIdle = now + TeimoGestures.IdleWait(random.NextDouble());  // the first one a while after he comes
+            else if (run == null && now >= nextIdle)
+            {
+                Play(TeimoGestures.Idle(random.NextDouble()), "while Kumpo hangs about");
+                nextIdle = now + TeimoGestures.IdleWait(random.NextDouble());
+            }
+            float t = now - runStart;
+            if (run != null && t > runLength)
+            {
+                run = null;
+                force = true;  // back to his stance
+            }
+            if (!force)
+            {
+                if (run != null ? now - lastSent < SendEvery : !near || now - lastSent < KeepEvery) return;
+            }
+            var pose = new TeimoPose { model = model, count = (uint)Math.Min(rig.Bones.Length, (int)Wire.TeimoBoneMax) };
+            float weight = 0f;
+            if (run != null)
+            {
+                weight = TeimoGestures.Weight(t, runLength);
+                float at = t;
+                int i = 0;
+                while (i < run.Length - 1 && at > lengths[i]) { at -= lengths[i]; i++; }
+                rig.Sample(run[i], Mathf.Min(at, lengths[i]));
+            }
+            var moved = new Vector3[pose.count];
+            var turned = new Quaternion[pose.count];
+            for (int i = 0; i < pose.count; i++)
+            {
+                var b = rig.Bones[i];
+                if (b == null) continue;
+                var m = TeimoModel.BonePose(rig.Root, b);
+                moved[i] = m.GetColumn(3);
+                turned[i] = Quaternion.Inverse(rig.Root.rotation) * b.rotation;
+            }
+            if (weight < 1f)
+            {
+                rig.Rest();
+                for (int i = 0; i < pose.count; i++)
+                {
+                    var b = rig.Bones[i];
+                    if (b == null) continue;
+                    var restAt = (Vector3)TeimoModel.BonePose(rig.Root, b).GetColumn(3);
+                    var restTurn = Quaternion.Inverse(rig.Root.rotation) * b.rotation;
+                    moved[i] = Vector3.Lerp(restAt, moved[i], weight);
+                    turned[i] = Quaternion.Slerp(restTurn, turned[i], weight);
+                }
+            }
+            for (int i = 0; i < pose.count; i++)
+            {
+                var at = Coords.UnityToSkyrim(new Vec3(moved[i].x, moved[i].y, moved[i].z));
+                var q = Coords.UnityToSkyrim(new Quat(turned[i].x, turned[i].y, turned[i].z, turned[i].w));
+                var bone = new TeimoBone();
+                bone.translation[0] = at.x;
+                bone.translation[1] = at.y;
+                bone.translation[2] = at.z + TeimoModel.Lift;
+                bone.rotation[0] = q.x;
+                bone.rotation[1] = q.y;
+                bone.rotation[2] = q.z;
+                bone.rotation[3] = q.w;
+                pose.Set(i, bone);
+            }
+            var payload = new byte[sizeof(TeimoPose)];
+            fixed (byte* p = payload) *(TeimoPose*)p = pose;
+            if (!link.Send(MessageType.TeimoPose, payload, payload.Length)) return;  // the ring is full: next frame
+            lastSent = now;
+            force = false;
+            if (++sent == 1) log($"teimo: moves: his first pose sent ({pose.count} bones, model {model:X8})");
+        }
+    }
+}

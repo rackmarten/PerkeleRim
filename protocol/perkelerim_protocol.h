@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 62;
+    inline constexpr std::uint32_t kProtocolVersion = 63;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -482,6 +482,7 @@ namespace PerkeleRim::Protocol
         GarageDone = 41,       // MSC -> Skyrim
         PartState = 42,        // MSC -> Skyrim (v58)
         ToolState = 43,        // MSC -> Skyrim (v61)
+        TeimoPose = 44,        // MSC -> Skyrim (v63)
     };
 
     struct MessageHeader
@@ -976,6 +977,28 @@ namespace PerkeleRim::Protocol
         float         tightnessFull; // BoltCheck.BoltedYES: hooked from there; 0 on the jack
     };
 
+    // TeimoPose (v63): Teimo at his stall moves as MSC's Teimo does (msc/src/Game/TeimoMoves.cs): his model
+    // (PerkeleRim.Teimo, ModelChunk) has a node per bone of MSC's skeleton, each with the part of his skinned
+    // meshes it carries most, and this poses them: MSC plays his own clips (the till when Kumpo pays, anger at
+    // an insult, a gesture now and then) on a copy of his skeleton. Each bone's translation (units) and rotation
+    // (x, y, z, w) relative to his model's root, Skyrim axes, in his model's node order; model is the ModelChunk
+    // model they belong to (Skyrim ignores a pose for another one). Sent while a clip plays or blends, and once
+    // a second besides. The nodes' rest pose (ModelNode) is his pose with no clip playing.
+    inline constexpr std::uint32_t kTeimoBoneMax = 32;  // TeimoPose.bones
+
+    struct TeimoBone
+    {
+        float translation[3];
+        float rotation[4];
+    };
+
+    struct TeimoPose
+    {
+        std::uint32_t model;  // ModelChunk.model
+        std::uint32_t count;  // <= kTeimoBoneMax
+        TeimoBone     bones[kTeimoBoneMax];
+    };
+
     // Shopping at Teimo's stall (v52, protocol/cpp/teimo_shop.h, msc/src/Link/StallShop.cs): the
     // stall's goods are MSC's own shop goods, set out on MSC's island where the stall stands. Kumpo
     // carries them to the counter with MSC's hand, pays Teimo (E on him) in MSC's money, which is
@@ -1389,6 +1412,8 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(PartState, length) == 40);
     static_assert(offsetof(PartState, name) == 44);
     static_assert(sizeof(ToolState) == 52);
+    static_assert(sizeof(TeimoBone) == 28);
+    static_assert(sizeof(TeimoPose) == 904);
     static_assert(offsetof(ToolState, flags) == 4);
     static_assert(offsetof(ToolState, generation) == 8);
     static_assert(offsetof(ToolState, position) == 12);

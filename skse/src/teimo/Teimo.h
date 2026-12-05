@@ -32,6 +32,9 @@ namespace PerkeleRim::Teimo
     // MSC's TeimoShop: what lies on his counter, a payment, money short, goods carried off.
     void OnShop(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size);
 
+    // MSC's TeimoPose: where his bones stand as MSC's Teimo moves (put on his model at the next Draw).
+    void OnPose(const std::uint8_t* a_data, std::uint32_t a_size);
+
     bool IsTeimo(const RE::TESObjectREFR* a_ref);
 
     // Combat's events while MSC has the player: a_target was punched, hit by something thrown or
@@ -77,6 +80,8 @@ namespace PerkeleRim::Teimo
         std::uint32_t hits = 0;        // punches and throws that reached him since the game loaded
         bool          fighting = false;  // in combat (a fight he runs from counts)
         RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
+        std::uint32_t poses = 0;       // MSC's poses put on his bones since the game loaded
+        float         moved = 0.0f;    // units his farthest bone stood from its built place in the last pose
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is

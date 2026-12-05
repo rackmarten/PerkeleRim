@@ -17,6 +17,7 @@ namespace PerkeleRim.Game
         readonly Action<string> log;
         AudioSource source;
         AudioSource till;  // the stall's till sounds (MSC's Store group), beside his lines
+        public TeimoMoves Moves;  // his body with his lines and the till (PlayerLink sets it)
 
         public TeimoVoice(Island island, Action<string> log)
         {
@@ -48,6 +49,7 @@ namespace PerkeleRim.Game
             if (source == null) source = MakeSource("PerkeleRim.TeimoVoice");
             float meters;
             bool placed = Play(source, clip, skyrim, out meters);
+            if (Moves != null) Moves.Play(TeimoGestures.ForLine(name), "with his line " + name);
             log($"teimo: says {name} ({clip.name}, {clip.length:0.0} s){(placed ? $", {meters:0.0} m from the player" : ", in 2D")}");
         }
 
@@ -64,6 +66,7 @@ namespace PerkeleRim.Game
             if (till == null) till = MakeSource("PerkeleRim.TeimoTill");
             float unused;
             Play(till, clip, skyrim, out unused);
+            if (Moves != null) Moves.Play(TeimoGestures.ForTill(name), "at his till");
         }
 
         static AudioSource MakeSource(string name)

@@ -1239,7 +1239,7 @@ namespace PerkeleRim.Spike
                         else if (words.Length > 1 && words[1].ToLower() == "again") sender.ModelsAgain(words.Length > 2 && words[2].ToLower() == "cold");
                         else SpikeLog.Write("cmd: models again [cold]");
                         break;
-                    case "teimo":  // "teimo" lists every Teimo MSC has and what he's made of; "teimo pose idle 0.5" bakes him from that clip and time again; "teimo say paivaa1" plays a line
+                    case "teimo":  // "teimo" lists every Teimo MSC has and what he's made of; "teimo pose idle 0.5" bakes him from that clip and time again; "teimo say paivaa1" plays a line; "teimo play teimo_cash_register" plays his clips at the stall
                         if (words.Length > 2 && words[1].ToLower() == "pose")
                         {
                             PerkeleRim.Game.TeimoModel.PoseClip = words[2] == "-" ? "" : words[2];
@@ -1250,6 +1250,12 @@ namespace PerkeleRim.Spike
                         {
                             var talker = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                             if (talker != null) talker.TeimoSay(words[2]);
+                            else SpikeLog.Write("cmd: no PlayerLink");
+                        }
+                        else if (words.Length > 2 && words[1].ToLower() == "play")
+                        {
+                            var mover = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                            if (mover != null) { var clips = new string[words.Length - 2]; Array.Copy(words, 2, clips, 0, clips.Length); mover.TeimoMoves.Play(clips, "asked"); }
                             else SpikeLog.Write("cmd: no PlayerLink");
                         }
                         else PerkeleRim.Game.TeimoModel.Dump(SpikeLog.Write);
