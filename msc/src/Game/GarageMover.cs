@@ -88,6 +88,9 @@ namespace PerkeleRim.Game
         readonly Dictionary<Rigidbody, Kept> kept = new Dictionary<Rigidbody, Kept>();
         float nextKeepScan;
         uint keptGeneration;
+        // The bay tools Keep put back (or away) for the current anchor; any other one ItemLink carries along with the
+        // other items (Placed), so a tool Keep hadn't noted yet doesn't stay behind at the old anchor's place.
+        readonly HashSet<Rigidbody> placed = new HashSet<Rigidbody>();
 
         public GarageMover(Island island, Func<Vector3, Vector3?> findGround, Func<VehicleLink> satsuma, Func<VehicleLink[]> vehicles, Func<Transform> player, Action<string> log)
         {
@@ -729,7 +732,11 @@ namespace PerkeleRim.Game
             }
             var gone = new List<Rigidbody>();
             bool newAnchor = playing && island.HasAnchor && island.Generation != keptGeneration;
-            if (newAnchor) keptGeneration = island.Generation;
+            if (newAnchor)
+            {
+                keptGeneration = island.Generation;
+                placed.Clear();
+            }
             int slice = Time.frameCount % KeepSlices, n = 0;
             foreach (var k in kept.Values)
             {
@@ -771,8 +778,10 @@ namespace PerkeleRim.Game
                 {
                     // Where MSC's own save had it, for an anchor long gone: out of the way until laid out.
                     if (!k.Away) PutAway(k);
+                    if (newAnchor) placed.Add(body);
                     continue;
                 }
+                if (newAnchor && (k.Known || k.Away)) placed.Add(body);
                 if (newAnchor && k.Known) { PutBack(k); continue; }
                 if (k.Away) continue;
                 // Its ground: a moving part every frame, one lying still (or held) every KeepSlices frames.
@@ -820,6 +829,24 @@ namespace PerkeleRim.Game
                 else k.GroundSince = float.NaN;  // the ground it had is gone again (a chunk dropped): its wait starts afresh
             }
             foreach (var b in gone) kept.Remove(b);
+        }
+
+        // ItemLink.Carry, on a new anchor (after Keep, the same frame): whether Keep put this bay tool (or the tool it
+        // hangs from, the hoist's hook) back where it lay, so it isn't carried too. One it doesn't (not noted yet: just
+        // put on its spot, dropped from Kumpo's hand, held waiting for its surface) is carried with the other items, and said.
+        public bool Placed(Transform t)
+        {
+            var top = t;
+            while (top.parent != null && top.parent != top.root) top = top.parent;
+            var body = top.GetComponent<Rigidbody>();
+            if (body != null && placed.Contains(body)) return true;
+            if (top == t)
+            {
+                Kept k;
+                string state = body != null && kept.TryGetValue(body, out k) ? (k.Held ? "held, not noted yet" : "not noted yet") : "not kept";
+                log($"garage: the {t.name} ({state}) carried along to the gen {island.Generation} anchor");
+            }
+            return false;
         }
 
         // Back to its noted pose on the current island, held until its ground is there; in another
