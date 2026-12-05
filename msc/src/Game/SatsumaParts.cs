@@ -497,8 +497,7 @@ namespace PerkeleRim.Game
             {
                 var t = body.transform;
                 if (body == own || t.GetComponent<Joint>() == null || !IsPartObject(t)) continue;
-                var bolts = new List<Bolt>();
-                AddBolts(t, null, bolts);
+                var bolts = OwnBolts(t);
                 bool tight = bolts.Count > 0;
                 foreach (var b in bolts) if (b.Stage.Value < 8) tight = false;
                 list.Add(new Snapshot.Hung { Id = t.GetInstanceID(), Name = t.name, Tight = tight });
@@ -506,56 +505,76 @@ namespace PerkeleRim.Game
             return list;
         }
 
-        // After a Skyrim load (SaveSync): the parts that were hung on the car at the save and lie loose now (their joint
-        // broke since, and MSC doesn't go back with Skyrim's load) go on again through their place's own Assembly, as
-        // "fit" puts one on, the very same body; the ones bolted up then get their bolts turned all the way in again.
-        public IEnumerator Refit(List<Snapshot.Hung> saved)
+        // A part's own bolts: not those of a part hung on it (a mudflap on a fender), which go with that part.
+        static List<Bolt> OwnBolts(Transform part)
         {
-            probing = false;
-            return Building(RefitSteps(saved));
+            var bolts = new List<Bolt>();
+            AddBolts(part, null, bolts);
+            bolts.RemoveAll(b => b.Screw == null || Owner(b.Screw.transform, part) != part);
+            return bolts;
         }
 
-        IEnumerator RefitSteps(List<Snapshot.Hung> saved)
+        // After a Skyrim load (SaveSync): the parts that were hung on the car at the save and lie loose now (their joint
+        // broke since, and MSC doesn't go back with Skyrim's load) go on again through their place's own Assembly, as
+        // "fit" puts one on, the very same body; the ones bolted up then get their bolts turned all the way in again. One
+        // MSC won't take goes onto its slot in the bay (toSlot, GarageMover.PutOnSlot) rather than lying where it fell.
+        // goOn: checked before each part (MSC still has Kumpo, no newer load came); false stops the refit there.
+        public IEnumerator Refit(List<Snapshot.Hung> saved, Func<Rigidbody, bool> toSlot, Func<bool> goOn)
+        {
+            probing = false;
+            return Building(RefitSteps(saved, toSlot, goOn));
+        }
+
+        IEnumerator RefitSteps(List<Snapshot.Hung> saved, Func<Rigidbody, bool> toSlot, Func<bool> goOn)
         {
             if (car == null) { log("satsuma: refit: no Satsuma"); yield break; }
             var byId = new Dictionary<int, Transform>();
             foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
                 byId[body.transform.GetInstanceID()] = body.transform;
+            var names = new Dictionary<int, string>();
+            foreach (var h in saved) names[h.Id] = h.Name;
             var off = Snapshot.FellOff(saved, id =>
             {
                 Transform t;
-                if (!byId.TryGetValue(id, out t) || t == null) return null;
+                // Gone, or another object by now under that id (the name tells).
+                if (!byId.TryGetValue(id, out t) || t == null || t.name != names[id]) return null;
                 return t.IsChildOf(car) || !t.CompareTag("PART") ? (bool?)true : false;
             });
             if (off.Count == 0) yield break;
             var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
             var pivot = pivotVar != null && pivotVar.Value != null ? pivotVar.Value.transform : null;
             if (pivot == null) { log("satsuma: refit: no ItemPivot"); yield break; }
-            // Its empty place: an Assembly on the car, on again since the part came off, that wants a part of its name.
-            var places = new List<PlayMakerFSM>();
-            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
-                if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name)) places.Add(f);
             loosenedFor.Clear();
             int on = 0;
             var left = new List<string>();
             foreach (var h in off)
             {
+                if (car == null || (goOn != null && !goOn())) { left.Add("the rest (stopped: Kumpo handed back, or another load)"); break; }
                 var part = byId[h.Id];
+                if (part == null) continue;
+                // Its empty place: an Assembly on the car (on again since the part came off; looked up for each part, as
+                // one refitted before may carry the next one's) that wants a part of its name.
                 PlayMakerFSM place = null;
-                foreach (var f in places)
-                    if (f != null && f.gameObject.activeInHierarchy && Wanted(f) == part.name) { place = f; break; }
-                if (place == null) { left.Add($"{part.name} (no empty place for it)"); continue; }
-                // Only this body: not another of its name lying nearer (a spare muffler on a shelf).
-                var only = new Dictionary<string, List<Transform>> { { part.name, new List<Transform> { part } } };
+                foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
+                    if (f.FsmName == "Assembly" && !SatsumaModel.IsAftermarketChoice(f.name) && Wanted(f) == part.name) { place = f; break; }
                 var tried = new Try();
-                foreach (var step in Put(place, pivot, tried, only)) yield return step;
-                if (tried.Outcome != SatsumaBuild.Outcome.On || tried.Part == null) { left.Add($"{part.name} ({tried.Outcome})"); continue; }
+                if (place != null)
+                {
+                    // Only this body: not another of its name lying nearer (a spare muffler on a shelf).
+                    var only = new Dictionary<string, List<Transform>> { { part.name, new List<Transform> { part } } };
+                    foreach (var step in Put(place, pivot, tried, only)) yield return step;
+                }
+                if (tried.Outcome != SatsumaBuild.Outcome.On || tried.Part == null)
+                {
+                    var body = part != null ? part.GetComponent<Rigidbody>() : null;
+                    bool slotted = body != null && car != null && !part.IsChildOf(car) && toSlot != null && toSlot(body);
+                    left.Add($"{h.Name} ({(place == null ? "no empty place for it" : tried.Outcome.ToString())}{(slotted ? ", put in the bay instead" : ", left where it lies")})");
+                    continue;
+                }
                 on++;
                 if (!h.Tight) continue;
-                var bolts = new List<Bolt>();
-                AddBolts(tried.Part, null, bolts);
                 var counts = new int[2];
-                foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
+                foreach (var step in Turn(OwnBolts(tried.Part), "TIGHTEN", counts)) yield return step;
             }
             log($"satsuma: refit after the load: {on} of {off.Count} parts that came off since the save back on" +
                 (left.Count > 0 ? ", not: " + string.Join(", ", left.ToArray()) : ""));

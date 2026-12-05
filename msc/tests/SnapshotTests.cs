@@ -102,12 +102,13 @@ namespace PerkeleRim.Tests
             Assert.That(s.Items[0].Bottles, Is.EqualTo(18));
             Assert.That(s.Items[1].Bottles, Is.EqualTo(-1));
             Assert.That(s.HungParts, Is.Empty);
+            Assert.That(s.Run, Is.Empty);  // an older snapshot: no run, so no refit
         }
 
         [Test]
         public void HungPartsKeepTheirIdNameAndTightness()
         {
-            var s = new Snapshot { Key = 1, World = true };
+            var s = new Snapshot { Key = 1, World = true, Run = "5f2e" };
             s.HungParts.Add(new Snapshot.Hung { Id = -4242, Name = "exhaust muffler(Clone)", Tight = true });
             s.HungParts.Add(new Snapshot.Hung { Id = 99, Name = "door left(Clone)" });
             var w = new StringWriter();
@@ -118,6 +119,7 @@ namespace PerkeleRim.Tests
             Assert.That(loaded.HungParts[0].Name, Is.EqualTo("exhaust muffler(Clone)"));
             Assert.That(loaded.HungParts[0].Tight, Is.True);
             Assert.That(loaded.HungParts[1].Tight, Is.False);
+            Assert.That(loaded.Run, Is.EqualTo("5f2e"));
         }
 
         [Test]

@@ -318,18 +318,37 @@ namespace PerkeleRim.Game
         public void DumpItems() => items.Dump();
         public void DumpParts(string word) => parts.Dump(word);
 
-        // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
-        // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
         // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
-        // items have had a moment on the new island; after a build that is still running (it would take the hand).
+        // items have had a moment on the new island, MSC has Kumpo and his hand is empty (the refit holds each part in it),
+        // and no build is running (it would take the hand). Dropped when another load comes meanwhile (its own refit
+        // follows), and stopped between parts once Kumpo is handed back or another load comes.
+        const float RefitWaitMax = 120f;
+
         System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
         {
-            for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until || satsumaParts.Busy; ) yield return null;
+            int load = saves.Loads;
+            Func<bool> goOn = () => playing && saves.Loads == load;
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
+            {
+                if (saves.Loads != load) yield break;
+                if (Time.realtimeSinceStartup - start > RefitWaitMax) { log("satsuma: refit after the load: Kumpo's hand never came free, not done"); yield break; }
+                yield return null;
+            }
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
-            var steps = satsumaParts.Refit(hung);
+            var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
             while (steps.MoveNext()) yield return steps.Current;
         }
+
+        static bool HandHolds()
+        {
+            var pivot = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
+            return pivot != null && pivot.Value != null && pivot.Value.transform.childCount > 0;
+        }
+
+        // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
+        // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
 
         public void FitParts(string[] triggers)
         {

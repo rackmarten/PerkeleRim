@@ -5,7 +5,7 @@
 // a chunk before the one with the floor tile or the shelf's board. The keeper waits for the surface each lay on, but in a
 // playtest the wait had run out long before (it counted from when they were held, minutes earlier, as Kumpo drove away and
 // back), so they fell on the first ground that came. Away here is about 230 m along the road (where the playtest's island
-// was anchored); back is MSC's own `goto` onto the spanner set, so the island keeps its anchor as it did for the van.
+// was anchored); back is MSC's own `goto` onto the floor jack, beside the car (not onto the spanner set it checks), so the island keeps its anchor as it did for the van.
 // Runs in any order in a session: its start strips the Satsuma and sends every part home. Leaves the car stripped.
 {
   "name": "held-parts-return",
@@ -38,7 +38,7 @@
     {"label": "longer than the keeper waits for a surface (HeldGround.Wait, 20 s)", "cmd": "wait", "seconds": 40},
 
     // Back on the same island: the garage's chunks come in again around him.
-    {"label": "back in the garage, on the same island (MSC's goto onto the spanner set)", "cmd": "pr.send", "line": "goto spanner set(itemx)"},
+    {"label": "back in the garage, on the same island (MSC's goto onto the floor jack)", "cmd": "pr.send", "line": "goto floor jack(itemx)"},
     {"label": "the garage's chunks in, and the keeper's wait for each part's surface over", "cmd": "wait", "seconds": 35},
     {"label": "every part still on its slot, the spanner set on its spot (not under the floor)", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
     {"label": "the bay after", "cmd": "screenshot", "name": "bay-after", "camera": "orbit pr.bay: yaw=200 distance=900 pitch=20"},

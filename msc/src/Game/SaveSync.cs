@@ -79,6 +79,12 @@ namespace PerkeleRim.Game
         // joint broke after the save lay on the floor where it fell.
         public Func<System.Collections.Generic.List<Snapshot.Hung>> CaptureHung;
         public Action<System.Collections.Generic.List<Snapshot.Hung>> Refit;
+
+        // This MSC run: hung parts are known by Unity instance id, which another run may give to another object.
+        static readonly string Run = Guid.NewGuid().ToString("N");
+
+        // Counts the loads that came: a refit still waiting from an earlier one is dropped.
+        public int Loads { get; private set; }
         uint pendingAfter;     // island generation when the load came; applied on a newer one
         float pendingUntil;
 
@@ -128,6 +134,7 @@ namespace PerkeleRim.Game
                 }
                 s.Items.AddRange(items.Capture(who));
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
+                s.Run = Run;
             }
             try
             {
@@ -141,6 +148,7 @@ namespace PerkeleRim.Game
         public void Load(ulong key, string folder)
         {
             waiting = null;  // a newer load replaces one still waiting
+            Loads++;
             var s = Snapshot.Load(folder);
             if (s == null || s.Key != key)
             {
@@ -216,7 +224,11 @@ namespace PerkeleRim.Game
                     v.Restore(b);
                 }
             items.Restore(s.Items, who);
-            if (Refit != null && s.HungParts.Count > 0) Refit(s.HungParts);
+            if (Refit != null && s.HungParts.Count > 0)
+            {
+                if (s.Run == Run) Refit(s.HungParts);
+                else log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run: left as they are");
+            }
         }
 
         static void CaptureGlobals(Snapshot s)

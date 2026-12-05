@@ -81,6 +81,7 @@ namespace PerkeleRim
         public readonly List<Body> Vehicles = new List<Body>();
         public readonly List<Body> Items = new List<Body>();
         public readonly List<Hung> HungParts = new List<Hung>();
+        public string Run = "";  // the MSC run that took it (SaveSync): instance ids only hold within one
 
         // ---- Message payload ----
 
@@ -111,13 +112,14 @@ namespace PerkeleRim
 
         // ---- Text ----
         // One record per line, tab separated (names have spaces): a header, "key", "world", then
-        // "global", "fsm", "vehicle", "item" and "hung" lines. Unknown lines are skipped.
+        // "global", "fsm", "vehicle", "item" and "hung" lines, and "run" (which MSC run took it). Unknown lines are skipped.
 
         public void Write(TextWriter w)
         {
             w.WriteLine(Header);
             w.WriteLine("key\t" + Key.ToString("X16"));
             w.WriteLine("world\t" + (World ? "1" : "0"));
+            if (Run.Length > 0) w.WriteLine("run\t" + Run);
             foreach (var g in Globals)
                 w.WriteLine("global\t" + g.Kind + "\t" + g.Name + "\t" + Num(g.Value));
             foreach (var v in Fsms)
@@ -149,6 +151,9 @@ namespace PerkeleRim
                             break;
                         case "world":
                             s.World = f[1] == "1";
+                            break;
+                        case "run":
+                            s.Run = f[1];
                             break;
                         case "global":
                             if (f.Length >= 4 && f[1].Length == 1)
