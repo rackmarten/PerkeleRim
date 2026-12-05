@@ -117,6 +117,27 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void AStockBuildLeavesTheExtrasOff()
+        {
+            foreach (var t in new[] { "trigger_xmas_lights", "trigger_seat_cover1", "trigger_amplifier", "trigger_subwoofer_left", "trigger_racing_harness",
+                         "trigger_extinguisher_holder", "trigger_n2o_holder", "trigger_black_wrap", "trigger_window_grille", "trigger_spoiler",
+                         "trigger_rear_spoiler", "trigger_flare_fl", "trigger_sideskirt_l", "trigger_turbo", "trigger_tachometer1",
+                         "trigger_extra_gauges", "trigger_fuel_mix_gauge", "trigger_dash_cover", "trigger_wheel_cover", "trigger_radar_buster" })
+            {
+                Assert.That(SatsumaModel.IsExtra(t), t);
+                Assert.That(SatsumaModel.NotStock(t), t);
+            }
+            // The stock car's own places, the ones "satsuma full" fitted in the playtest among them.
+            foreach (var t in new[] { "trigger_seat_driver", "trigger_seat_rear", "trigger_dashboard", "trigger_meters", "trigger_radio", "trigger_clock",
+                         "trigger_hubcap", "trigger_mudflap_fl", "trigger_fur_dices", "trigger_headlight_left", "trigger_steering_wheel",
+                         "trigger_alternator belt", "trigger_sparkplug1", "trigger_panel_stock", "trigger_regplate_front", "TriggerWheelFL_New",
+                         "trigger_exhaust_muffler", "trigger_wishbone_fl" })
+                Assert.That(SatsumaModel.NotStock(t), Is.False, t);
+            Assert.That(SatsumaModel.NotStock("trigger_carburator_racing"), "an aftermarket choice too");
+            Assert.That(SatsumaModel.IsExtra(null), Is.False);
+        }
+
+        [Test]
         public void BoltsAreBoltsNotAFillerCapsThread()
         {
             Assert.That(SatsumaModel.IsBolt("BoltPM"));
