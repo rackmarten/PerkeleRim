@@ -8,7 +8,7 @@ namespace PerkeleRim
     // the tests cover it; T is the joint.
     //
     // The Satsuma's parts hang on the car by joints whose break force MSC sets from their bolts (BoltCheck: Tightness
-    // x 100 at BoltedYES). Skyrim's roads are rougher than MSC's, and a built Satsuma shook its parts off on every
+    // x 1000 at BoltedYES: a door at 32 breaks at 32000). Skyrim's roads are rougher than MSC's, and a built Satsuma shook its parts off on every
     // bump: a part with every bolt all the way in is held, one with a bolt even partly out keeps MSC's break force
     // and still comes off on a hard hit, as in MSC.
     public sealed class JointHold<T> where T : class
@@ -94,6 +94,10 @@ namespace PerkeleRim
             torque = e.Torque;
             return Change.LetGo;
         }
+
+        // What a released joint gets: MSC's value as last seen, unless MSC has set its own since (under Unbreakable:
+        // a bolt turned in the frame the hold ends), which stays.
+        public static float Back(float now, float wanted) => now < Unbreakable ? now : wanted;
 
         // A joint gone (its part taken off): forgotten, nothing to put back.
         public void Forget(T joint)

@@ -29,6 +29,7 @@ namespace PerkeleRim.Game
             public bool Air;          // lands its jumps while ridden (AirAssist)
             public bool SoftBumps;    // small bumps make no crash sound and never stall the engine (Bumps)
             public float LeaveTipUpY; // the rider may get off while its up axis y is under this, or at a walking pace (Leaving), 0 = MSC's rule
+            public bool WhilePlaying; // its collider bottom and depenetration go back to MSC's while Skyrim has the player (Pause)
         }
 
         // A vehicle sunk into the island is pushed out by the physics at whatever speed it takes: the
@@ -73,7 +74,7 @@ namespace PerkeleRim.Game
         // so a hump meets the wheels first. MSC's suspension, grip and weight stay: a stiffer, longer suspension (1.15x
         // to 1.4x the spring, 1.3x to 1.5x the travel, with the progressive springs) had it bouncing with a front wheel
         // in the air and stuck on a hump of the road north of Whiterun's signpost that MSC's own suspension drives over.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1f, Travel = 1f, BottomLift = 0.12f };
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1f, Travel = 1f, BottomLift = 0.12f, WhilePlaying = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
@@ -94,6 +95,15 @@ namespace PerkeleRim.Game
         int guardLogs;
         PlayMakerFSM starter, driveTrigger;
         float tuneAt, nextWatch;
+        float depenetration0;  // the body's maxDepenetrationVelocity as MSC had it
+        // Each lifted collider as MSC had it, for Pause: a box's center and size, a mesh collider's own mesh.
+        sealed class Lifted
+        {
+            public Collider Collider;
+            public Vector3 Center, Size;
+            public Mesh Mesh, Made;  // MSC's mesh, and the lifted copy (freed by Pause)
+        }
+        readonly System.Collections.Generic.List<Lifted> lifted = new System.Collections.Generic.List<Lifted>();
         bool tuned;
         float mass0, tunedMass;
         float power0, tunedPower;  // Drivetrain.powerMultiplier as MSC had it and as tuned, 0 = not tuned
@@ -112,7 +122,12 @@ namespace PerkeleRim.Game
             this.car = car;
             this.body = body;
             tuned = false;
-            if (body != null) body.maxDepenetrationVelocity = MaxDepenetration;
+            if (body != null)
+            {
+                depenetration0 = body.maxDepenetrationVelocity;
+                body.maxDepenetrationVelocity = MaxDepenetration;
+            }
+            lifted.Clear();
             probe = car.GetComponent<ContactProbe>();
             if (probe == null) probe = car.gameObject.AddComponent<ContactProbe>();
             springs = car.GetComponent<ProgressiveSprings>();
@@ -256,6 +271,7 @@ namespace PerkeleRim.Game
             mass0 = body.mass;
             tunedMass = mass0 * settings.Mass;
             body.mass = tunedMass;
+            if (settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;
             if (settings.BottomLift > 0) LiftBottom();
             var center0 = body.centerOfMass;
             tunedCenter = center0 - Vector3.up * settings.CenterDrop;
@@ -314,6 +330,46 @@ namespace PerkeleRim.Game
 
         // Moves the bottom of the body colliders up by BottomLift (in the car's space), the top stays.
         // A box gets shorter; a mesh has the vertices below the new bottom moved up to it.
+        // Skyrim took the player back (the vehicle isn't on the island for it now): a WhilePlaying vehicle's colliders
+        // and depenetration go back to MSC's, so MSC's own play (the Satsuma on a jack, a bare shell on the floor) has
+        // them as MSC made them; tuned again a second after the next handover. Mass, suspension and the rest stay.
+        public void Pause()
+        {
+            if (!settings.WhilePlaying || !tuned) return;
+            tuned = false;
+            tuneAt = float.MaxValue;
+            if (body != null) body.maxDepenetrationVelocity = depenetration0;
+            int back = 0;
+            foreach (var l in lifted)
+            {
+                if (l.Collider == null) continue;
+                var box = l.Collider as BoxCollider;
+                var mesh = l.Collider as MeshCollider;
+                if (box != null) { box.center = l.Center; box.size = l.Size; }
+                else if (mesh != null)
+                {
+                    mesh.sharedMesh = null;
+                    mesh.sharedMesh = l.Mesh;
+                    if (l.Made != null) UnityEngine.Object.Destroy(l.Made);
+                }
+                back++;
+            }
+            string meshes = "";
+            foreach (var l in lifted)
+            {
+                var mesh = l.Collider as MeshCollider;
+                if (mesh != null) meshes += $", {mesh.name} {(mesh.sharedMesh != null ? mesh.sharedMesh.name : "NO MESH")}";
+            }
+            log($"vehicle tune: {name} Skyrim has the player: {back} collider bottoms and depenetration back as MSC has them{meshes}");
+            lifted.Clear();
+        }
+
+        // The next frame on the island after Pause: tuned again after TuneDelay.
+        public void Resume()
+        {
+            if (settings.WhilePlaying && !tuned && tuneAt == float.MaxValue) tuneAt = Time.realtimeSinceStartup + TuneDelay;
+        }
+
         void LiftBottom()
         {
             foreach (var c in car.GetComponentsInChildren<Collider>(true))
@@ -328,6 +384,7 @@ namespace PerkeleRim.Game
                     float scale = Mathf.Abs(t.lossyScale.y / car.lossyScale.y);
                     float lift = Mathf.Min(settings.BottomLift / Mathf.Max(scale, 1e-4f), box.size.y * 0.5f);
                     box.center += Vector3.up * lift * 0.5f;
+                    lifted.Add(new Lifted { Collider = c, Center = box.center, Size = box.size });
                     box.size -= Vector3.up * lift;
                     log($"vehicle tune: {name} {c.name} box bottom up {lift * scale:0.00} m");
                 }
@@ -352,11 +409,12 @@ namespace PerkeleRim.Game
                             v[i] = t.InverseTransformPoint(car.TransformPoint(inCar[i]));
                             moved++;
                         }
-                    var lifted = UnityEngine.Object.Instantiate(mesh.sharedMesh);
-                    lifted.vertices = v;
-                    lifted.RecalculateBounds();
+                    var liftedMesh = UnityEngine.Object.Instantiate(mesh.sharedMesh);
+                    liftedMesh.vertices = v;
+                    liftedMesh.RecalculateBounds();
+                    lifted.Add(new Lifted { Collider = c, Mesh = mesh.sharedMesh, Made = liftedMesh });
                     mesh.sharedMesh = null;  // makes PhysX cook the new mesh
-                    mesh.sharedMesh = lifted;
+                    mesh.sharedMesh = liftedMesh;
                     log($"vehicle tune: {name} {c.name} mesh bottom {bottom:0.00} -> {floor:0.00} m in the car, {moved}/{v.Length} vertices moved{(mesh.convex ? "" : ", not convex")}");
                 }
                 else log($"vehicle tune: {name} {c.name} is a {c.GetType().Name}, bottom left alone");

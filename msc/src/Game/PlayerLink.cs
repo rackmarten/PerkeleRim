@@ -86,8 +86,8 @@ namespace PerkeleRim.Game
         VehicleLink van, moped, kekmet, gifu;
         // The Satsuma: drawn from its parts (SatsumaParts) and driven like the others once MSC lets it run (its
         // key, fuel, calls with \, snapshots). It stays in MSC's garage with its parts (LeftAlone) until the
-        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them;
-        // its suspension and body collider tuned for Skyrim's roads (VehicleTune.Satsuma).
+        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip, weight and
+        // suspension as MSC has them; its body collider's bottom lifted while Skyrim has handed it over (VehicleTune.Satsuma).
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;

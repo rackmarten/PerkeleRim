@@ -28,7 +28,8 @@ namespace PerkeleRim.Game
         static readonly List<int> stages = new List<int>();
         static readonly List<string> held = new List<string>(), letGo = new List<string>();
         static Action<string> log;
-        static bool saved;  // MSC saved: held no more until the next handover
+        static bool saved;  // MSC saved: held no more until the next handover, or until that Satsuma is gone (a new scene)
+        static Transform savedCar;
 
         // Starts or ends a handover: MSC's break forces back on every held joint, then nothing held until Seen finds
         // the parts again.
@@ -43,7 +44,9 @@ namespace PerkeleRim.Game
         public static void Saving()
         {
             if (saved) return;
-            saved = true;
+            foreach (var p in parts)
+                if (p.Joint != null) { savedCar = p.Joint.transform.root; break; }
+            saved = savedCar != null;  // nothing held, nothing to keep from coming back
             Release("MSC saves its game");
         }
 
@@ -83,6 +86,7 @@ namespace PerkeleRim.Game
         // force again whenever one of its bolts turns, so the hold goes back on each time.
         public static void Keep()
         {
+            if (saved && savedCar == null) saved = false;  // MSC loaded its scene again (quit to the menu and back)
             if (saved) return;
             for (int i = parts.Count - 1; i >= 0; i--)
             {
@@ -126,9 +130,9 @@ namespace PerkeleRim.Game
             int n = hold.Release((joint, force, torque) =>
             {
                 if (joint == null) return;
-                joint.breakForce = force;
-                joint.breakTorque = torque;
-                back.Add($"{joint.name} {Value(force)}/{Value(torque)}");
+                joint.breakForce = JointHold<Joint>.Back(joint.breakForce, force);
+                joint.breakTorque = JointHold<Joint>.Back(joint.breakTorque, torque);
+                back.Add($"{joint.name} {Value(joint.breakForce)}/{Value(joint.breakTorque)}");
             });
             parts.Clear();
             known.Clear();

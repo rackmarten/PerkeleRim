@@ -65,7 +65,7 @@ namespace PerkeleRim.Tests
             var hold = new JointHold<Joint>();
             var door = new Joint { Name = "door", Force = 2800f, Torque = 500f };
             Keep(hold, door, true);
-            // A bolt turned in further: MSC's BoltCheck sets Tightness x 100 again.
+            // A bolt turned in further: MSC's BoltCheck sets Tightness x 1000 again.
             door.Force = 3200f;
             Assert.That(Keep(hold, door, true), Is.EqualTo(JointHold<Joint>.Change.HeldAgain));
             Assert.That(door.Force, Is.EqualTo(Inf));
@@ -89,7 +89,7 @@ namespace PerkeleRim.Tests
             Assert.That(Keep(hold, door, false), Is.EqualTo(JointHold<Joint>.Change.LetGo));
             Assert.That(door.Force, Is.EqualTo(3200f));
             Assert.That(door.Torque, Is.EqualTo(Inf));
-            // Then MSC sets its own (Tightness x 100) as it unbolts: left alone.
+            // Then MSC sets its own (Tightness x 1000) as it unbolts: left alone.
             door.Force = 2400f;
             Assert.That(Keep(hold, door, false), Is.EqualTo(JointHold<Joint>.Change.None));
             Assert.That(door.Force, Is.EqualTo(2400f));
@@ -122,6 +122,16 @@ namespace PerkeleRim.Tests
             Assert.That(hold.Knows(door), Is.False);
             // Released twice (Skyrim took the player back, then MSC saved): nothing more to put back.
             Assert.That(hold.Release((j, force, torque) => Assert.Fail("nothing held")), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AReleasedJointKeepsAValueMscSetInTheSameFrame()
+        {
+            // Held: the joint has the hold's infinity, MSC's 3200 goes back.
+            Assert.That(JointHold<Joint>.Back(Inf, 3200f), Is.EqualTo(3200f));
+            Assert.That(JointHold<Joint>.Back(float.MaxValue, 3200f), Is.EqualTo(3200f));
+            // A bolt turned out in the frame the hold ends: MSC's new 2400 stays.
+            Assert.That(JointHold<Joint>.Back(2400f, 3200f), Is.EqualTo(2400f));
         }
 
         [Test]
