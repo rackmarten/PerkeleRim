@@ -742,6 +742,7 @@ var farmer = skyrim.Npcs.First(n => n.EditorID == "WEFarmerMale");
 var teimo = farmer.Duplicate(new FormKey(mod.ModKey, nextId++));  // 0xB01
 teimo.EditorID = "PerkeleRimTeimo";
 teimo.Name = "Teimo";
+teimo.Weight = 100f;  // as Ulfberth, whose face he wears (skse/src/teimo/Teimo.cpp kFaceNpc): no seam at the neck
 teimo.Template.Clear();
 teimo.Configuration.TemplateFlags = 0;
 teimo.Configuration.Flags = NpcConfiguration.Flag.Essential | NpcConfiguration.Flag.Unique | NpcConfiguration.Flag.AutoCalcStats;

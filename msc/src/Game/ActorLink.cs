@@ -70,6 +70,7 @@ namespace PerkeleRim.Game
         GameObject root;
         int layer = -1;  // the capsules' own layer, -1 = not picked yet
         int solidLayer = -1;  // heavy actors' capsules
+        bool sharedLayerLogged;
         Rigidbody lastVehicle;
         Vector3 lastVehicleVelocity;  // lastVehicle's, last frame: before it hit something solid
         uint listFrame;
@@ -414,7 +415,7 @@ namespace PerkeleRim.Game
             var from = view.position;
             var way = view.forward;
             float distance;
-            int hit = Actors.Punch(new Vec3(from.x, from.y, from.z), new Vec3(way.x, way.y, way.z), FistReach(from, way, player), FistRadius, now, out distance, Actors.ReachTop);
+            int hit = Actors.Punch(new Vec3(from.x, from.y, from.z), new Vec3(way.x, way.y, way.z), PunchReach, FistRadius, now, out distance, Actors.ReachTop, Blocked(from, way, player));
             if (hit < 0)
             {
                 log($"actors: punch hit nobody ({now.Count} actors near)");
@@ -433,21 +434,29 @@ namespace PerkeleRim.Game
             log($"actors: punch landed on {now[hit].Id:X8} at {distance:0.00} m{(sent ? "" : ", but the ring is full")}");
         }
 
-        // How far the fist gets before something solid stops it (a counter, a wall, a car, an item on a
-        // shelf), a fist's width past it: a click at Teimo's goods doesn't punch him through his counter.
-        // The capsules, the player and triggers don't stop it.
-        float FistReach(Vector3 from, Vector3 way, Transform player)
+        // How far along the punch the first solid thing is (a counter, a wall, a car, an item on a shelf):
+        // a body the fist would only touch past it isn't hit (Actors.Punch), so a click at Teimo's goods
+        // doesn't punch him through his counter. The capsules, the player and triggers don't count.
+        // Without a free layer of their own (PickLayer) the capsules share Default with the world, and
+        // nothing on it blocks.
+        float Blocked(Vector3 from, Vector3 way, Transform player)
         {
             int mask = ~0;
-            if (layer >= 0) mask &= ~(1 << layer);
-            if (solidLayer >= 0) mask &= ~(1 << solidLayer);
-            float reach = PunchReach;
+            if (layer > 0) mask &= ~(1 << layer);
+            if (solidLayer > 0) mask &= ~(1 << solidLayer);
+            if (layer == 0)
+            {
+                mask &= ~1;
+                if (!sharedLayerLogged) log("actors: the capsules share Default: punches go through what's on it (counters, walls)");
+                sharedLayerLogged = true;
+            }
+            float blocked = float.MaxValue;
             foreach (var hit in Physics.RaycastAll(from, way, PunchReach, mask))
             {
                 if (hit.collider == null || hit.collider.isTrigger || (player != null && hit.collider.transform.IsChildOf(player))) continue;
-                reach = Mathf.Min(reach, hit.distance + FistRadius);
+                blocked = Mathf.Min(blocked, hit.distance);
             }
-            return reach;
+            return blocked;
         }
 
         // MSC's push stance (J, both hands up): every capsule the hands touch in front is shoved away

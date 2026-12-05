@@ -80,6 +80,33 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void PunchStopsAtSomethingSolidInFrontOfTheBody()
+        {
+            var eye = new Vec3(0f, 1.6f, 0f);
+            var north = new Vec3(0f, 0f, 1f);
+            float distance;
+            // A counter at 1.2 m and someone whose capsule starts well behind it (axis at 1.95 m).
+            var behind = new List<ActorBody> { Body(1, 0f, 1.95f) };
+            Assert.That(Actors.Punch(eye, north, 2f, 0.15f, behind, out distance), Is.EqualTo(0));  // nothing in the way: hit
+            Assert.That(Actors.Punch(eye, north, 2f, 0.15f, behind, out distance, 0f, 1.2f), Is.EqualTo(-1));
+            // His axis 0.3 m behind a blocker at 1.2 m: within reach of the fist's sweep, still not hit.
+            var close = new List<ActorBody> { Body(2, 0f, 1.5f) };
+            Assert.That(Actors.Punch(eye, north, 2f, 0.15f, close, out distance), Is.EqualTo(0));
+            Assert.That(Actors.Punch(eye, north, 2f, 0.15f, close, out distance, 0f, 1.2f), Is.EqualTo(-1));
+            // Someone standing in front of a wall at 1.5 m is hit.
+            var front = new List<ActorBody> { Body(3, 0f, 0.9f) };
+            Assert.That(Actors.Punch(eye, north, 2f, 0.15f, front, out distance, 0f, 1.5f), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheFistTouchesACapsuleBeforeItsAxis()
+        {
+            // Level punch at a vertical capsule 1.5 m out, radius 0.3 + fist 0.15: first touch at 1.05 m.
+            float at = Actors.Touches(new Vec3(0f, 1.6f, 0f), new Vec3(0f, 0f, 1f), 1.5f, 0f, 0.45f, new Vec3(0f, 1.8f, 0f));
+            Assert.That(at, Is.EqualTo(1.05f).Within(1e-4f));
+        }
+
+        [Test]
         public void PunchMissesBesideAboveAndBehind()
         {
             var eye = new Vec3(0f, 1.6f, 0f);

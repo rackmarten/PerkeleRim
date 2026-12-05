@@ -640,6 +640,7 @@ namespace PerkeleRim.Game
         void Clear(string why)
         {
             int n = 0;
+            bought.Clear();
             var hand = PocketLink.PickUp();
             var held = HeldObject(hand);
             foreach (var live in spots)
@@ -771,7 +772,8 @@ namespace PerkeleRim.Game
         }
 
         // "shop counter": what the hand holds put down on the counter, as dropping it there does.
-        public bool ToCounter()
+        // back: on the counter's back edge, next to Teimo (a good there lies past MSC's reach from the front).
+        public bool ToCounter(bool back = false)
         {
             var hand = PocketLink.PickUp();
             var held = HeldObject(hand);
@@ -780,10 +782,13 @@ namespace PerkeleRim.Game
             hand.SendEvent("DROP_PART");
             var c = island.SkyrimToIsland(stall.Counter);
             var right = Quaternion.Euler(0f, Coords.SkyrimAngleToUnity(stall.Heading), 0f) * Vector3.right;
-            var at = new Vector3(c.x, c.y, c.z);
+            var turn = Quaternion.Euler(0f, Coords.SkyrimAngleToUnity(stall.Heading), 0f);
+            var middle = new Vector3(c.x, c.y, c.z);
+            if (back) middle -= turn * Vector3.forward * (float)(stall.CounterHalf.y * 0.75 * Coords.MetersPerUnit);
+            var at = middle;
             foreach (var offset in new[] { -0.22f, 0.22f, 0f })  // beside whatever lies there already
             {
-                var spot = new Vector3(c.x, c.y, c.z) + right * offset;
+                var spot = middle + right * offset;
                 bool free = true;
                 foreach (var hit in Physics.OverlapSphere(spot + Vector3.up * 0.15f, 0.15f))
                     if (hit.attachedRigidbody != null && hit.attachedRigidbody.gameObject != live.Go) free = false;

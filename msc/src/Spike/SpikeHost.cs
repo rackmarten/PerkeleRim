@@ -1258,7 +1258,7 @@ namespace PerkeleRim.Spike
                         var shopLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                         if (shopLink == null || shopLink.Stall == null) { SpikeLog.Write("cmd: shop: no PlayerLink"); break; }
                         if (words.Length > 2 && words[1].ToLower() == "take") shopLink.Stall.Take(words[2]);
-                        else if (words.Length > 1 && words[1].ToLower() == "counter") shopLink.Stall.ToCounter();
+                        else if (words.Length > 1 && words[1].ToLower() == "counter") shopLink.Stall.ToCounter(words.Length > 2 && words[2].ToLower() == "back");
                         else if (words.Length > 1 && words[1].ToLower() == "reach") { SpikeLog.Write("cmd: " + shopLink.Stall.ReachCheck()); break; }
                         SpikeLog.Write("cmd: " + shopLink.Stall.Describe());
                         break;
