@@ -42,6 +42,14 @@
     {"label": "the garage's chunks in, and the keeper's wait for each part's surface over", "cmd": "wait", "seconds": 35},
     {"label": "every part still on its slot, the spanner set on its spot (not under the floor)", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
     {"label": "the bay after", "cmd": "screenshot", "name": "bay-after", "camera": "orbit pr.bay: yaw=200 distance=900 pitch=20"},
-    {"label": "MSC's view after", "cmd": "pr.mscshot", "name": "held-parts-return-after"}
+    {"label": "MSC's view after", "cmd": "pr.mscshot", "name": "held-parts-return-after"},
+
+    // F10 in the garage with the island still anchored on the road (as in the playtest: the spanner set missing after it).
+    {"label": "F10: Skyrim takes Kumpo back in the garage", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and hands him to MSC again: a new island at the garage", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 25},
+    {"label": "after the F10 every part on its slot, the spanner set on its spot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
+    {"label": "the bay after the F10", "cmd": "screenshot", "name": "bay-after-f10", "camera": "orbit pr.bay: yaw=200 distance=900 pitch=20"}
   ]
 }
