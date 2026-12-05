@@ -103,6 +103,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheAlternatorSwingsOutToWhereTheBeltIsQuiet()
+        {
+            // MSC's belt squeals at a volume of 7 less the alternator's Rotation, which a player can set from 0 to 8 by 0.5.
+            Assert.That(SatsumaFluids.BeltRotation, Is.EqualTo(7f));
+            Assert.That(SatsumaFluids.BeltRotation, Is.GreaterThanOrEqualTo(4f), "under 4 the belt comes off by hand");
+        }
+
+        [Test]
         public void TheCarburettorsAirScrewTurnsTowardSixteen()
         {
             Assert.That(SatsumaFluids.CarburettorTurn(20.47f), Is.EqualTo("TIGHTEN"), "the starter save's: super rich");
