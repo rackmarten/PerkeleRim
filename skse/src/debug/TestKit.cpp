@@ -1012,6 +1012,122 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
+            SkseTestKit::AddTask("pr.travel", "<place> [map=1]",
+                "Fast travels to one of Tamriel's map markers by its name on the map (pr.travel Riverwood, a name of more words in "
+                "quotes): Papyrus' Game.FastTravel (no autosave), or with map=1 through the map: the map opened, the marker selected on "
+                "it and the game's own Yes to its fast travel question run (no question box shown), so the fade and the travel autosave "
+                "come too (a real autosave in Skyrim's Saves folder; the marker has to be on the map: `console tmm 1`). Answers once "
+                "the load screen has closed with the player at the marker in a loaded cell",
+                [](Call& a_call) -> Step {
+                    const auto name = a_call.Text("place");
+                    auto*      world = RE::TESForm::LookupByID<RE::TESWorldSpace>(0x3C);  // Tamriel
+                    auto*      cell = world ? world->persistentCell : nullptr;
+                    if (name.empty() || !cell) {
+                        throw Error(name.empty() ? "no place to travel to" : "no Tamriel");
+                    }
+                    RE::TESObjectREFR* marker = nullptr;
+                    cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+                        const auto* extra = a_ref ? a_ref->extraList.GetByType<RE::ExtraMapMarker>() : nullptr;
+                        const char* full = extra && extra->mapData ? extra->mapData->locationName.GetFullName() : nullptr;
+                        if (full && _stricmp(full, name.c_str()) == 0) {
+                            marker = a_ref;
+                            return RE::BSContainer::ForEachResult::kStop;
+                        }
+                        return RE::BSContainer::ForEachResult::kContinue;
+                    });
+                    if (!marker) {
+                        throw Error(std::format("no map marker named {} in Tamriel", name));
+                    }
+                    const bool map = a_call.Flag("map");
+                    if (map) {
+                        auto* queue = RE::UIMessageQueue::GetSingleton();
+                        if (!queue) {
+                            throw Error("no UI message queue");
+                        }
+                        queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
+                    } else {
+                        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+                        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+                        if (!vm || !vm->DispatchStaticCall("Game", "FastTravel", RE::MakeFunctionArguments(std::move(marker)), callback)) {
+                            throw Error("Game.FastTravel didn't go to Papyrus");
+                        }
+                    }
+                    SKSE::log::info("test kit: fast travel to {} ({:08X}){} (pr.travel)", name, marker->GetFormID(), map ? " through the map" : "");
+                    a_call.DefaultTimeout(90.0);
+                    const auto target = marker->GetPosition();
+                    const auto ref = marker->GetHandle();
+                    const auto handle = ref.native_handle();
+                    auto inMap = std::make_shared<bool>(map);
+                    auto asked = std::make_shared<bool>(false);
+                    auto askedAt = std::make_shared<double>(0.0);
+                    return [name, target, ref, handle, map = inMap, asked, askedAt](Call& a_call) -> std::optional<Json> {
+                        // Closes the map before failing, so it doesn't stay open (and the game paused) for the next steps.
+                        const auto fail = [](std::string a_why) {
+                            if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
+                                queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+                            }
+                            throw Error(std::move(a_why));
+                        };
+                        auto* ui = RE::UI::GetSingleton();
+                        if (*asked && ui && !ui->IsMenuOpen(RE::MapMenu::MENU_NAME)) {
+                            *map = false;  // the map closed for the travel
+                        }
+                        if (*map) {
+                            // The marker selected, as the cursor over it does, once the map takes input and has its markers.
+                            auto  menu = ui ? ui->GetMenu<RE::MapMenu>() : nullptr;
+                            auto* data = menu ? menu->GetRuntimeData2() : nullptr;
+                            if (!data || !data->controlsReady) {
+                                return std::nullopt;
+                            }
+                            std::int32_t index = -1;
+                            std::string  shown;
+                            for (std::uint32_t i = 0; i < data->mapMarkers.size(); i++) {
+                                const auto& entry = data->mapMarkers[i];
+                                const char* label = entry.fullName ? entry.fullName->GetFullName() : nullptr;
+                                if (entry.ref == handle || (label && _stricmp(label, name.c_str()) == 0)) {
+                                    index = static_cast<std::int32_t>(i);
+                                }
+                                if (i < 8) {
+                                    shown += std::format("{}{} ({:X})", i ? ", " : "", label ? label : "?", entry.ref);
+                                }
+                            }
+                            if (index < 0 && a_call.Seconds() < 10.0) {
+                                return std::nullopt;  // the markers come a few frames after the map takes input
+                            }
+                            if (index < 0) {
+                                fail(std::format("the map shows no marker for {} (handle {:X}; {} markers: {})", name, handle, data->mapMarkers.size(), shown));
+                            }
+                            data->selectedMarker = index;
+                            if (*asked && a_call.Seconds() - *askedAt > 10.0) {
+                                fail(std::format("the map's Yes didn't start the travel to {}: the map is still open after 10 s", name));
+                            }
+                            if (!*asked) {
+                                *asked = true;
+                                *askedAt = a_call.Seconds();
+                                if (auto* own = menu->GetRuntimeData()) {
+                                    own->mapMarker = ref;  // the marker the question's Yes travels to
+                                }
+                                static REL::Relocation<std::uintptr_t> vtable{ RE::FastTravelConfirmCallback::VTABLE[0] };
+                                auto* yes = static_cast<RE::FastTravelConfirmCallback*>(RE::malloc(sizeof(RE::FastTravelConfirmCallback)));
+                                std::memset(static_cast<void*>(yes), 0, sizeof(RE::FastTravelConfirmCallback));
+                                *reinterpret_cast<std::uintptr_t*>(yes) = vtable.address();
+                                yes->mapMenu = menu.get();
+                                SKSE::log::info("test kit: the map's Yes to fast travel to {} (marker {} of {}) (pr.travel)", name, index, data->mapMarkers.size());
+                                yes->Run(1);  // Yes (button 1 on AE); not freed: the game may still hold it
+                            }
+                            return std::nullopt;
+                        }
+                        auto*      player = RE::PlayerCharacter::GetSingleton();
+                        auto*      at = player ? player->GetParentCell() : nullptr;
+                        const bool busy = ui && (ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MapMenu::MENU_NAME));
+                        if (busy || !at || !at->IsAttached() || player->GetPosition().GetDistance(target) > 4096.0f) {
+                            return std::nullopt;
+                        }
+                        const auto pos = player->GetPosition();
+                        return JsonObject{ { "place", name }, { "x", pos.x }, { "y", pos.y }, { "z", pos.z } };
+                    };
+                });
+
             SkseTestKit::AddCommand("pr.lookat", "",
                 "MSC's look-at prompt as Skyrim last got it: whether MSC shows its hand (doors, switches, knobs), its assemble icon (a held part "
                 "in its place on the car), its disassemble icon (a part with its bolts out), the icon Skyrim draws and MSC's text",
