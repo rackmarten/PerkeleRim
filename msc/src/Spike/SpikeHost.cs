@@ -1392,6 +1392,9 @@ namespace PerkeleRim.Spike
                         if (words.Length > 2) { float secs; float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs); var w = new string[words.Length - 2]; Array.Copy(words, 2, w, 0, w.Length); StartCoroutine(Watch(secs, w)); }
                         else SpikeLog.Write("cmd: watch <seconds> <words...>");
                         break;
+                    case "trace":  // "trace 40 door left(Clone)": every change to that part's joints, parent, bolts and FSMs, and what hits it, for 40 s (PartTrace)
+                        PartTrace.Begin(lines[0].Trim().Substring(5).Trim());
+                        break;
                     case "gaze":  // "gaze IgnitionSatsuma": the player's view turned onto the nearest collider with those words in its path, the player left where he is (seated)
                         StartCoroutine(Gaze(lines[0].Trim().Substring(4).Trim()));
                         break;
