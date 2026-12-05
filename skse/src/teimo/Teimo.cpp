@@ -1,13 +1,16 @@
 #include "teimo/Teimo.h"
+#include "coords.h"
 
 #include "link/LinkService.h"
 #include "model/ModelView.h"
 #include "player/PlayerSync.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace PerkeleRim::Teimo
@@ -61,6 +64,15 @@ namespace PerkeleRim::Teimo
             std::uint32_t             stallSent = 0;
             std::uint32_t             paySeq = 0;
             float                     drunk = 0.0f;
+            // His moves (TeimoPose): his model's bone nodes, where they stood when built, MSC's latest pose.
+            std::vector<RE::NiNode*>  nodes;
+            std::vector<RE::NiPoint3> rest;
+            Protocol::TeimoPose       pose{};
+            bool                      posed = false;  // a pose arrived since the last Draw
+            std::uint32_t             poses = 0;      // poses put on his nodes since the game loaded
+            float                     moved = 0.0f;   // units the farthest bone stands from where it was built, as of the last pose
+            bool                      mismatchLogged = false;
+            bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
         } state;
 
         constexpr RE::FormID kWhiterunCrime = 0x000267EA;  // Skyrim.esm CrimeFactionWhiterun: Riverwood is in Whiterun Hold
@@ -158,7 +170,8 @@ namespace PerkeleRim::Teimo
             if (model == 0 || model == state.model) {
                 return state.node != nullptr;
             }
-            auto node = ModelView::Instance(model);
+            std::vector<RE::NiNode*> nodes;
+            auto node = ModelView::Instance(model, &nodes);
             if (!node) {
                 return state.node != nullptr;
             }
@@ -169,11 +182,51 @@ namespace PerkeleRim::Teimo
                 retired.push_back(state.node);  // kept, never freed: hand-built geometry
             }
             state.node = node;
+            state.nodes = std::move(nodes);
+            state.rest.clear();
+            for (auto* bone : state.nodes) {
+                state.rest.push_back(bone->local.translate);
+            }
+            state.mismatchLogged = false;
+            state.badPoseLogged = false;
             state.lit = 0;
             state.model = model;
             state.shown = false;
             SKSE::log::info("teimo: MSC's Teimo arrived (model {:08X})", model);
             return true;
+        }
+
+        // MSC's latest pose on his bone nodes (each relative to his root), when it is for this model.
+        void PoseBones()
+        {
+            if (!state.posed) {
+                return;
+            }
+            state.posed = false;
+            const auto& pose = state.pose;
+            if (pose.model != state.model || pose.count != state.nodes.size()) {
+                if (!state.mismatchLogged && pose.model == state.model) {
+                    state.mismatchLogged = true;
+                    SKSE::log::warn("teimo: MSC poses {} bones of model {:08X}, it has {}", pose.count, state.model, state.nodes.size());
+                }
+                return;
+            }
+            float moved = 0.0f;
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                auto*       node = state.nodes[i];
+                const auto& in = pose.bones[i];
+                float       m[3][3];
+                Coords::ToMatrix({ in.rotation[0], in.rotation[1], in.rotation[2], in.rotation[3] }, m);
+                for (int r = 0; r < 3; r++) {
+                    for (int c = 0; c < 3; c++) {
+                        node->local.rotate.entry[r][c] = m[r][c];
+                    }
+                }
+                node->local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
+                moved = (std::max)(moved, node->local.translate.GetDistance(state.rest[i]));
+            }
+            state.moved = moved;
+            state.poses++;
         }
 
         void HideModel()
@@ -288,6 +341,8 @@ namespace PerkeleRim::Teimo
         state.paidTotal = 0.0f;
         state.stolen = 0;
         state.hits = 0;
+        state.poses = 0;
+        state.moved = 0.0f;
         state.bounty = 0;
         state.shorts = 0;
         state.money = -1.0f;
@@ -351,6 +406,7 @@ namespace PerkeleRim::Teimo
         SetHeading(node.local.rotate, state.heading);
         node.local.translate = at;
         node.local.scale = 1.0f;
+        PoseBones();
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
@@ -451,6 +507,52 @@ namespace PerkeleRim::Teimo
         if (const auto say = state.talk.OnInsult(Topic::kFinger, state.clock, FlatDistance(at, kumpo))) {
             Say(a_player, teimo, *say, "the finger");
         }
+    }
+
+    void OnPose(const std::uint8_t* a_data, std::uint32_t a_size)
+    {
+        if (a_size < sizeof(Protocol::TeimoPose)) {
+            SKSE::log::warn("teimo: bad TeimoPose ({} bytes)", a_size);
+            return;
+        }
+        Protocol::TeimoPose pose{};
+        std::memcpy(&pose, a_data, sizeof(pose));
+        if (pose.count > Protocol::kTeimoBoneMax) {
+            if (!std::exchange(state.badPoseLogged, true)) {
+                SKSE::log::warn("teimo: TeimoPose with {} bones, past {}", pose.count, Protocol::kTeimoBoneMax);
+            }
+            return;
+        }
+        // Only sane numbers reach his nodes: finite, within his reach of his root, unit rotations.
+        constexpr float kBoneReach = 300.0f;  // units (4 m): no bone of his is farther from his feet
+        for (std::uint32_t i = 0; i < pose.count; i++) {
+            auto& bone = pose.bones[i];
+            float length = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                if (!std::isfinite(bone.rotation[k]) || (k < 3 && !std::isfinite(bone.translation[k]))) {
+                    if (!std::exchange(state.badPoseLogged, true)) {
+                        SKSE::log::warn("teimo: TeimoPose bone {} isn't finite, dropped", i);
+                    }
+                    return;
+                }
+                length += bone.rotation[k] * bone.rotation[k];
+            }
+            if (length < 1e-6f) {
+                if (!std::exchange(state.badPoseLogged, true)) {
+                    SKSE::log::warn("teimo: TeimoPose bone {} has no rotation, dropped", i);
+                }
+                return;
+            }
+            length = std::sqrt(length);
+            for (int k = 0; k < 4; k++) {
+                bone.rotation[k] /= length;
+            }
+            for (int k = 0; k < 3; k++) {
+                bone.translation[k] = std::clamp(bone.translation[k], -kBoneReach, kBoneReach);
+            }
+        }
+        state.pose = pose;
+        state.posed = true;
     }
 
     void OnShop(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size)
@@ -601,6 +703,8 @@ namespace PerkeleRim::Teimo
         s.money = state.money;
         s.stallSent = state.stallSent;
         s.hits = state.hits;
+        s.poses = state.poses;
+        s.moved = state.moved;
         return s;
     }
 

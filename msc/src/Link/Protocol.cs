@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 62;
+        public const uint ProtocolVersion = 63;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -70,6 +70,7 @@ namespace PerkeleRim.Protocol
         public const uint VehicleCount = 5;
         public const uint AnchorVehicleSpot = 0x1;
         public const uint VehiclePartCapacity = 256;
+        public const uint TeimoBoneMax = 32;  // TeimoPose.bones
         public const uint PartVisible = 0x1;
         public const uint PartSetCapacity = 1024;
         public const uint PartSetBuilding = 0x1;
@@ -242,6 +243,7 @@ namespace PerkeleRim.Protocol
         GarageDone = 41,
         PartState = 42,
         ToolState = 43,
+        TeimoPose = 44,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -934,6 +936,34 @@ namespace PerkeleRim.Protocol
         public float lift;
         public float tightness;
         public float tightnessFull;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoBone
+    {
+        public fixed float translation[3];
+        public fixed float rotation[4];
+    }
+
+    // bones holds TeimoBoneMax TeimoBones (C# can't make a fixed buffer of structs).
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoPose
+    {
+        public uint model;
+        public uint count;
+        public fixed byte bones[896];
+
+        public void Set(int i, TeimoBone bone)
+        {
+            if ((uint)i >= Wire.TeimoBoneMax) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = bones) ((TeimoBone*)p)[i] = bone;
+        }
+
+        public TeimoBone Get(int i)
+        {
+            if ((uint)i >= Wire.TeimoBoneMax) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = bones) return ((TeimoBone*)p)[i];
+        }
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

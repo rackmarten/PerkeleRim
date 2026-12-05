@@ -101,6 +101,7 @@ namespace PerkeleRim.Game
         ModelSender models;
         TeimoVoice teimo;
         StallGoods stall;
+        TeimoMoves teimoMoves;
         ItemLink items;
         PartLink parts;
         ToolLink tools;
@@ -217,6 +218,8 @@ namespace PerkeleRim.Game
             finger = new FingerLink(log);
             voice = new PlayerVoice(log);
             teimo = new TeimoVoice(island, log);
+            teimoMoves = new TeimoMoves(log);
+            teimo.Moves = teimoMoves;
             stall = new StallGoods(island, ground, teimo, what => voice.Swear(what), log);
             horn = new VehicleHorn(log);
             chase = new ChaseCamera(log);
@@ -261,6 +264,7 @@ namespace PerkeleRim.Game
 
         // Spike "teimo say <variation>": one of Teimo's lines, from where the player stands.
         public void TeimoSay(string name) => teimo.Say(name, null);
+        public TeimoMoves TeimoMoves => teimoMoves;  // the spike's "teimo play"
         public StallGoods Stall => stall;  // the spike's "shop"
 
         // Spike "garage restart" (GarageMover.SimulateRestart).
@@ -512,7 +516,8 @@ namespace PerkeleRim.Game
             // Skyrim has the blood ready before it is needed (shown when the player dies there).
             if (playing) models.IdForBuilt(BloodModel, () => ModelSender.Overlay(BloodModel, BloodTexture, log));
             // Teimo for his stall in Riverwood, by name; a new pose is a new model.
-            if (playing) models.IdForRead(TeimoModel.Key, () => TeimoModel.Read(models, log));
+            uint teimoModel = playing ? models.IdForRead(TeimoModel.Key, () => TeimoModel.Read(models, log)) : 0u;
+            if (playing) teimoMoves.Update(link, models.Sent(teimoModel) ? teimoModel : 0u, stall.KumpoNear);
             if (playing) FillPose(ref state);
             if (player != null) state.flags |= Wire.PlayerInGame;  // Skyrim's play mode hands over only then
             if (menu.Open) state.flags |= Wire.PlayerMscMenu;  // Skyrim closes its side when Resume closes it
