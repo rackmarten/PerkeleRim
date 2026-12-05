@@ -6,13 +6,18 @@
 {
   "name": "teimo-moves",
   "steps": [
-    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Skyrim takes Kumpo; the starter save again, so Teimo is calm behind his counter whatever ran before", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
     { "label": "Kumpo in front of Teimo's counter", "cmd": "pr.teimo.front", "distance": 250 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": "msc == true" },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     { "cmd": "wait", "seconds": 8 },
-    { "label": "his stance: poses arrive, his bones where they were built", "cmd": "pr.teimo", "expect": ["drawn == true", "poses > 0", "moved < 1"] },
+    { "label": "his stance: poses arrive", "cmd": "pr.teimo", "expect": ["drawn == true", "poses > 0"] },
+    { "label": "his bones where they were built (between idle gestures)", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
     { "label": "Teimo standing", "cmd": "screenshot", "name": "stance", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
 
     { "label": "his till (MSC's spike log: teimo: moves: asked: teimo_cash_register)", "cmd": "pr.send", "line": "teimo play teimo_cash_register" },
@@ -26,7 +31,7 @@
     { "cmd": "pr.teimo", "expect": "moved > 3" },
     { "label": "Teimo angry", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "back to his stance", "cmd": "pr.teimo", "expect": "moved < 1" },
+    { "label": "back to his stance (an idle gesture may have started meanwhile: they last 2 s at most)", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
     { "cmd": "scene", "presets": "restore" }
   ]
 }
