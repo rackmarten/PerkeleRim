@@ -270,7 +270,7 @@ namespace PerkeleRim.Game
             // its height. Moving only the car's transform here left the bodies of the parts on joints behind.
             link.SetDown(at, rotation);
             float bottom;
-            if (Bottom(car, out bottom))
+            if (CarBottom(car, out bottom))
             {
                 at.y += top + BodyDrop - bottom;
                 link.SetDown(at, rotation);
@@ -920,6 +920,27 @@ namespace PerkeleRim.Game
             bottom = float.MaxValue;
             foreach (var r in t.GetComponentsInChildren<Renderer>())
                 if (r.enabled) bottom = Mathf.Min(bottom, r.bounds.min.y);
+            return bottom != float.MaxValue;
+        }
+
+        // The car's own lowest drawn point: not a part lying loose on it on a body of its own without a joint (the battery
+        // in its tray after its Remove part), nor anything more than CarBelow under the car's origin. A battery that had
+        // fallen through the island lifted the car that far when it was set down, and dropped it.
+        const float CarBelow = 2f;
+
+        static bool CarBottom(Transform car, out float bottom)
+        {
+            bottom = float.MaxValue;
+            var own = car.GetComponent<Rigidbody>();
+            foreach (var r in car.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                var b = r.GetComponentInParent<Rigidbody>();
+                if (b != null && b != own && !b.isKinematic && b.GetComponent<Joint>() == null) continue;
+                float y = r.bounds.min.y;
+                if (y < car.position.y - CarBelow) continue;
+                bottom = Mathf.Min(bottom, y);
+            }
             return bottom != float.MaxValue;
         }
     }

@@ -243,10 +243,28 @@ namespace PerkeleRim.Game
 
         readonly List<Entry> wheels = new List<Entry>();
 
-        // The battery has no database entry either: MSC hangs it on the car's pivot_battery by a FixedJoint, and its Removal
-        // takes it off the moment that joint is gone (it broke). On the car: the battery below that pivot, on its joint.
+        // The battery has no entry under Database either: MSC hangs it on the car's pivot_battery by a FixedJoint. Whether it
+        // is in is MSC's own word, the Installed of the Data its Electrics checks (db_Battery, SatsumaFluids.ElectricsChecks),
+        // as "satsuma ready" reads it: after a handover the battery lay in its tray under the pivot without its joint, and
+        // MSC's Installed said false. Without that entry (not found yet), the battery below the pivot on its joint.
         const string BatteryPivot = "pivot_battery";
         Entry battery;
+        float nextBatteryLook;
+
+        static FsmBool BatteryInstalled(Transform car)
+        {
+            var t = car.Find(SatsumaFluids.ElectricsPath);
+            if (t == null) return null;
+            foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+            {
+                if (fsm.FsmName != "Electrics") continue;
+                var go = fsm.FsmVariables.FindFsmGameObject(SatsumaFluids.ElectricsChecks[0].Object);
+                if (go == null || go.Value == null) return null;
+                foreach (var data in go.Value.GetComponents<PlayMakerFSM>())
+                    if (data.FsmName == "Data") return data.FsmVariables.FindFsmBool(SatsumaFluids.ElectricsChecks[0].Bool);
+            }
+            return null;
+        }
 
         PartReport? ReadBattery(Entry e, Vector3 feet)
         {
@@ -254,7 +272,14 @@ namespace PerkeleRim.Game
             foreach (Transform t in e.Pivot)
                 if (t.name == SatsumaFluids.Battery && t.gameObject.activeInHierarchy) { part = t.gameObject; break; }
             if (part != e.Part) Bind(e, part);
-            bool on = part != null && part.GetComponent<Joint>() != null;
+            // MSC's Electrics sets its variables up only once it first runs (the key on): looked for again, once a second.
+            if (e.Installed == null && Time.realtimeSinceStartup >= nextBatteryLook)
+            {
+                nextBatteryLook = Time.realtimeSinceStartup + 1f;
+                var car = e.Pivot.root;
+                e.Installed = BatteryInstalled(car);
+            }
+            bool on = e.Installed != null ? e.Installed.Value && part != null : part != null && part.GetComponent<Joint>() != null;
             var at = part != null ? part.transform.position : e.Pivot.position;
             bool placed = part != null && (at - feet).sqrMagnitude < PlacedRadius * PlacedRadius;
             return new PartReport
