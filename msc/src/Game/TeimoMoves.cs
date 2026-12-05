@@ -51,6 +51,7 @@ namespace PerkeleRim.Game
                 UnityEngine.Object.DontDestroyOnLoad(holder);
                 var map = new Dictionary<Transform, Transform>();
                 Copy(source, holder.transform, map);
+                map[source].localScale = source.lossyScale;  // as ModelSender.RelativeTo scales his bones
                 var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count] };
                 for (int i = 0; i < bones.Count; i++) rig.Bones[i] = map[bones[i]];
                 if (clips != null)

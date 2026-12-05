@@ -95,6 +95,10 @@ namespace PerkeleRim.Game
             var parts = new List<Part>();
             var nodes = new List<Transform>();  // his bones that carry a piece of him, in node order
             float low = float.MaxValue;         // his lowest vertex, Skyrim z relative to his root
+            var poses = new Dictionary<Transform, Matrix4x4>();  // each bone's frame as the meshes were baked
+            var turns = new Dictionary<Transform, Quat>();      // and its rotation, Skyrim's way
+            TeimoMoves.Rig rig = null;          // and a copy of his skeleton then
+            bool done = false;
             try
             {
                 var skeleton = new HashSet<Transform>();
@@ -119,9 +123,9 @@ namespace PerkeleRim.Game
                         low = Mathf.Min(low, Lowest(mesh, m));
                         // A rigid piece per bone, each moved by its bone (TeimoMoves), or the whole mesh
                         // under his root when it has no bones to go by.
-                        var pieces = Pieces(skinned, mesh, nodes, baked);
+                        var pieces = Pieces(skinned, mesh, nodes, baked, log);
                         foreach (var piece in pieces)
-                            parts.Add(new Part { Renderer = r, Mesh = piece.Value, M = m, Name = name + "|" + piece.Key.name, Node = piece.Key });
+                            parts.Add(new Part { Renderer = r, Mesh = piece.Value, M = m, Name = name + "|" + (piece.Key != null ? piece.Key.name : "root"), Node = piece.Key });
                         if (pieces.Count == 0) parts.Add(new Part { Renderer = r, Mesh = mesh, M = m, Name = name });
                         continue;
                     }
@@ -138,14 +142,21 @@ namespace PerkeleRim.Game
                     low = Mathf.Min(low, Lowest(mesh, m));
                     parts.Add(new Part { Renderer = r, Mesh = mesh, M = m, Name = name, Node = bone });
                 }
-                yield return "baking Teimo";
-                if (low == float.MaxValue) low = 0f;
-                // Each node at the bone's pose now, his feet raised to 0.
+                // His bones as they stood for the bake: the steps after are later frames, and he may move.
                 foreach (var bone in nodes)
                 {
-                    var pose = BonePose(root, bone);
+                    poses[bone] = BonePose(root, bone);
+                    turns[bone] = BoneRotation(root, bone);
+                }
+                rig = TeimoMoves.Rig.Build(root, nodes, log);
+                yield return "baking Teimo";
+                if (low == float.MaxValue) low = 0f;
+                // Each node at the bone's pose, his feet raised to 0.
+                foreach (var bone in nodes)
+                {
+                    var pose = poses[bone];
                     var at = Coords.UnityToSkyrim(Unity(pose.GetColumn(3)));
-                    var q = BoneRotation(root, bone);
+                    var q = turns[bone];
                     model.Nodes.Add(new ModelNodeData { Name = ModelSender.PathBelow(root, bone), Translation = new[] { at.x, at.y, at.z - low }, Rotation = new[] { q.x, q.y, q.z, q.w } });
                 }
                 foreach (var part in parts)
@@ -154,7 +165,7 @@ namespace PerkeleRim.Game
                     // one, read whole at the next try.
                     if (part.Renderer == null) yield break;
                     int node = part.Node != null ? nodes.IndexOf(part.Node) : -1;
-                    var m = node >= 0 ? BonePose(root, part.Node).inverse * part.M : part.M;
+                    var m = node >= 0 ? poses[part.Node].inverse * part.M : part.M;
                     int before = model.Meshes.Count;
                     foreach (var step in sender.AddMesh(model, materials, part.Renderer, part.Mesh, m, part.Name, node, null)) yield return step;
                     if (materials.Cut) yield break;
@@ -162,20 +173,23 @@ namespace PerkeleRim.Game
                         for (int i = before; i < model.Meshes.Count; i++)
                             for (int k = 2; k < model.Meshes[i].Positions.Length; k += 3) model.Meshes[i].Positions[k] -= low;
                 }
+                done = true;
             }
             finally
             {
                 foreach (var mesh in baked) UnityEngine.Object.Destroy(mesh);
+                if (!done && rig != null && rig.Root != null) UnityEngine.Object.Destroy(rig.Root.parent.gameObject);
             }
             if (model.Meshes.Count == 0)
             {
+                if (rig != null && rig.Root != null) UnityEngine.Object.Destroy(rig.Root.parent.gameObject);
                 Fail("nothing to draw on " + path, log);
                 yield break;
             }
             failed = null;
             Lift = -low;
             if (Rig != null && Rig.Root != null) UnityEngine.Object.Destroy(Rig.Root.parent.gameObject);  // his last pose's copy
-            Rig = TeimoMoves.Rig.Build(root, nodes, log);
+            Rig = rig;
             log($"teimo: {path} baked ({PoseName()}): {model.Meshes.Count} meshes, {model.VertexCount} vertices, " +
                 $"{model.Textures.Count} textures, {nodes.Count} bones, feet {-low:0.0} units below his root, raised to 0");
             yield return model;
@@ -200,8 +214,9 @@ namespace PerkeleRim.Game
 
         // The pieces of a baked skinned mesh, one per bone that weighs most on some of its triangles
         // (RigidSkin), each a mesh of the baked vertices with only that bone's triangles; the bones join
-        // nodes (up to Wire.TeimoBoneMax; triangles of bones past it stay with none and aren't drawn).
-        static List<KeyValuePair<Transform, Mesh>> Pieces(SkinnedMeshRenderer r, Mesh mesh, List<Transform> nodes, List<Mesh> baked)
+        // nodes (up to Wire.TeimoBoneMax; a bone past it hands its triangles to its nearest ancestor that
+        // is a node, or to his root (a null key): drawn, only stiffer).
+        static List<KeyValuePair<Transform, Mesh>> Pieces(SkinnedMeshRenderer r, Mesh mesh, List<Transform> nodes, List<Mesh> baked, Action<string> log)
         {
             var result = new List<KeyValuePair<Transform, Mesh>>();
             var bones = r.bones;
@@ -244,8 +259,14 @@ namespace PerkeleRim.Game
                 var bone = bones[entry.Key];
                 if (!nodes.Contains(bone))
                 {
-                    if (nodes.Count >= Wire.TeimoBoneMax) continue;
-                    nodes.Add(bone);
+                    if (nodes.Count < Wire.TeimoBoneMax) nodes.Add(bone);
+                    else
+                    {
+                        var kept = bone.parent;
+                        while (kept != null && !nodes.Contains(kept)) kept = kept.parent;
+                        log($"teimo: more than {Wire.TeimoBoneMax} bones: {bone.name}'s piece goes with {(kept != null ? kept.name : "his root")}");
+                        bone = kept;
+                    }
                 }
                 var piece = new Mesh { vertices = vertices, normals = normals, uv = uv, subMeshCount = mesh.subMeshCount };
                 for (int sub = 0; sub < mesh.subMeshCount; sub++) piece.SetTriangles(entry.Value[sub].ToArray(), sub);
