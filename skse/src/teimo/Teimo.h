@@ -74,6 +74,9 @@ namespace PerkeleRim::Teimo
         std::uint32_t shorts = 0;      // payments he couldn't make
         float         money = -1.0f;   // MSC's money after the last payment, or when short
         std::uint32_t stallSent = 0;   // the anchor generation the stall's goods last went to MSC for, 0 = none
+        std::uint32_t hits = 0;        // punches and throws that reached him since the game loaded
+        bool          fighting = false;  // in combat (a fight he runs from counts)
+        RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is
