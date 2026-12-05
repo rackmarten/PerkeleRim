@@ -11,7 +11,8 @@ namespace PerkeleRim.Game
     // click at a time and lets it down while the right button is held; the engine block hangs on its hook once both hook
     // triggers touch the block's hoist points and the hook's two bolts are in (Hoist :: Hook, BoltCheck). docs/FSM_MAP.md,
     // "The floor jack and the engine hoist". This only reports them, four times a second while MSC has the player, what
-    // changed, and both again from scratch at each handover.
+    // changed (the lift also once it comes to rest), and both again from scratch at each handover; JackHandle keeps the
+    // jack's handle from pumping while MSC's hand moves it.
     public class ToolLink
     {
         public const string JackPath = "ITEMS/floor jack(itemx)";
@@ -19,6 +20,7 @@ namespace PerkeleRim.Game
         const float ReadEvery = 0.25f;
         const float FindEvery = 5f;
         const float PlacedRadius = 200f;  // meters from the player, as PartLink
+        const float LoggedLiftMoved = 0.005f;  // the jack's lift logged again where it comes to rest this far from its last line
 
         class Entry
         {
@@ -32,6 +34,9 @@ namespace PerkeleRim.Game
             public FsmGameObject Block;
             public FsmFloat Tightness, Full;
             public ToolReport? Sent;
+            public float LastLift = float.NaN;   // the read before, to tell the lift came to rest (ToolReport.AtRest)
+            public uint LoggedFlags;
+            public float LoggedLift = float.NaN;
             public bool LoggedMissing;
         }
 
@@ -71,11 +76,22 @@ namespace PerkeleRim.Game
             foreach (var e in entries)
             {
                 var report = Read(e, feet);
-                if (report == null || !ToolReport.ShouldSend(e.Sent, report.Value)) continue;
+                float previous = e.LastLift;
+                e.LastLift = report != null ? report.Value.Lift : float.NaN;
+                if (report == null || !ToolReport.ShouldSend(e.Sent, report.Value, previous)) continue;
                 var payload = report.Value.Encode();
                 if (!link.Send(MessageType.ToolState, payload, payload.Length)) break;  // full ring: next read
-                if (e.Sent == null || e.Sent.Value.Flags != report.Value.Flags)
-                    log($"tools: {Name(e.Tool)} {Describe(report.Value)}");
+                // A flag changed; or the jack's lift came to rest somewhere else (the flag changes on the way, so its line
+                // has the lift still moving: let down, Raised clears at 0.008).
+                var r = report.Value;
+                bool restLine = e.Tool == Wire.ToolJack && ToolReport.AtRest(previous, r.Lift) &&
+                                !(Math.Abs(r.Lift - e.LoggedLift) <= LoggedLiftMoved);
+                if (e.Sent == null || r.Flags != e.LoggedFlags || restLine)
+                {
+                    log($"tools: {Name(e.Tool)} {Describe(r)}");
+                    e.LoggedFlags = r.Flags;
+                    e.LoggedLift = r.Lift;
+                }
                 e.Sent = report;
             }
         }
@@ -87,6 +103,7 @@ namespace PerkeleRim.Game
             var parts = new System.Collections.Generic.List<string>();
             parts.Add((r.Flags & Wire.ToolPlaced) != 0 ? "on the island" : "elsewhere");
             if ((r.Flags & Wire.ToolRaised) != 0) parts.Add("raised");
+            if ((r.Flags & Wire.ToolHeld) != 0) parts.Add("in MSC's hand");
             if ((r.Flags & Wire.ToolAtLoad) != 0) parts.Add("its hook at the block");
             if ((r.Flags & Wire.ToolHooked) != 0) parts.Add("the block on its hook");
             if ((r.Flags & Wire.ToolHookBolted) != 0) parts.Add("hook bolted");
@@ -149,6 +166,7 @@ namespace PerkeleRim.Game
             var t = e.Root.transform;
             bool placed = e.Root.activeInHierarchy && island.HasAnchor && (t.position - feet).sqrMagnitude < PlacedRadius * PlacedRadius;
             uint flags = placed ? Wire.ToolPlaced : 0u;
+            if (JackHandle.InHand(e.Root)) flags |= Wire.ToolHeld;
             float lift;
             Vector3 toward;  // the way it points, flat
             if (e.Tool == Wire.ToolJack)

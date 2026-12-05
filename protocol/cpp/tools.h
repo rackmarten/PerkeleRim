@@ -32,6 +32,7 @@ namespace PerkeleRim::Tools
         bool AtLoad() const { return (flags & Protocol::kToolAtLoad) != 0; }
         bool Hooked() const { return (flags & Protocol::kToolHooked) != 0; }
         bool HookBolted() const { return (flags & Protocol::kToolHookBolted) != 0; }
+        bool Held() const { return (flags & Protocol::kToolHeld) != 0; }
     };
 
     inline std::vector<std::uint8_t> Encode(const Tool& a_tool)

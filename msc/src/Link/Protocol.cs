@@ -101,6 +101,7 @@ namespace PerkeleRim.Protocol
         public const uint ToolAtLoad = 0x4;
         public const uint ToolHooked = 0x8;
         public const uint ToolHookBolted = 0x10;
+        public const uint ToolHeld = 0x20;
         public const float ToolLiftMoved = 0.01f;
         public const uint FuelTextLow = 0x1;
         public const uint FuelTextDry = 0x2;
