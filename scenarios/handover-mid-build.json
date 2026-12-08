@@ -1,0 +1,107 @@
+// An F10 handover in the middle of building the Satsuma by hand keeps what the player fitted on the car, and the car
+// and the bay's tools above the garage's floor. The car stripped over its pit and every part and tool sent home, then
+// the left headlight and the battery put on through MSC's own Assembly (`fit`), as a player's hand puts them on,
+// their bolts and cables left out. Then F10 twice (Skyrim takes Kumpo back where he stands at the
+// car's nose and hands him over again: each time a new anchor, the island rebuilt around him): after each, both parts
+// still on the car in MSC's database and drawn there by Skyrim, near the car's nose, the car where it stood (not sunk
+// under the floor), the floor jack where it lay and every loose part on its slot. Then the battery taken out by its
+// own Remove part (`satsuma halfmount battery`: without its joint, it drops into the pit) and F10 once more: it stays
+// where it lay and the car where it stood.
+// Run it first in a fresh session (scripts/skytest.ps1 session -Restart): `satsuma bare` can't take the fitted battery off
+// yet (MSC leaves it under pivot_battery without its joint), so a second run fails at its start.
+// scripts/skytest.ps1 run scenarios/handover-mid-build.json in a running session; MSC's `vehicle:`, `items:` and `garage:` in output_log.txt.
+{
+  "name": "handover-mid-build",
+  "steps": [
+    // Kumpo where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left.
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and again: right after a strip the doors can still be moving and slip off their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the vehicles home: the Satsuma set down over its pit again", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
+    // A second parts request can stand the floor jack through the floor onto the foundation 1.5 m down (on main
+    // too, a separate bug); another one stands it back on the floor.
+    {"label": "the tools on their spots once more", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the Satsuma over its pit", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150"]},
+    {"label": "the floor jack on its spot, on the floor", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "raised == false", "z > -4600"]},
+    {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
+    {"cmd": "pr.part", "name": "headlightleft", "expect": ["installed == false", "attached == false"]},
+    {"cmd": "pr.part", "name": "battery", "expect": ["installed == false", "attached == false"]},
+
+    // The left headlight and the battery on through MSC's own Assembly, bolts and cables off, each from where it lies
+    // in the bay (a loose part there is one of ItemLink's items until it is on the car). `fit` moves MSC's hand onto
+    // the place with the part in it, as `satsuma full` does, and MSC hangs it on the car as for a player. Not a
+    // scripted click: the headlight's place wants the part within 10 cm, and the battery, hung on a joint, came off
+    // again about one try in two as MSC's hand let go of it (left under pivot_battery without its joint).
+    {"label": "the left headlight put on", "cmd": "pr.send", "line": "fit trigger_headlight_left"},
+    {"label": "MSC has it on the car", "cmd": "wait", "until": "installed == true", "for": "pr.part headlightleft", "timeout": 10},
+    {"label": "Skyrim draws it on the car", "cmd": "wait", "until": "drawnOnCar == true", "for": "pr.part headlightleft", "timeout": 5},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "the battery put in", "cmd": "pr.send", "line": "fit trigger_battery"},
+    {"label": "MSC has it on the car", "cmd": "wait", "until": "installed == true", "for": "pr.part battery", "timeout": 10},
+    {"label": "Skyrim draws it on the car", "cmd": "wait", "until": "drawnOnCar == true", "for": "pr.part battery", "timeout": 5},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "both settle on the car", "cmd": "wait", "seconds": 3},
+    {"label": "the car before the handovers", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.z ~ -4524 +- 25"]},
+    {"cmd": "pr.part", "name": "headlightleft", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the headlight's pose on the car marked", "cmd": "pr.pose", "name": "headlightleft", "mark": true, "expect": ["attached == true"]},
+    {"label": "a picture of the car's nose", "cmd": "screenshot", "name": "before", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=450 pitch=20"},
+
+    // F10 once: a new anchor at the car's nose.
+    {"label": "F10: Skyrim takes Kumpo back where he stands", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "and hands him to MSC again", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "the island rebuilt, the bay's stand answered and everything settled", "cmd": "wait", "seconds": 20},
+    {"label": "the car where it stood, on the floor, not under it", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150", "position.z ~ -4524 +- 25"]},
+    {"label": "the left headlight still on the car", "cmd": "pr.part", "name": "headlightleft", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the battery still on the car", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the headlight where it went on, not hanging off the car", "cmd": "pr.pose", "name": "headlightleft", "expect": ["attached == true", "allMatch == true", "partMoved < 5"]},
+    {"label": "the floor jack where it lay, on the floor", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "z > -4600"]},
+    {"label": "every loose part in the bay still on its slot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "a picture of the car's nose after one", "cmd": "screenshot", "name": "after-one", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=450 pitch=20"},
+
+    // And again.
+    {"label": "F10 again: Skyrim takes Kumpo back", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "and hands him to MSC again", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "the island rebuilt, the bay's stand answered and everything settled", "cmd": "wait", "seconds": 20},
+    {"label": "the car where it stood, on the floor", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150", "position.z ~ -4524 +- 25"]},
+    {"label": "the left headlight still on the car", "cmd": "pr.part", "name": "headlightleft", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the battery still on the car", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the headlight where it went on, not hanging off the car", "cmd": "pr.pose", "name": "headlightleft", "expect": ["attached == true", "allMatch == true", "partMoved < 5"]},
+    {"label": "the floor jack where it lay, on the floor", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "z > -4600"]},
+    {"label": "every loose part in the bay still on its slot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "a picture of the car's nose after two", "cmd": "screenshot", "name": "after-two", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=450 pitch=20"},
+
+    // The battery left without its joint, as MSC's own Remove part leaves it (and as a hand fit that didn't take left it
+    // in the playtest): a body of its own under pivot_battery, loose. On this bare car nothing holds it in its tray and it
+    // drops into the pit below. Held loose while the island was rebuilt, it fell through it, was carried along metres
+    // under the car, and the bay's stand lifted the car that far to set it down over it, and dropped it.
+    {"label": "the battery taken out by its own Remove part, left in its tray", "cmd": "pr.send", "line": "satsuma halfmount battery"},
+    {"cmd": "wait", "seconds": 3},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "MSC has it out, lying in the pit under the car", "cmd": "pr.part", "name": "battery", "expect": ["installed == false", "placed == true", "x ~ 14229 +- 150", "y ~ -15787 +- 150", "z > -4700"]},
+    {"label": "F10 a third time: Skyrim takes Kumpo back", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "and hands him to MSC again", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "the island rebuilt, the bay's stand answered and everything settled", "cmd": "wait", "seconds": 20},
+    {"label": "the car where it stood, on the floor", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["drawn == true", "position.x ~ 14229 +- 150", "position.y ~ -15787 +- 150", "position.z ~ -4524 +- 25"]},
+    {"label": "the loose battery where it lay, not fallen through the island", "cmd": "pr.part", "name": "battery", "expect": ["placed == true", "x ~ 14229 +- 150", "y ~ -15787 +- 150", "z > -4700"]},
+    {"label": "the left headlight still on the car", "cmd": "pr.part", "name": "headlightleft", "expect": ["installed == true", "attached == true", "drawnOnCar == true"]},
+    {"label": "the floor jack where it lay, on the floor", "cmd": "pr.tool", "name": "jack", "expect": ["placed == true", "z > -4600"]},
+    {"label": "a picture of the car's nose after three", "cmd": "screenshot", "name": "after-three", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=450 pitch=20"}
+  ]
+}

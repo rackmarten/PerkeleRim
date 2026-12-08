@@ -15,9 +15,9 @@ namespace PerkeleRim::ToolTable
             return;
         }
         if (table.Apply(*tool)) {
-            SKSE::log::info("tools: the {} {}{}{}{}{}, lift {:.3f}", Tools::Name(tool->tool), tool->Placed() ? "on the island" : "elsewhere",
-                tool->Raised() ? ", raised" : "", tool->AtLoad() ? ", its hook at the block" : "", tool->Hooked() ? ", the block on its hook" : "",
-                tool->HookBolted() ? ", hook bolted" : "", tool->lift);
+            SKSE::log::info("tools: the {} {}{}{}{}{}{}, lift {:.3f}", Tools::Name(tool->tool), tool->Placed() ? "on the island" : "elsewhere",
+                tool->Raised() ? ", raised" : "", tool->Held() ? ", in MSC's hand" : "", tool->AtLoad() ? ", its hook at the block" : "",
+                tool->Hooked() ? ", the block on its hook" : "", tool->HookBolted() ? ", hook bolted" : "", tool->lift);
         }
     }
 

@@ -52,6 +52,22 @@ namespace PerkeleRim
         public static bool AlreadyOn(bool? installed, int placesWithThatEntry, bool partOnCar) =>
             (installed == true && placesWithThatEntry == 1) || partOnCar;
 
+        // A part that hangs under the car but that MSC counts as off: tagged PART (a loose part's tag; MSC's Assemble
+        // sets Untagged), with a body of its own and no joint holding it. MSC's battery Remove part leaves the battery so,
+        // in its tray: the joint gone, Installed false, its trigger on again, but still under pivot_battery. Such a part
+        // is loose (fitted again like one lying on the floor), and its place is empty whatever the part's parent says.
+        public static bool LyingOnCar(bool taggedPart, bool hasBody, bool hasJoint) => taggedPart && hasBody && !hasJoint;
+
+        // How far a rigidly fitted part may sit from its place's pivot (MSC puts it right on it: resetLocalPosition).
+        public const float OffPivotMeters = 0.5f;
+
+        // A part MSC's database counts as on that isn't where its place puts it: half mounted (the playtest's headlights,
+        // installed and bolted in the database but hanging in the air 2 m behind the car after a handover). Only a
+        // rigidly fitted part (no body of its own: the headlights, the dashboard) and only an entry this place has
+        // alone; parts on a joint swing about by design. Taken off through MSC's own Remove part and fitted again.
+        public static bool OffItsPlace(bool installed, int placesWithThatEntry, bool rigid, bool underPivot, float metersFromPivot) =>
+            installed && placesWithThatEntry == 1 && rigid && (!underPivot || metersFromPivot > OffPivotMeters);
+
         // Whether the camshaft gear's angle (its database entry's Angle) is what MSC's Combustion wants: 0, give or take
         // the 1 its FloatCompare allows. At 5 it spits and at -5 it backfires; anything else is "Break", the valves on the
         // pistons, and every combustion cycle takes 5.5 off the rocker shaft's wear until Powertrain shuts the engine off.

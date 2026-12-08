@@ -9,8 +9,11 @@
 
 #pragma once
 
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -80,6 +83,61 @@ namespace PerkeleRim::PartSets
         dot = std::fabs(dot);
         moved.degrees = dot >= 1.0f ? 0.0f : 2.0f * std::acos(dot) * 57.29578f;
         return moved;
+    }
+
+    // Whether a mesh is one of a bolt's, by MSC's name for it (bolt1, a wheel's nut): for counting the bolts Skyrim draws.
+    // A mesh's name is its path below the model's root, "#n" after it for each submesh past the first: only the object's
+    // own name counts, and a bolt counts once.
+    inline bool IsBoltMesh(std::string_view a_name)
+    {
+        if (a_name.find('#') != std::string_view::npos) {
+            return false;
+        }
+        if (const auto slash = a_name.rfind('/'); slash != std::string_view::npos) {
+            a_name.remove_prefix(slash + 1);
+        }
+        std::string lower(a_name);
+        for (auto& c : lower) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return lower.find("bolt") != std::string::npos || lower.find("nut") != std::string::npos;
+    }
+
+    // How many bolt meshes Skyrim draws for one of the car's parts: in its own entry and its pieces' (a_set), and in any
+    // item drawn within a_radius units of a_at, the part's origin (a part carried and then hung on the car, left an item,
+    // drew its bolts a second time, stuck where they sat on the loose part). a_boltMeshes(model): how many of a model's
+    // meshes are a bolt's (IsBoltMesh). One per bolt is right: more is a bolt drawn twice. MSC's highlight over the bolt
+    // its wrench is on counts too while it is an item (the moment before that bolt's own lit look is in Skyrim).
+    template <class BoltMeshes>
+    std::uint32_t DrawnBolts(const Protocol::PartSet& a_set, std::uint32_t a_part, const Protocol::ItemState& a_items, const float (&a_at)[3],
+        float a_radius, BoltMeshes&& a_boltMeshes)
+    {
+        std::uint32_t bolts = 0;
+        if (a_part != 0) {
+            const std::uint32_t count = a_set.count < Protocol::kPartSetCapacity ? a_set.count : Protocol::kPartSetCapacity;
+            for (std::uint32_t i = 0; i < count; i++) {
+                const auto& entry = a_set.parts[i];
+                if ((entry.part == a_part || entry.parent == a_part) && entry.model != 0 && (entry.flags & Protocol::kPartVisible) != 0) {
+                    bolts += a_boltMeshes(entry.model);
+                }
+            }
+        }
+        const std::uint32_t items = a_items.count < Protocol::kItemCapacity ? a_items.count : Protocol::kItemCapacity;
+        for (std::uint32_t i = 0; i < items; i++) {
+            const auto& item = a_items.items[i];
+            if (item.model == 0 || (item.flags & Protocol::kItemVisible) == 0 || (item.flags & Protocol::kItemForm) != 0) {
+                continue;
+            }
+            float d2 = 0.0f;
+            for (int k = 0; k < 3; k++) {
+                const float d = item.position[k] - a_at[k];
+                d2 += d * d;
+            }
+            if (d2 <= a_radius * a_radius) {
+                bolts += a_boltMeshes(item.model);
+            }
+        }
+        return bolts;
     }
 
     // What changed from a_built to a_set. A part named twice counts once (its first entry).

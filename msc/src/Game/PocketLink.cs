@@ -292,6 +292,14 @@ namespace PerkeleRim.Game
             return hand != null && Holding(hand.ActiveStateName);
         }
 
+        // MSC's hand drags a tool, the floor jack or the engine hoist ("Tool picked"): a left or right click lets go of
+        // it. Not Carrying: it can't go in the pocket, and a right click lets go of it rather than throwing it.
+        public static bool HoldingTool()
+        {
+            var hand = PickUp();
+            return hand != null && hand.ActiveStateName == "Tool picked";
+        }
+
         internal static PlayMakerFSM PickUp()
         {
             if (pickUp != null) return pickUp;
@@ -464,7 +472,7 @@ namespace PerkeleRim.Game
 
         // ---- Into the pocket ----
 
-        static PlayMakerFSM UseFsm(GameObject go)
+        internal static PlayMakerFSM UseFsm(GameObject go)
         {
             foreach (var f in go.GetComponents<PlayMakerFSM>())
                 if (f.FsmName == "Use") return f;

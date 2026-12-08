@@ -142,6 +142,7 @@ namespace PerkeleRim.Game
         // within the MSC session that took it). Items in the player's hands now stay there; ones
         // without ground yet are held until it arrives. Beer cases get their bottle count back.
         public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the bay's tools
+        public Func<Transform, Vector3, bool> KeptCarry;  // GarageMover.Carry: the bay's tools on a new anchor
 
         static int Depth(Transform t)
         {
@@ -150,11 +151,23 @@ namespace PerkeleRim.Game
             return d;
         }
 
+        // Whether t is mounted on something now: on a vehicle (MSC's cars have CarDynamics on their root) or on another
+        // part (a piston on a loose block). MSC keeps the body of some fitted parts on a joint to the car (the doors, the
+        // fenders, the bumpers, docs/PROTOCOL.md), so a part that lay loose when Skyrim saved can be the same body on the
+        // car now. Not the bay tools' bodies: the hoist's hook is tagged PART, and a block hung on it is restored with it.
+        static bool Mounted(Transform t)
+        {
+            if (GarageMover.UnderBayTool(t)) return false;
+            for (var a = t.parent; a != null; a = a.parent)
+                if (a.GetComponent<CarDynamics>() != null || a.CompareTag("PART")) return true;
+            return false;
+        }
+
         public void Restore(List<Snapshot.Body> saved, Transform player)
         {
             var byId = new Dictionary<int, Snapshot.Body>();
             foreach (var b in saved) byId[b.Id] = b;
-            int moved = 0, held = 0;
+            int moved = 0, held = 0, mounted = 0;
             // Roots before the bodies below them (the jack's lift pad, the hoist's hook, a block hung on it), so moving a
             // root afterwards never drags a restored child off its pose.
             var bodies = new List<KeyValuePair<int, Rigidbody>>();
@@ -169,6 +182,9 @@ namespace PerkeleRim.Game
                 if (!byId.TryGetValue(t.GetInstanceID(), out b)) continue;
                 byId.Remove(b.Id);
                 if (player != null && t.IsChildOf(player)) continue;
+                // Fitted since the save (MSC doesn't go back with Skyrim's load): it stays where MSC has it, on its slot.
+                // Set loose, its joint would tear it off the car, or leave it drawn by the wall or in the sky.
+                if (Mounted(t)) { mounted++; continue; }
                 var at = island.SkyrimToIsland(b.Position);
                 t.position = new Vector3(at.x, at.y, at.z);
                 t.rotation = new Quaternion(b.Rotation.x, b.Rotation.y, b.Rotation.z, b.Rotation.w);
@@ -199,7 +215,8 @@ namespace PerkeleRim.Game
             if (held > 0) holdUntil = Time.realtimeSinceStartup + HoldMax;
             nextScan = 0f;
             log($"items: {moved} of {saved.Count} saved items back, {held} held for their ground" +
-                (byId.Count > 0 ? $", {byId.Count} gone (used up, or from another MSC session)" : ""));
+                (mounted > 0 ? $", {mounted} left on the car or the part they're fitted to now" : "") +
+                (byId.Count > 0 ? $", {byId.Count} gone (used up, fitted without a body of their own, or from another MSC session)" : ""));
         }
 
         // A new anchor moved the island under the player: move the items along so each stays where it
@@ -214,7 +231,14 @@ namespace PerkeleRim.Game
             foreach (var t in items)
             {
                 if (t == null || t.IsChildOf(player) || (t.position + delta - feet).sqrMagnitude > keep) continue;
-                if (GarageMover.IsSatsumaPart(t) || GarageMover.UnderBayTool(t)) continue;  // the Satsuma's parts and the bay's tools (the hoist's hook too) keep their place in Skyrim themselves (GarageMover)
+                // The Satsuma's parts keep their place in Skyrim themselves, and the bay's tools (the hoist's hook too) are
+                // GarageMover's: put back, or carried along and held for their surface there.
+                if (GarageMover.IsSatsumaPart(t)) continue;
+                if (GarageMover.UnderBayTool(t))
+                {
+                    if (KeptCarry != null) KeptCarry(t, delta);
+                    continue;
+                }
                 t.position += delta;
                 var body = t.GetComponent<Rigidbody>();
                 if (body != null)
@@ -275,7 +299,7 @@ namespace PerkeleRim.Game
         void Scan(Transform player, Vector3 feet)
         {
             float keep = KeepRadius * KeepRadius;
-            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep);
+            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep || OnVehicle(t, player));
             var known = new HashSet<Transform>(items);
             float radius = Radius * Radius;
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
@@ -362,6 +386,18 @@ namespace PerkeleRim.Game
             if (t.IsChildOf(player) || body.isKinematic || body.mass > LooseMassMax) return false;
             var rootBody = t.root != t ? t.root.GetComponent<Rigidbody>() : null;
             return rootBody == null || rootBody.mass < VehicleMassMin;
+        }
+
+        // Whether an item taken earlier has gone onto a vehicle since: a Satsuma part carried loose and then hung on the
+        // car (a headlight, a door, a wheel, the engine block). The car draws it from then on (SatsumaParts), its bolts
+        // as pieces that turn; left an item, it was drawn twice, and its Bolts, shown once it is on, came along as one
+        // more item with every bolt still where it sat on the loose part. A fresh scan doesn't take it (IsItem: below a
+        // vehicle), save MSC's own items by name, and what is in the hands of a player sitting in the car.
+        static bool OnVehicle(Transform t, Transform player)
+        {
+            var root = t.root;
+            if (root == t || root.GetComponent<CarDynamics>() == null || t.IsChildOf(player)) return false;
+            return !t.name.Contains("(itemx)");
         }
 
         // Whether t (below piece) belongs to another tracked item nested in the piece, drawn on its own.

@@ -8,17 +8,24 @@
     and its peak roadTorqueImpulse) and prints them. On a flat floor and ramp no wheel leaves the ground at a creep; one
     dropping into a crack between floor tiles (MSC's collision island had one about 1 wide at every seam) or off a lip
     does. The torque peaks are for reading only: at full throttle they are mostly the wheel's own drive (12 and more
-    setting off in first on a flat floor). Results in out/<time>-satsuma-drive/, with MSC's log of the run (msc.log).
+    setting off in first on a flat floor). On the road it fails a stop with the throttle on ("autodrive: stopped on the
+    way"), and at the end it wants the tune undone when Skyrim takes Kumpo back ("Skyrim has the player: suspension, grip
+    and brakes back as MSC has them"). -Scenario satsuma-riverwood drives on to Riverwood and back instead
+    (scenarios/satsuma-riverwood.json), which doesn't pass every time yet. Results in out/<time>-<scenario>/, with MSC's
+    log of the run (msc.log).
     The session plays a copy of the starter My Summer Car save (launcher/saves/MSC, PERKELERIM_MSC_SAVE unless already
     set), never your own: a test session of yours already up is stopped first, since a running one is reused whatever
     save it plays. The session is stopped at the end (-Keep leaves it up).
     Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
-    creep's wheels are missing or one left the ground; 2 Skyrim crashed, exited or hung.
+    creep's wheels are missing or one left the ground, it stopped on the road with the throttle on, or the hand-back
+    didn't put the axles, the low colliders and the body collider back as MSC had them or the car moved after it; 2 Skyrim crashed, exited or hung.
 .EXAMPLE
     scripts/satsuma-drive-test.ps1
     scripts/satsuma-drive-test.ps1 -Build -Keep
+    scripts/satsuma-drive-test.ps1 -Scenario satsuma-riverwood -TimeoutSeconds 2700
 #>
 param(
+    [ValidateSet('satsuma-drive', 'satsuma-riverwood')] [string] $Scenario = 'satsuma-drive',
     [switch] $Build,
     [int] $MaxOffFrames = 0,  # frames a wheel may be off the ground creeping out
     [int] $TimeoutSeconds = 1800,  # building the Satsuma whole takes most of it
@@ -29,7 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
-$file = Join-Path $RepoRoot 'scenarios/satsuma-drive.json'
+$file = Join-Path $RepoRoot "scenarios/$Scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 
 $ownSave = -not $env:PERKELERIM_MSC_SAVE
@@ -66,9 +73,46 @@ try {
             elseif ([int]$m.Groups[2].Value -gt $MaxOffFrames) { $failed += "Creeping out, the $($m.Groups[1].Value) left the ground: a crack or a step in its way." }
         }
     }
+    # On the road (after the creep out): stops with the throttle on (a hump or a rut it couldn't climb), and what of
+    # the car touched the ground or a static each second it did (VehicleTune's touch log), with its tune.
+    $creepEnd = $ran | Select-String -Pattern 'autodrive: wheels creeping: ' | Select-Object -First 1
+    $road = if ($creepEnd) { @($ran | Select-Object -Skip $creepEnd.LineNumber) } else { @() }
+    $ran | Select-String -Pattern 'vehicle tune: Satsuma (tuned while handed over|\d+ colliders under its lifted bottom)' | Select-Object -First 2 | ForEach-Object { Write-Host $_.Line }
+    $touches = @($road | Select-String -Pattern 'vehicle tune: Satsuma touching')
+    Write-Host "On the road, $($touches.Count) seconds with some of the Satsuma touching something (MSC's log, 'vehicle tune: Satsuma touching')."
+    $touches | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" }
+    $stops = @($road | Select-String -Pattern 'autodrive: stopped on the way')
+    foreach ($s in $stops) { $failed += "On the road it stopped with the throttle on: $($s.Line)" }
+    # The hand-back (Skyrim takes Kumpo): every axle back as MSC had it before the tune (the tune's "was" values), the
+    # low colliders meeting the island again, the body collider's bottom back, and the depenetration cap held 2 s with
+    # the car standing still before MSC's comes back.
+    $back = $ran | Select-String -Pattern 'vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them[^:]*:( axle .*)$' | Select-Object -First 1
+    # The tune before it, in the whole log: the first comes a second after the session's own handover, before this run's
+    # lines (and MSC tunes it again once it has Kumpo back). Its "was" lists the front and rear axles, as the Satsuma
+    # has; a value MSC changed while handed over (the back line then says so) would differ, and the scenario changes none.
+    $was = @(Get-Content $mscLog -ErrorAction SilentlyContinue) | Select-String -Pattern 'vehicle tune: Satsuma mass .* was( axle .*)$' |
+        Where-Object { $back -and $_.LineNumber -lt $from + $back.LineNumber } | Select-Object -Last 1
+    if (-not $back) { $failed += "MSC logged no Satsuma put back as it has it when Skyrim took Kumpo (vehicle tune: Satsuma Skyrim has the player: suspension, ...)." }
+    elseif (-not $was) { $failed += "MSC logged no Satsuma axles from before its tune (vehicle tune: Satsuma mass ... was axle ...)." }
+    else {
+        Write-Host $back.Line
+        $before = $was.Matches[0].Groups[1].Value.Trim(); $after = $back.Matches[0].Groups[1].Value.Trim()
+        if ($before -ne $after) { $failed += "The hand-back left the axles otherwise than MSC had them: before the tune '$before', back '$after'." }
+    }
+    foreach ($want in @('Skyrim has the player: its \d+ low colliders meet the island again', 'Skyrim has the player: \d+ collider bottoms back as MSC has them')) {
+        $line = $ran | Select-String -Pattern "vehicle tune: Satsuma $want" | Select-Object -First 1
+        if ($line) { Write-Host $line.Line } else { $failed += "MSC logged no 'vehicle tune: Satsuma $want' at the hand-back." }
+    }
+    $held = $ran | Select-String -Pattern 'vehicle tune: Satsuma depenetration back as MSC has it .* went ([\d.]+) m/s at most .* and ([\d.]+) m/s in the' | Select-Object -First 1
+    if (-not $held) { $failed += "MSC logged no Satsuma depenetration back after the hand-back's hold (vehicle tune: Satsuma depenetration back as MSC has it ...)." }
+    else {
+        Write-Host $held.Line
+        $speeds = $held.Matches[0].Groups[1..2] | ForEach-Object { [double]::Parse($_.Value, [cultureinfo]::InvariantCulture) }
+        if (($speeds | Measure-Object -Maximum).Maximum -gt 2) { $failed += "After the hand-back the Satsuma moved: $($held.Line)" }
+    }
     foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
     if ($failed -and $code -eq 0) { $code = 1 }
-    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma-drive' -ErrorAction SilentlyContinue |
+    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$Scenario" -ErrorAction SilentlyContinue |
         Where-Object CreationTime -GE $ranAt.AddSeconds(-1) | Sort-Object CreationTime | Select-Object -Last 1
     if ($run -and (Test-Path $mscLog)) { Copy-Item -Force $mscLog (Join-Path $run.FullName 'msc.log') }  # MSC rewrites it at its next start
     if ($run) { Write-Host "Results and pictures: $($run.FullName)" }

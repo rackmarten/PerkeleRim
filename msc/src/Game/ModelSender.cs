@@ -435,14 +435,14 @@ namespace PerkeleRim.Game
         // parts sit, a texture's offset): an item with a turning part or a scrolling texture keeps one
         // model instead of a new one every scan; its model has them as they were when it was read. Each
         // part's scale does go in (it is baked into the model, and the pose doesn't carry it), and the
-        // material's name (two labels on one atlas differ only by their offset).
+        // material's name (two labels on one atlas differ only by their offset). A skinned mesh (Look.Skinned) goes in
+        // by its shared mesh and its own renderer, not its pose: baked as posed, it is never shared with another.
         static string Key(Transform root, Predicate<Transform> include, Look look = null)
         {
             StringBuilder key = null;
-            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
-                var filter = renderer.GetComponent<MeshFilter>();
-                var mesh = filter != null ? filter.sharedMesh : null;
+                var mesh = SharedMesh(renderer, look);
                 if (!renderer.enabled || mesh == null || !include(renderer.transform)) continue;
                 if (key == null) key = new StringBuilder();
                 var bounds = mesh.bounds;
@@ -460,6 +460,8 @@ namespace PerkeleRim.Game
                     key.Append(',');
                 }
                 key.Append(Round(ScaleBelow(root, renderer.transform))).Append(';');
+                // A skinned mesh is baked in its own bones' pose (a left and a right halfshaft share their mesh): never shared.
+                if (renderer is SkinnedMeshRenderer) key.Append("skinned#").Append(renderer.GetInstanceID()).Append(';');
             }
             return key != null ? key.ToString() : null;
         }
@@ -541,13 +543,30 @@ namespace PerkeleRim.Game
             }
             var model = new ModelData { Name = root.name };
             var materials = new Materials();
-            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
                 if (root == null || renderer == null) yield break;
-                var filter = renderer.GetComponent<MeshFilter>();
-                if (!renderer.enabled || filter == null || filter.sharedMesh == null || !include(renderer.transform)) continue;
-                foreach (var step in AddRenderer(model, materials, renderer, RelativeTo(root, renderer.transform), PathBelow(root, renderer.transform), -1, look))
-                    yield return step;
+                var mesh = SharedMesh(renderer, look);
+                if (!renderer.enabled || mesh == null || !include(renderer.transform)) continue;
+                var m = RelativeTo(root, renderer.transform);
+                var skinned = renderer as SkinnedMeshRenderer;
+                if (skinned != null)
+                {
+                    // In the pose it has now, as TeimoModel bakes Teimo: the renderer's own space with its scale applied.
+                    mesh = new Mesh();
+                    skinned.BakeMesh(mesh);
+                    var s = renderer.transform.lossyScale;
+                    m = m * Matrix4x4.Scale(new Vector3(1f / s.x, 1f / s.y, 1f / s.z));
+                }
+                try
+                {
+                    foreach (var step in AddMesh(model, materials, renderer, mesh, m, PathBelow(root, renderer.transform), -1, look))
+                        yield return step;
+                }
+                finally
+                {
+                    if (skinned != null) UnityEngine.Object.Destroy(mesh);  // the bake, also when the read is dropped halfway
+                }
                 if (renderer == null || materials.Cut) yield break;
             }
             if (root == null) yield break;
@@ -605,6 +624,20 @@ namespace PerkeleRim.Game
             public Predicate<Material> Keep;               // false leaves the submesh out; null keeps all
             public Func<Material, Texture> Diffuse;        // the texture drawn; null = the main texture
             public Func<Material, ModelMaterialData, ModelMaterialData> Adjust;  // null = as read
+            public bool Skinned;                          // SkinnedMeshRenderers too, baked as they are posed when read (the fan belt, the struts)
+        }
+
+        // The mesh a renderer draws as Key and Read take it: a MeshRenderer's MeshFilter's, a SkinnedMeshRenderer's shared
+        // mesh with look.Skinned, else null.
+        static Mesh SharedMesh(Renderer renderer, Look look)
+        {
+            if (renderer is MeshRenderer)
+            {
+                var filter = renderer.GetComponent<MeshFilter>();
+                return filter != null ? filter.sharedMesh : null;
+            }
+            var skinned = renderer as SkinnedMeshRenderer;
+            return skinned != null && look != null && look.Skinned ? skinned.sharedMesh : null;
         }
 
         // Adds renderer's submeshes to model: moved by m (into the space of node, -1 = the model's
@@ -640,6 +673,9 @@ namespace PerkeleRim.Game
                     yield break;
                 }
                 var material = Unlit(sub < shared.Length ? shared[sub] : null, look);
+                // A submesh MSC only casts a shadow with is never drawn, whatever the look: the stock tyre
+                // (TireOld) has a white one around it, which Skyrim drew as a whitewall stripe.
+                if (material != null && material.shader != null && VanModel.SkipShader(material.shader.name)) continue;
                 if (look != null && look.Keep != null && !look.Keep(material)) continue;
                 var triangles = triangleLists[sub];
                 if (triangles.Length == 0) continue;

@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 62;
+    inline constexpr std::uint32_t kProtocolVersion = 63;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -482,6 +482,7 @@ namespace PerkeleRim::Protocol
         GarageDone = 41,       // MSC -> Skyrim
         PartState = 42,        // MSC -> Skyrim (v58)
         ToolState = 43,        // MSC -> Skyrim (v61)
+        TeimoPose = 44,        // MSC -> Skyrim (v63)
     };
 
     struct MessageHeader
@@ -950,8 +951,9 @@ namespace PerkeleRim::Protocol
     // ToolState (v61): MSC's floor jack or engine hoist as MSC has it (protocol/cpp/tools.h, msc/src/Game/ToolLink.cs):
     // where it stands, how high it lifts and, the hoist, what hangs on its hook. MSC moves both itself (the player
     // pumps them through MSC's own Use and Usage FSMs); this only reports them. Sent while MSC has the player, when a
-    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved, the tool or its
-    // point moves more than kPartMoved or it turns more than 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
+    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved or comes to rest
+    // anywhere but where it was last sent, the tool or its point moves more than kPartMoved or it turns more than
+    // 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
     inline constexpr std::uint32_t kToolJack = 1;          // ToolState.tool: ITEMS/floor jack(itemx)
     inline constexpr std::uint32_t kToolHoist = 2;         // ITEMS/motor hoist(itemx)
     inline constexpr std::uint32_t kToolPlaced = 0x1;      // position and point are valid: on the current anchor's island
@@ -959,6 +961,7 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kToolAtLoad = 0x4;      // the hoist's hook triggers both touch the block's hoist points (Hook.Trigger1, Trigger2)
     inline constexpr std::uint32_t kToolHooked = 0x8;      // the engine block hangs on the hoist's hook
     inline constexpr std::uint32_t kToolHookBolted = 0x10; // the hook's bolts are in (Hook.HoistBolted: BoltCheck at BoltedYES)
+    inline constexpr std::uint32_t kToolHeld = 0x20;       // MSC's hand holds it (Hand :: PickUp in "Tool picked"): the player moves it
     inline constexpr float         kToolLiftMoved = 0.01f; // the lift (m, or degrees on the hoist) moves this much before it is sent again
 
     struct ToolState
@@ -972,6 +975,28 @@ namespace PerkeleRim::Protocol
         float         lift;          // the jack's lift above its lowest (m, 0 to 0.38); the hoist's arm angle (MSC's Usage Angle, degrees, 330 to 380)
         float         tightness;     // the hoist's hook bolts (its BoltCheck Tightness, 0 to 16); 0 on the jack
         float         tightnessFull; // BoltCheck.BoltedYES: hooked from there; 0 on the jack
+    };
+
+    // TeimoPose (v63): Teimo at his stall moves as MSC's Teimo does (msc/src/Game/TeimoMoves.cs): his model
+    // (PerkeleRim.Teimo, ModelChunk) has a node per bone of MSC's skeleton, each with the part of his skinned
+    // meshes it carries most, and this poses them: MSC plays his own clips (the till when Kumpo pays, anger at
+    // an insult, a gesture now and then) on a copy of his skeleton. Each bone's translation (units) and rotation
+    // (x, y, z, w) relative to his model's root, Skyrim axes, in his model's node order; model is the ModelChunk
+    // model they belong to (Skyrim ignores a pose for another one). Sent while a clip plays or blends, and once
+    // a second while Kumpo is near the stall. The nodes' rest pose (ModelNode) is his pose with no clip playing.
+    inline constexpr std::uint32_t kTeimoBoneMax = 32;  // TeimoPose.bones
+
+    struct TeimoBone
+    {
+        float translation[3];
+        float rotation[4];
+    };
+
+    struct TeimoPose
+    {
+        std::uint32_t model;  // ModelChunk.model
+        std::uint32_t count;  // <= kTeimoBoneMax
+        TeimoBone     bones[kTeimoBoneMax];
     };
 
     // Shopping at Teimo's stall (v52, protocol/cpp/teimo_shop.h, msc/src/Link/StallShop.cs): the
@@ -1387,6 +1412,8 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(PartState, length) == 40);
     static_assert(offsetof(PartState, name) == 44);
     static_assert(sizeof(ToolState) == 52);
+    static_assert(sizeof(TeimoBone) == 28);
+    static_assert(sizeof(TeimoPose) == 904);
     static_assert(offsetof(ToolState, flags) == 4);
     static_assert(offsetof(ToolState, generation) == 8);
     static_assert(offsetof(ToolState, position) == 12);

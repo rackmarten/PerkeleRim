@@ -11,19 +11,19 @@ namespace PerkeleRim.Game
     // click at a time and lets it down while the right button is held; the engine block hangs on its hook once both hook
     // triggers touch the block's hoist points and the hook's two bolts are in (Hoist :: Hook, BoltCheck). docs/FSM_MAP.md,
     // "The floor jack and the engine hoist". This only reports them, four times a second while MSC has the player, what
-    // changed, and both again from scratch at each handover.
+    // changed (the lift also once it comes to rest), and both again from scratch at each handover; JackHandle keeps the
+    // jack's handle from pumping while MSC's hand moves it.
     public class ToolLink
     {
-        public const string JackPath = "ITEMS/floor jack(itemx)";
-        public const string HoistPath = "ITEMS/motor hoist(itemx)";
         const float ReadEvery = 0.25f;
         const float FindEvery = 5f;
         const float PlacedRadius = 200f;  // meters from the player, as PartLink
+        const float LoggedLiftMoved = 0.005f;  // the jack's lift logged again where it comes to rest this far from its last line
 
         class Entry
         {
             public uint Tool;
-            public string Path;
+            public string Name;                  // under MSC's ITEMS, or at the scene's root once MSC's hand moved it (GarageMover.FindTool)
             public GameObject Root;
             public Transform Point, Handle;      // the jack's lift pad and handle; the hoist's hook
             public PlayMakerFSM Check;           // the jack's CheckLift
@@ -32,6 +32,9 @@ namespace PerkeleRim.Game
             public FsmGameObject Block;
             public FsmFloat Tightness, Full;
             public ToolReport? Sent;
+            public float LastLift = float.NaN;   // the read before, to tell the lift came to rest (ToolReport.AtRest)
+            public uint LoggedFlags;
+            public float LoggedLift = float.NaN;
             public bool LoggedMissing;
         }
 
@@ -39,8 +42,8 @@ namespace PerkeleRim.Game
         readonly Action<string> log;
         readonly Entry[] entries =
         {
-            new Entry { Tool = Wire.ToolJack, Path = JackPath },
-            new Entry { Tool = Wire.ToolHoist, Path = HoistPath },
+            new Entry { Tool = Wire.ToolJack, Name = SatsumaBay.FloorJack },
+            new Entry { Tool = Wire.ToolHoist, Name = SatsumaBay.MotorHoist },
         };
         float nextRead, nextFind;
         bool wasPlaying;
@@ -71,12 +74,48 @@ namespace PerkeleRim.Game
             foreach (var e in entries)
             {
                 var report = Read(e, feet);
-                if (report == null || !ToolReport.ShouldSend(e.Sent, report.Value)) continue;
+                float previous = e.LastLift;
+                e.LastLift = report != null ? report.Value.Lift : float.NaN;
+                if (report == null || !ToolReport.ShouldSend(e.Sent, report.Value, previous)) continue;
                 var payload = report.Value.Encode();
                 if (!link.Send(MessageType.ToolState, payload, payload.Length)) break;  // full ring: next read
-                if (e.Sent == null || e.Sent.Value.Flags != report.Value.Flags)
-                    log($"tools: {Name(e.Tool)} {Describe(report.Value)}");
+                // A flag changed; or the jack's lift came to rest somewhere else (the flag changes on the way, so its line
+                // has the lift still moving: let down, Raised clears at 0.008).
+                var r = report.Value;
+                bool restLine = e.Tool == Wire.ToolJack && ToolReport.AtRest(previous, r.Lift) &&
+                                !(Math.Abs(r.Lift - e.LoggedLift) <= LoggedLiftMoved);
+                if (e.Sent == null || r.Flags != e.LoggedFlags || restLine)
+                {
+                    log($"tools: {Name(e.Tool)} {Describe(r)}");
+                    e.LoggedFlags = r.Flags;
+                    e.LoggedLift = r.Lift;
+                }
                 e.Sent = report;
+            }
+        }
+
+        // Whether the jack lifts car and whether the hoist works over it (SatsumaCall), read now from MSC's own objects.
+        // half: the car's half width and half length (VehicleLink.ParkHalfSize).
+        public void At(Transform car, Vector2 half, out bool onJack, out bool underHoist)
+        {
+            onJack = underHoist = false;
+            if (car == null) return;
+            foreach (var e in entries)
+            {
+                if (e.Root == null || e.Point == null) Find(e);
+                if (e.Root == null || e.Point == null || !e.Root.activeInHierarchy) continue;
+                var local = car.InverseTransformPoint(e.Point.position);
+                bool atCar = SatsumaCall.AtCar(local.x, local.y, local.z, half.x, half.y);
+                if (e.Tool == Wire.ToolJack)
+                    onJack |= SatsumaCall.OnJack(e.Point.localPosition.y, atCar);
+                else
+                {
+                    var block = e.Block != null ? e.Block.Value : null;
+                    var hook = e.Point.parent;
+                    underHoist |= SatsumaCall.UnderHoist(atCar, block != null && hook != null && block.transform.IsChildOf(hook),
+                        e.Trigger1 != null && e.Trigger2 != null && e.Trigger1.Value && e.Trigger2.Value,
+                        e.HoistBolted != null && e.HoistBolted.Value);
+                }
             }
         }
 
@@ -87,6 +126,7 @@ namespace PerkeleRim.Game
             var parts = new System.Collections.Generic.List<string>();
             parts.Add((r.Flags & Wire.ToolPlaced) != 0 ? "on the island" : "elsewhere");
             if ((r.Flags & Wire.ToolRaised) != 0) parts.Add("raised");
+            if ((r.Flags & Wire.ToolHeld) != 0) parts.Add("in MSC's hand");
             if ((r.Flags & Wire.ToolAtLoad) != 0) parts.Add("its hook at the block");
             if ((r.Flags & Wire.ToolHooked) != 0) parts.Add("the block on its hook");
             if ((r.Flags & Wire.ToolHookBolted) != 0) parts.Add("hook bolted");
@@ -100,7 +140,7 @@ namespace PerkeleRim.Game
             e.Angle = e.Tightness = e.Full = null;
             e.Trigger1 = e.Trigger2 = e.HoistBolted = null;
             e.Block = null;
-            e.Root = GameObject.Find(e.Path);
+            e.Root = GarageMover.FindTool(e.Name, log);
             if (e.Root == null) return;
             var t = e.Root.transform;
             if (e.Tool == Wire.ToolJack)
@@ -149,6 +189,7 @@ namespace PerkeleRim.Game
             var t = e.Root.transform;
             bool placed = e.Root.activeInHierarchy && island.HasAnchor && (t.position - feet).sqrMagnitude < PlacedRadius * PlacedRadius;
             uint flags = placed ? Wire.ToolPlaced : 0u;
+            if (JackHandle.InHand(e.Root)) flags |= Wire.ToolHeld;
             float lift;
             Vector3 toward;  // the way it points, flat
             if (e.Tool == Wire.ToolJack)

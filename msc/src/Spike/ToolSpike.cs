@@ -18,7 +18,7 @@ namespace PerkeleRim.Spike
         {
             var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var car = GameObject.Find(Satsuma);
-            var jack = GameObject.Find(ToolLink.JackPath);
+            var jack = GarageMover.FindTool(SatsumaBay.FloorJack);
             if (words.Length == 0 || car == null || jack == null) { SpikeLog.Write("cmd: jack <fl|fr|rl|rr> [inward m] [back m], with the Satsuma and the floor jack in game"); return; }
             string corner = words[0].ToUpperInvariant();
             var wheel = car.transform.Find(corner);
@@ -32,11 +32,19 @@ namespace PerkeleRim.Spike
             float side = Mathf.Sign(local.x), end = Mathf.Sign(local.z);  // -x is the left, +z the front
             var at = c.TransformPoint(new Vector3(local.x - side * inward, local.y, local.z - end * back));
             var outward = Flat(c.right * side);
+            float floor;
+            if (!Floor(at, jack.transform, car.transform, out floor)) { SpikeLog.Write("cmd: jack: no floor under that corner"); return; }
+            // The pad stands about 10 cm off the pit's edge with the Satsuma on its spot: pushed off it, the pad would be
+            // over the pit, the jack on the pit's floor 1.5 m down under nothing.
+            float wheelFloor;
+            if (Floor(wheel.position, jack.transform, car.transform, out wheelFloor) && floor < wheelFloor - 0.3f)
+            {
+                SpikeLog.Write($"cmd: jack: under {corner} the floor is {wheelFloor - floor:0.00} m lower than under its wheel (the pit: the Satsuma isn't on its spot over it), not placed");
+                return;
+            }
             var t = jack.transform;
             t.rotation = Quaternion.LookRotation(outward, Vector3.up);  // the handle (its +Z) out to the side
             var offset = lift.position - t.position;
-            float floor;
-            if (!Floor(at, jack.transform, car.transform, out floor)) { SpikeLog.Write("cmd: jack: no floor under that corner"); return; }
             // Its root is at its wheels' bottom, so the root goes on the floor (its home spot stands higher than the floor under
             // the car).
             t.position = new Vector3(at.x - offset.x, floor + 0.02f, at.z - offset.z);
@@ -54,7 +62,7 @@ namespace PerkeleRim.Spike
         // A loose block with no room under the hook (the car's nose there, the pit) has the hoist rolled clear first.
         public static void Hoist(string text, MonoBehaviour host)
         {
-            var hoist = GameObject.Find(ToolLink.HoistPath);
+            var hoist = GarageMover.FindTool(SatsumaBay.MotorHoist);
             var hook = hoist != null ? hoist.transform.Find("Hoist") : null;
             if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|seat|aside|check, with the engine hoist in game"); return; }
             if (text == "check") { Check(hook); return; }

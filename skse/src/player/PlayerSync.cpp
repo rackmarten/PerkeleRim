@@ -911,6 +911,10 @@ namespace PerkeleRim::PlayerSync
                     Teimo::OnShop(a_player, a_data, a_size);
                     return;
                 }
+                if (a_type == Protocol::MessageType::TeimoPose) {
+                    Teimo::OnPose(a_data, a_size);
+                    return;
+                }
                 if (a_type == Protocol::MessageType::HeldDrink) {
                     HeldDrinkView::OnMessage(a_data, a_size);
                     return;

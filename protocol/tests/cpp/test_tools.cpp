@@ -38,7 +38,16 @@ TEST_CASE("a tool's state survives the wire")
     CHECK(t->Hooked());
     CHECK_FALSE(t->HookBolted());
     CHECK_FALSE(t->Raised());
+    CHECK_FALSE(t->Held());
     CHECK(t->generation == 3);
+
+    auto held = Hoist();
+    held.flags |= Protocol::kToolHeld;
+    const auto heldPayload = Tools::Encode(held);
+    const auto h = Tools::Decode(heldPayload.data(), static_cast<std::uint32_t>(heldPayload.size()));
+    REQUIRE(h.has_value());
+    CHECK(h->Held());
+    CHECK(h->Hooked());
     CHECK(t->position[1] == doctest::Approx(-14242.75f));
     CHECK(t->point[2] == doctest::Approx(-4700.0f));
     CHECK(t->heading == doctest::Approx(0.55f));

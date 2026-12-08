@@ -32,6 +32,9 @@ namespace PerkeleRim::Teimo
     // MSC's TeimoShop: what lies on his counter, a payment, money short, goods carried off.
     void OnShop(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size);
 
+    // MSC's TeimoPose: where his bones stand as MSC's Teimo moves (put on his model at the next Draw).
+    void OnPose(const std::uint8_t* a_data, std::uint32_t a_size);
+
     bool IsTeimo(const RE::TESObjectREFR* a_ref);
 
     // Combat's events while MSC has the player: a_target was punched, hit by something thrown or
@@ -74,6 +77,19 @@ namespace PerkeleRim::Teimo
         std::uint32_t shorts = 0;      // payments he couldn't make
         float         money = -1.0f;   // MSC's money after the last payment, or when short
         std::uint32_t stallSent = 0;   // the anchor generation the stall's goods last went to MSC for, 0 = none
+        std::uint32_t hits = 0;        // punches and throws that reached him since the game loaded
+        bool          fighting = false;  // in combat (a fight he runs from counts)
+        RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
+        std::uint32_t poses = 0;       // MSC's poses put on his bones since the game loaded
+        std::uint32_t frames = 0;      // frames drawn posed since the game loaded
+        std::uint32_t between = 0;     // of them, frames drawn between two of MSC's poses (blended)
+        float         moved = 0.0f;    // units his farthest bone stands from its built place, as drawn
+        float         lookYaw = 0.0f;    // his head turned from his front toward Kumpo, radians clockwise
+        float         lookPitch = 0.0f;  // and up
+        std::uint32_t lookBones = 0;     // the nodes his neck and head turn (0: no head found, he doesn't look)
+        float         faceOff = -1.0f;   // radians (seen from above) between where his face points as drawn (his
+                                         // head to the glasses and cap on it) and Kumpo's eyes; -1: not drawn, or no
+                                         // head (neck) node with a plain mesh on it
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is

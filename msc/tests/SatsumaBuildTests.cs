@@ -109,6 +109,29 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void APartLeftInItsTrayAfterItsRemovePartLiesOnTheCarLoose()
+        {
+            Assert.That(SatsumaBuild.LyingOnCar(true, true, false), Is.True, "the playtest's battery: tag PART, its body, no joint, under pivot_battery");
+            Assert.That(SatsumaBuild.LyingOnCar(false, true, true), Is.False, "a fitted battery: Untagged, on its joint");
+            Assert.That(SatsumaBuild.LyingOnCar(true, true, true), Is.False, "a part MSC just hung on a joint, its tag not yet changed");
+            Assert.That(SatsumaBuild.LyingOnCar(false, false, false), Is.False, "a part fitted rigidly (a headlight: Untagged, no body)");
+            Assert.That(SatsumaBuild.LyingOnCar(true, false, false), Is.False, "no body: not a loose part");
+        }
+
+        [Test]
+        public void AnInstalledPartAwayFromItsPivotIsHalfMounted()
+        {
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, true, true, 0f), Is.False, "a headlight right on its pivot");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, true, false, 2.1f), Is.True, "the playtest's headlights: installed, 2 m behind the car");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, true, true, 2.1f), Is.True, "still under its pivot but moved off it");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, true, false, 0f), Is.True, "unhung from its pivot");
+            Assert.That(SatsumaBuild.OffItsPlace(false, 1, true, false, 2.1f), Is.False, "not installed: a loose part, the pass fits it anyway");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 4, true, false, 2.1f), Is.False, "an entry four places share (the hubcaps): which part is whose isn't known");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, false, false, 2.1f), Is.False, "a part on a joint (a door) swings off its pivot by design");
+            Assert.That(SatsumaBuild.OffItsPlace(true, 1, true, true, SatsumaBuild.OffPivotMeters), Is.False, "at the tolerance");
+        }
+
+        [Test]
         public void UnderBoltedNamesEachPartWithBoltsStillOut()
         {
             Assert.That(SatsumaBuild.UnderBolted(new[] { "gearbox(Clone)" }, new[] { 7 }, new[] { 7 }), Is.EqualTo("none"));

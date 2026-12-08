@@ -31,6 +31,8 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace PerkeleRim::TestKit
 {
@@ -103,15 +105,31 @@ namespace PerkeleRim::TestKit
         {
             const auto [attached, drawn] = OnCar(a_part.object);
             std::uint32_t pieces = 0;  // its moving pieces in the PartSet (its bolts on the car, a seat's back)
+            std::uint32_t boltsDrawn = 0;  // bolt meshes Skyrim draws for it: its own and its pieces', and items' around it
             if (attached) {
                 auto set = std::make_unique<Protocol::PartSet>();
+                auto items = std::make_unique<Protocol::ItemState>();  // 9 KB
                 if (LinkService::Get().ReadPartSet(*set)) {
                     for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
                         pieces += set->parts[i].parent == a_part.object ? 1 : 0;
                     }
+                    if (!a_part.Placed() || !LinkService::Get().ReadItems(*items)) {  // its position is only good placed
+                        items->count = 0;
+                    }
+                    constexpr float kAround = static_cast<float>(0.75 * Coords::kUnitsPerMeter);  // a part's bolts sit within that of its origin
+                    boltsDrawn = PartSets::DrawnBolts(*set, a_part.object, *items, a_part.position, kAround, [](std::uint32_t a_model) {
+                        const auto*   model = ModelView::Get(a_model);
+                        std::uint32_t n = 0;
+                        if (model) {
+                            for (const auto& mesh : model->meshes) {
+                                n += PartSets::IsBoltMesh(mesh.name) ? 1 : 0;
+                            }
+                        }
+                        return n;
+                    });
                 }
             }
-            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "pieces", pieces }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
+            return JsonObject{ { "name", a_part.name }, { "attached", attached }, { "drawnOnCar", drawn }, { "pieces", pieces }, { "boltsDrawn", boltsDrawn }, { "installed", a_part.Installed() }, { "bolted", a_part.Bolted() },
                 { "damaged", (a_part.flags & Protocol::kPartDamaged) != 0 }, { "placed", a_part.Placed() }, { "bolts", a_part.bolts },
                 { "boltsTight", a_part.boltsTight }, { "stages", a_part.stages }, { "allTight", a_part.AllTight() },
                 { "boltsOut", a_part.BoltsOut() }, { "tightness", a_part.tightness }, { "tightnessFull", a_part.tightnessFull },
@@ -203,10 +221,10 @@ namespace PerkeleRim::TestKit
         }
 
         // MSC's floor jack or engine hoist as MSC last reported it (ToolState).
-        Json DescribeTool(const Tools::Tool& a_tool)
+        JsonObject DescribeTool(const Tools::Tool& a_tool)
         {
             return JsonObject{ { "tool", Tools::Name(a_tool.tool) }, { "placed", a_tool.Placed() }, { "raised", a_tool.Raised() },
-                { "atLoad", a_tool.AtLoad() }, { "hooked", a_tool.Hooked() }, { "hookBolted", a_tool.HookBolted() }, { "lift", a_tool.lift },
+                { "held", a_tool.Held() }, { "atLoad", a_tool.AtLoad() }, { "hooked", a_tool.Hooked() }, { "hookBolted", a_tool.HookBolted() }, { "lift", a_tool.lift },
                 { "tightness", a_tool.tightness }, { "tightnessFull", a_tool.tightnessFull }, { "heading", a_tool.heading * 57.29578f },
                 { "x", a_tool.position[0] }, { "y", a_tool.position[1] }, { "z", a_tool.position[2] },
                 { "pointX", a_tool.point[0] }, { "pointY", a_tool.point[1] }, { "pointZ", a_tool.point[2] } };
@@ -350,7 +368,10 @@ namespace PerkeleRim::TestKit
             const float speed = std::sqrt(a_state.velocity[0] * a_state.velocity[0] + a_state.velocity[1] * a_state.velocity[1] +
                                           a_state.velocity[2] * a_state.velocity[2]);
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
-                { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
+                { "heading", Heading(a_state.rotation) * 57.29578 },
+                // Its up axis' height (1 on its wheels, 0 on its side, -1 on its roof): z of the rotation applied to up.
+                { "upZ", 1.0 - 2.0 * (a_state.rotation[0] * a_state.rotation[0] + a_state.rotation[1] * a_state.rotation[1]) },
+                { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
                 { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
                 { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 }, { "electrics", (a_state.flags & Protocol::kVehicleElectrics) != 0 },
                 { "starterWired", (a_state.flags & Protocol::kVehicleStarterWired) != 0 } };
@@ -427,7 +448,11 @@ namespace PerkeleRim::TestKit
                 { "lastTopic", s.lastTopic }, { "lastAt", s.lastAt }, { "caption", s.caption }, { "billCount", static_cast<double>(s.billCount) },
                 { "billTotal", s.billTotal }, { "paid", static_cast<double>(s.paid) }, { "paidTotal", s.paidTotal }, { "stolen", static_cast<double>(s.stolen) },
                 { "bounty", static_cast<double>(s.bounty) }, { "shorts", static_cast<double>(s.shorts) }, { "money", s.money },
-                { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) } };
+                { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) },
+                { "hits", static_cast<double>(s.hits) }, { "fighting", s.fighting }, { "faceNpc", static_cast<double>(s.faceNpc) },
+                { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
+                { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
+                { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 } };
         }
 
         // A line for MSC's spike commands (msc/src/Spike/SpikeHost.cs: drunk 2, lightson 1, time 6, ...) over the link.
@@ -913,7 +938,7 @@ namespace PerkeleRim::TestKit
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 
-            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
+            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how upright (upZ: 1 on its wheels, -1 on its roof), how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
                 [](Call& a_call) -> Json {
                     const auto             id = VehicleId(a_call.Text("vehicle"));
                     Protocol::VehicleState state{};
@@ -993,6 +1018,122 @@ namespace PerkeleRim::TestKit
                             throw Error(std::format("the save {} didn't load", name));
                         }
                         return std::nullopt;
+                    };
+                });
+
+            SkseTestKit::AddTask("pr.travel", "<place> [map=1]",
+                "Fast travels to one of Tamriel's map markers by its name on the map (pr.travel Riverwood, a name of more words in "
+                "quotes): Papyrus' Game.FastTravel (no autosave), or with map=1 through the map: the map opened, the marker selected on "
+                "it and the game's own Yes to its fast travel question run (no question box shown), so the fade and the travel autosave "
+                "come too (a real autosave in Skyrim's Saves folder; the marker has to be on the map: `console tmm 1`). Answers once "
+                "the load screen has closed with the player at the marker in a loaded cell",
+                [](Call& a_call) -> Step {
+                    const auto name = a_call.Text("place");
+                    auto*      world = RE::TESForm::LookupByID<RE::TESWorldSpace>(0x3C);  // Tamriel
+                    auto*      cell = world ? world->persistentCell : nullptr;
+                    if (name.empty() || !cell) {
+                        throw Error(name.empty() ? "no place to travel to" : "no Tamriel");
+                    }
+                    RE::TESObjectREFR* marker = nullptr;
+                    cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+                        const auto* extra = a_ref ? a_ref->extraList.GetByType<RE::ExtraMapMarker>() : nullptr;
+                        const char* full = extra && extra->mapData ? extra->mapData->locationName.GetFullName() : nullptr;
+                        if (full && _stricmp(full, name.c_str()) == 0) {
+                            marker = a_ref;
+                            return RE::BSContainer::ForEachResult::kStop;
+                        }
+                        return RE::BSContainer::ForEachResult::kContinue;
+                    });
+                    if (!marker) {
+                        throw Error(std::format("no map marker named {} in Tamriel", name));
+                    }
+                    const bool map = a_call.Flag("map");
+                    if (map) {
+                        auto* queue = RE::UIMessageQueue::GetSingleton();
+                        if (!queue) {
+                            throw Error("no UI message queue");
+                        }
+                        queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
+                    } else {
+                        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+                        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+                        if (!vm || !vm->DispatchStaticCall("Game", "FastTravel", RE::MakeFunctionArguments(std::move(marker)), callback)) {
+                            throw Error("Game.FastTravel didn't go to Papyrus");
+                        }
+                    }
+                    SKSE::log::info("test kit: fast travel to {} ({:08X}){} (pr.travel)", name, marker->GetFormID(), map ? " through the map" : "");
+                    a_call.DefaultTimeout(90.0);
+                    const auto target = marker->GetPosition();
+                    const auto ref = marker->GetHandle();
+                    const auto handle = ref.native_handle();
+                    auto inMap = std::make_shared<bool>(map);
+                    auto asked = std::make_shared<bool>(false);
+                    auto askedAt = std::make_shared<double>(0.0);
+                    return [name, target, ref, handle, map = inMap, asked, askedAt](Call& a_call) -> std::optional<Json> {
+                        // Closes the map before failing, so it doesn't stay open (and the game paused) for the next steps.
+                        const auto fail = [](std::string a_why) {
+                            if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
+                                queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+                            }
+                            throw Error(std::move(a_why));
+                        };
+                        auto* ui = RE::UI::GetSingleton();
+                        if (*asked && ui && !ui->IsMenuOpen(RE::MapMenu::MENU_NAME)) {
+                            *map = false;  // the map closed for the travel
+                        }
+                        if (*map) {
+                            // The marker selected, as the cursor over it does, once the map takes input and has its markers.
+                            auto  menu = ui ? ui->GetMenu<RE::MapMenu>() : nullptr;
+                            auto* data = menu ? menu->GetRuntimeData2() : nullptr;
+                            if (!data || !data->controlsReady) {
+                                return std::nullopt;
+                            }
+                            std::int32_t index = -1;
+                            std::string  shown;
+                            for (std::uint32_t i = 0; i < data->mapMarkers.size(); i++) {
+                                const auto& entry = data->mapMarkers[i];
+                                const char* label = entry.fullName ? entry.fullName->GetFullName() : nullptr;
+                                if (entry.ref == handle || (label && _stricmp(label, name.c_str()) == 0)) {
+                                    index = static_cast<std::int32_t>(i);
+                                }
+                                if (i < 8) {
+                                    shown += std::format("{}{} ({:X})", i ? ", " : "", label ? label : "?", entry.ref);
+                                }
+                            }
+                            if (index < 0 && a_call.Seconds() < 10.0) {
+                                return std::nullopt;  // the markers come a few frames after the map takes input
+                            }
+                            if (index < 0) {
+                                fail(std::format("the map shows no marker for {} (handle {:X}; {} markers: {})", name, handle, data->mapMarkers.size(), shown));
+                            }
+                            data->selectedMarker = index;
+                            if (*asked && a_call.Seconds() - *askedAt > 10.0) {
+                                fail(std::format("the map's Yes didn't start the travel to {}: the map is still open after 10 s", name));
+                            }
+                            if (!*asked) {
+                                *asked = true;
+                                *askedAt = a_call.Seconds();
+                                if (auto* own = menu->GetRuntimeData()) {
+                                    own->mapMarker = ref;  // the marker the question's Yes travels to
+                                }
+                                static REL::Relocation<std::uintptr_t> vtable{ RE::FastTravelConfirmCallback::VTABLE[0] };
+                                auto* yes = static_cast<RE::FastTravelConfirmCallback*>(RE::malloc(sizeof(RE::FastTravelConfirmCallback)));
+                                std::memset(static_cast<void*>(yes), 0, sizeof(RE::FastTravelConfirmCallback));
+                                *reinterpret_cast<std::uintptr_t*>(yes) = vtable.address();
+                                yes->mapMenu = menu.get();
+                                SKSE::log::info("test kit: the map's Yes to fast travel to {} (marker {} of {}) (pr.travel)", name, index, data->mapMarkers.size());
+                                yes->Run(1);  // Yes (button 1 on AE); not freed: the game may still hold it
+                            }
+                            return std::nullopt;
+                        }
+                        auto*      player = RE::PlayerCharacter::GetSingleton();
+                        auto*      at = player ? player->GetParentCell() : nullptr;
+                        const bool busy = ui && (ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MapMenu::MENU_NAME));
+                        if (busy || !at || !at->IsAttached() || player->GetPosition().GetDistance(target) > 4096.0f) {
+                            return std::nullopt;
+                        }
+                        const auto pos = player->GetPosition();
+                        return JsonObject{ { "place", name }, { "x", pos.x }, { "y", pos.y }, { "z", pos.z } };
                     };
                 });
 
@@ -1081,11 +1222,22 @@ namespace PerkeleRim::TestKit
                     return DescribePart(FindPart(name));
                 });
 
-            SkseTestKit::AddCommand("pr.tool", "<name>",
+            SkseTestKit::AddCommand("pr.tool", "<name> [mark=1]",
                 "MSC's floor jack or engine hoist (name: jack or hoist) as Skyrim last got it (ToolState): where it stands and works (the jack's lift pad, the "
-                "hoist's hook), its lift (the jack's, m; the hoist's arm angle, MSC's 330..380), raised (the jack can't be moved), and the "
-                "hoist's hook: at the block, the block on it, its bolts (tightness, hooked from tightnessFull)",
-                [](Call& a_call) -> Json { return DescribeTool(FindTool(a_call.Text("name"))); });
+                "hoist's hook), its lift (the jack's, m; the hoist's arm angle, MSC's 330..380), raised (the jack can't be moved), held (MSC's hand has it), and the "
+                "hoist's hook: at the block, the block on it, its bolts (tightness, hooked from tightnessFull); with mark=1 where it stands is remembered, "
+                "so later calls say how far it was moved since (moved, units on the floor)",
+                [](Call& a_call) -> Json {
+                    static std::unordered_map<std::uint32_t, std::array<float, 2>> marks;
+                    const auto& tool = FindTool(a_call.Text("name"));
+                    if (a_call.Flag("mark")) {
+                        marks[tool.tool] = { tool.position[0], tool.position[1] };
+                    }
+                    auto       out = DescribeTool(tool);
+                    const auto mark = marks.find(tool.tool);
+                    out.Set("moved", mark == marks.end() ? 0.0 : std::hypot(tool.position[0] - mark->second[0], tool.position[1] - mark->second[1]));
+                    return out;
+                });
 
             // pr.tool:<jack|hoist>: where the tool works (the jack's lift pad, the hoist's hook), facing the way its handle or
             // arm points, its state as the details of every probe.
@@ -1163,6 +1315,80 @@ namespace PerkeleRim::TestKit
                     out.Set("turnedMax", turnedMax);
                     out.Set("marked", mark);
                     return out;
+                });
+
+            SkseTestKit::AddCommand("pr.poses", "[mark=1]",
+                "Every part on the Satsuma (not their moving pieces) as Skyrim draws it, against the poses mark=1 remembered: parts, "
+                "allMatch (each node where MSC has it), marked (unmarked: parts on the car without a Skyrim node to mark), missing "
+                "(marked parts no longer on the car) and missingNames, measured (marked parts on the car measured against their mark; "
+                "unmeasured: those without a Skyrim node now), movedMax and turnedMax over the measured ones, worst (the one that moved most)",
+                [](Call& a_call) -> Json {
+                    static std::unordered_map<std::uint32_t, Protocol::AttachedPart> marks;
+                    auto set = std::make_unique<Protocol::PartSet>();
+                    if (!LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
+                        throw Error("MSC sends no Satsuma parts now");
+                    }
+                    const bool mark = a_call.Flag("mark");
+                    if (mark) {
+                        marks.clear();
+                    }
+                    std::unordered_set<std::uint32_t> seen;
+                    std::size_t parts = 0, unmarked = 0, measured = 0, unmeasured = 0;
+                    bool        allMatch = true;
+                    float       movedMax = 0.0f, turnedMax = 0.0f;
+                    std::string worst;
+                    for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
+                        const auto& entry = set->parts[i];
+                        if (entry.parent != 0) {
+                            continue;
+                        }
+                        parts++;
+                        seen.insert(entry.part);
+                        bool            matches = false;
+                        PartSets::Moved unused;
+                        DescribePose(entry, matches, unused);
+                        allMatch = allMatch && matches;
+                        const auto* applied = Applied(entry);
+                        if (mark) {
+                            if (applied) {
+                                marks[entry.part] = *applied;
+                            } else {
+                                unmarked++;
+                            }
+                            continue;
+                        }
+                        const auto it = marks.find(entry.part);
+                        if (it == marks.end()) {
+                            continue;
+                        }
+                        if (!applied) {
+                            unmeasured++;  // on the car, but Skyrim has no node for it to measure
+                            continue;
+                        }
+                        measured++;
+                        const auto moved = PartSets::Between(it->second, *applied);
+                        if (moved.units > movedMax) {
+                            movedMax = moved.units;
+                            const auto* model = entry.model ? ModelView::Get(entry.model) : nullptr;
+                            worst = model ? model->name : std::format("{:08X}", entry.part);
+                        }
+                        turnedMax = (std::max)(turnedMax, moved.degrees);
+                    }
+                    std::size_t missing = 0;
+                    std::string missingNames;
+                    for (const auto& [id, pose] : marks) {
+                        if (seen.contains(id)) {
+                            continue;
+                        }
+                        missing++;
+                        const auto* model = pose.model ? ModelView::Get(pose.model) : nullptr;
+                        missingNames += (missingNames.empty() ? "" : ", ") + (model ? model->name : std::format("{:08X}", id));
+                    }
+                    return JsonObject{ { "parts", static_cast<double>(parts) }, { "allMatch", allMatch },
+                        { "marked", static_cast<double>(marks.size()) }, { "unmarked", static_cast<double>(unmarked) },
+                        { "missing", static_cast<double>(missing) }, { "measured", static_cast<double>(measured) },
+                        { "unmeasured", static_cast<double>(unmeasured) },
+                        { "missingNames", missingNames }, { "movedMax", movedMax }, { "turnedMax", turnedMax }, { "worst", worst } };
                 });
 
             SkseTestKit::AddCommand("pr.lit", "[mark=1]",
