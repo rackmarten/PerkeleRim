@@ -132,6 +132,19 @@ namespace PerkeleRim.Game
         readonly Dictionary<Transform, bool> isPiece = new Dictionary<Transform, bool>();  // by its FSMs (SatsumaModel.IsPiece), likewise
         // The moving pieces on the car (in parts too) and the part each belongs to, as of the last scan.
         readonly Dictionary<Transform, uint> pieceOf = new Dictionary<Transform, uint>();
+        // Objects inside a part seen moving (SatsumaModel.Moved: a needle's pivot, a knob, the handbrake lever's mesh),
+        // pieces from then on; rest has each object's local pose as first seen at a scan (a body object's as last seen moving).
+        readonly HashSet<Transform> movers = new HashSet<Transform>();
+        readonly Dictionary<Transform, Rest> rest = new Dictionary<Transform, Rest>();
+        readonly HashSet<Transform> meshless = new HashSet<Transform>();  // seen moving inside a part, nothing of its own to draw
+        int reshapes;  // owners asked again for a mover so far (each a new model, its node in Skyrim never freed)
+        // Parts and pieces a new mover took meshes from: asked again first, the new shape not counted as a look.
+        readonly HashSet<Transform> reshaped = new HashSet<Transform>();
+        struct Rest
+        {
+            public Vector3 Position;
+            public Quaternion Rotation;
+        }
         // With MSC's highlight. Its own key, apart from ItemLink's lit bolt: the two read from different roots (a
         // piece's root, ItemLink's the highlighted mesh itself), and a content key holds no offset below the root.
         static readonly ModelSender.Look LitBolt = new ModelSender.Look { Key = "litpiece", Lit = true };
@@ -185,7 +198,7 @@ namespace PerkeleRim.Game
         {
             bool piece;
             if (isPiece.TryGetValue(t, out piece)) return piece;
-            piece = !IsPartObject(t) && SatsumaModel.IsPiece(FsmNames(t), t.parent != null ? FsmNames(t.parent) : null, t.GetComponent<MeshRenderer>() != null);
+            piece = movers.Contains(t) || !IsPartObject(t) && SatsumaModel.IsPiece(FsmNames(t), t.parent != null ? FsmNames(t.parent) : null, t.GetComponent<MeshRenderer>() != null);
             isPiece[t] = piece;
             return piece;
         }
@@ -221,6 +234,11 @@ namespace PerkeleRim.Game
             isPart.Clear();
             isPiece.Clear();
             pieceOf.Clear();
+            movers.Clear();
+            rest.Clear();
+            meshless.Clear();
+            reshapes = 0;
+            reshaped.Clear();
             litRetry.Clear();
             litPiece = null;
             litModel = 0;
@@ -268,6 +286,14 @@ namespace PerkeleRim.Game
                 {
                     isPiece.Remove(t);
                     isPart.Remove(t);
+                    movers.Remove(t);
+                }
+                gone.Clear();
+                foreach (var t in rest.Keys) if (t == null) gone.Add(t);
+                foreach (var t in gone)
+                {
+                    rest.Remove(t);
+                    meshless.Remove(t);
                 }
                 // A part off for a while keeps its looks (the cap is per part object); a destroyed one goes.
                 var dead = new List<Transform>();
@@ -358,12 +384,69 @@ namespace PerkeleRim.Game
                     if (player == null || !t.IsChildOf(player)) list.Add(t);
                     continue;
                 }
-                if (pieces == null || !IsPieceObject(t) || (player != null && t.IsChildOf(player))) continue;
+                if (pieces == null || (player != null && t.IsChildOf(player))) continue;
+                if (!IsPieceObject(t) && !Moves(t)) continue;
                 var part = PartOf(t.parent);
                 if (part == null) continue;  // the body's own bolts: its model moves them
                 list.Add(t);
                 pieces[t] = unchecked((uint)part.GetInstanceID());
             }
+        }
+
+        // Whether t (below the car, not a part or a piece) has just become a mover: inside a part, moved relative to its
+        // parent from the pose it was first seen in, with a mesh of its own to draw (one not already a piece's, so a bolt's
+        // BoltPM turning in with its piece isn't one), and not one of MSC's items put in a part (ItemLink draws those). Its
+        // owner (the part, or the piece it is in) gets asked again without it.
+        bool Moves(Transform t)
+        {
+            // In metres whatever its parent's scale (an imported model's parent can be scaled 100).
+            var now = new Rest { Position = Vector3.Scale(t.localPosition, t.parent != null ? t.parent.lossyScale : Vector3.one), Rotation = t.localRotation };
+            Rest was;
+            if (!rest.TryGetValue(t, out was))
+            {
+                rest[t] = now;
+                return false;
+            }
+            if (!SatsumaModel.Moved(new Vec3(was.Position.x, was.Position.y, was.Position.z), new Quat(was.Rotation.x, was.Rotation.y, was.Rotation.z, was.Rotation.w),
+                    new Vec3(now.Position.x, now.Position.y, now.Position.z), new Quat(now.Rotation.x, now.Rotation.y, now.Rotation.z, now.Rotation.w)))
+                return false;
+            rest[t] = now;  // the body's own (a wheel, a pedal) and what owns no mesh are checked again from here
+            if (meshless.Contains(t) || PartOf(t.parent) == null) return false;
+            if (!OwnsMesh(t))
+            {
+                meshless.Add(t);  // a bare pivot turning every scan (a BoltPM's) isn't looked through again
+                return false;
+            }
+            for (var p = t; p != null && p != car; p = p.parent)
+                if (p.name.Contains("(itemx)")) return false;
+            var owner = OwnerOf(t.parent);
+            movers.Add(t);
+            isPiece[t] = true;
+            if (owner != null) reshaped.Add(owner);
+            log($"satsuma: {ModelSender.PathBelow(car, t)} moves inside {(owner != null ? owner.name : "?")}: a moving piece from now on");
+            return true;
+        }
+
+        // Whether a mesh at or below t that a part's model draws (an enabled MeshRenderer with a mesh, or a SkinnedMeshRenderer:
+        // ModelSender.SharedMesh with VehicleModel.Plain; not a particle, trail or line) would be t's to draw as a piece:
+        // none of the parts or pieces between them has it.
+        bool OwnsMesh(Transform t)
+        {
+            foreach (var r in t.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                if (r is MeshRenderer)
+                {
+                    var filter = r.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == null) continue;
+                }
+                else if (!(r is SkinnedMeshRenderer) || ((SkinnedMeshRenderer)r).sharedMesh == null) continue;
+                bool own = true;
+                for (var p = r.transform; p != null && p != t; p = p.parent)
+                    if (IsPartObject(p) || IsPieceObject(p)) { own = false; break; }
+                if (own) return true;
+            }
+            return false;
         }
 
         // The bolt piece MSC's wrench is on gets its model read with MSC's highlight, sent instead of
@@ -407,9 +490,21 @@ namespace PerkeleRim.Game
                 models.Clear();
             }
             int asked = 0;
+            // A mover's owner first, whatever its looks (frozen too): its model still has the mover's meshes in it,
+            // which Skyrim would draw twice, once standing still.
+            foreach (var t in reshaped)
+                if (t != null && models.ContainsKey(t))
+                {
+                    uint before = models[t];
+                    Ask(sender, t, false);
+                    asked++;
+                    reshapes++;
+                    log($"satsuma: {t.name} read again without its moving pieces (model {before:X8} -> {models[t]:X8}), {reshapes} such reads this session");
+                }
+            reshaped.Clear();
             foreach (var t in parts)
             {
-                if (asked == KeysPerFrame) return;
+                if (asked >= KeysPerFrame) return;
                 uint model;
                 // Never asked, or its model has to go out again (the link came back, its read failed):
                 // whatever its looks, frozen or not.
@@ -435,7 +530,8 @@ namespace PerkeleRim.Game
             }
         }
 
-        void Ask(ModelSender sender, Transform part)
+        // look false: asked for a new shape (a mover taken out of it), not a changed look, so it doesn't count toward MaxLooks.
+        void Ask(ModelSender sender, Transform part, bool look = true)
         {
             Predicate<Transform> include;
             if (!includes.TryGetValue(part, out include))
@@ -450,7 +546,7 @@ namespace PerkeleRim.Game
             models[part] = id;
             Looks l;
             if (!looks.TryGetValue(part, out l)) looks[part] = l = new Looks { Count = 1 };
-            if (had && id != before && before != 0 && id != 0)  // nothing to draw for a moment isn't a look
+            if (look && had && id != before && before != 0 && id != 0)  // nothing to draw for a moment isn't a look
             {
                 l.Count++;
                 log(l.Count >= MaxLooks

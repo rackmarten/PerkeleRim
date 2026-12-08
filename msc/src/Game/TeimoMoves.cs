@@ -46,6 +46,14 @@ namespace PerkeleRim.Game
             Vector3[] restPosition;
             Quaternion[] restRotation;
             Vector3[] restScale;
+            Dictionary<Transform, Transform> copies;
+
+            // A transform of his own (below his root) in the copy, null if none.
+            public Transform CopyOf(Transform source)
+            {
+                Transform copy;
+                return source != null && copies != null && copies.TryGetValue(source, out copy) ? copy : null;
+            }
 
             public static Rig Build(Transform source, List<Transform> bones, Action<string> log)
             {
@@ -57,7 +65,7 @@ namespace PerkeleRim.Game
                 var map = new Dictionary<Transform, Transform>();
                 Copy(source, holder.transform, map);
                 map[source].localScale = source.lossyScale;  // as ModelSender.RelativeTo scales his bones
-                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count] };
+                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count], copies = map };
                 for (int i = 0; i < bones.Count; i++) rig.Bones[i] = map[bones[i]];
                 if (clips != null)
                 {
@@ -66,6 +74,7 @@ namespace PerkeleRim.Game
                     rig.Animation.cullingType = AnimationCullingType.AlwaysAnimate;
                     foreach (AnimationState s in clips) rig.Animation.AddClip(s.clip, s.name);
                 }
+                Straighten(source, map, log);
                 rig.all = new Transform[map.Count];
                 map.Values.CopyTo(rig.all, 0);
                 rig.restPosition = new Vector3[rig.all.Length];
@@ -77,9 +86,56 @@ namespace PerkeleRim.Game
                     rig.restRotation[i] = rig.all[i].localRotation;
                     rig.restScale[i] = rig.all[i].localScale;
                 }
-                log($"teimo: moves: a copy of his skeleton, {map.Count} transforms, {bones.Count} bones, " +
+                var names = new string[bones.Count];
+                for (int i = 0; i < bones.Count; i++) names[i] = bones[i] != null ? bones[i].name : "?";
+                log($"teimo: moves: a copy of his skeleton, {map.Count} transforms, {bones.Count} bones ({string.Join(" ", names)}), " +
                     (clips != null ? $"his clips from {ModelSender.PathBelow(source, clips.transform)}" : "no clips found: he stands still"));
                 return rig;
+            }
+
+            // His neck and head in the copy as his mesh was bound to them (sharedMesh.bindposes): straight on his
+            // shoulders. As he stands in his shop they may be turned aside (at whatever MSC's Teimo watches); Skyrim
+            // turns them toward Kumpo from straight (Teimo.cpp's look). A clip that moves them still does.
+            static void Straighten(Transform source, Dictionary<Transform, Transform> map, Action<string> log)
+            {
+                foreach (var r in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r == null || r.sharedMesh == null || r.bones == null) continue;
+                    var binds = r.sharedMesh.bindposes;
+                    if (binds == null || binds.Length != r.bones.Length) continue;
+                    var index = new Dictionary<Transform, int>();
+                    for (int i = 0; i < r.bones.Length; i++)
+                        if (r.bones[i] != null) index[r.bones[i]] = i;
+                    var straighten = new List<Transform>();
+                    foreach (var bone in r.bones)
+                        if (bone != null && RigidSkin.IsNeckOrHead(bone.name)) straighten.Add(bone);
+                    straighten.Sort((a, b) => Depth(a).CompareTo(Depth(b)));  // a neck before the head on it
+                    foreach (var bone in straighten)
+                    {
+                        // Against the nearest bone above it the mesh is bound to (his head hangs on a plain transform).
+                        var above = bone.parent;
+                        while (above != null && !index.ContainsKey(above)) above = above.parent;
+                        Transform copy, aboveCopy;
+                        if (above == null || !map.TryGetValue(bone, out copy) || !map.TryGetValue(above, out aboveCopy))
+                        {
+                            log($"teimo: moves: {bone.name} has no bound bone above it: left as he stands");
+                            continue;
+                        }
+                        // A bindpose is the mesh's frame in the bone's as bound: the bone in the one above's is that
+                        // one's bindpose times the inverse of its own.
+                        var relative = binds[index[above]] * binds[index[bone]].inverse;
+                        var bound = aboveCopy.rotation * Quaternion.LookRotation(relative.GetColumn(2), relative.GetColumn(1));
+                        log($"teimo: moves: {bone.name} straightened against {above.name}, {Quaternion.Angle(copy.rotation, bound):0} degrees from how he stands");
+                        copy.rotation = bound;
+                    }
+                }
+            }
+
+            static int Depth(Transform t)
+            {
+                int d = 0;
+                for (; t != null; t = t.parent) d++;
+                return d;
             }
 
             static void Copy(Transform from, Transform parent, Dictionary<Transform, Transform> map)

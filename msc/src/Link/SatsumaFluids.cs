@@ -121,6 +121,8 @@ namespace PerkeleRim
         {
             new ShopPart { Spawner = "Sparkplug", Name = "spark plug(Clone)", Count = 4 },
             new ShopPart { Spawner = "Alternatorbelt", Name = "alternator belt(Clone)", Count = 1 },
+            // The headlights' bulbs (trigger_bulb1, trigger_bulb2 on the headlights): without them MSC's beams never come on.
+            new ShopPart { Spawner = "Lightbulb", Name = "light bulb(Clone)", Count = 2 },
         };
 
         // How many more of a shop part to get: what the car takes, less those already on it or lying loose.

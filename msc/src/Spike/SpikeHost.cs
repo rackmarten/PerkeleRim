@@ -366,6 +366,57 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: open: {FullPath(best.transform)} opened (its Bool test, as after the use key)");
         }
 
+        // "joints <words>": each active joint whose path has every word, as it is now (a door's hinge, MSC's lock on it).
+        static void Joints(string text)
+        {
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int n = 0;
+            foreach (var j in FindObjectsOfType<Joint>())
+            {
+                var path = FullPath(j.transform);
+                bool all = words.Length > 0;
+                foreach (var w in words) all &= path.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!all) continue;
+                n++;
+                string hinge = "";
+                var h = j as HingeJoint;
+                if (h != null) hinge = $", angle {h.angle:0.0}, limits {(h.useLimits ? $"{h.limits.min:0}..{h.limits.max:0}" : "off")}, spring {(h.useSpring ? $"{h.spring.spring:0}/{h.spring.targetPosition:0}" : "off")}, motor {(h.useMotor ? $"{h.motor.targetVelocity:0}/{h.motor.force:0}" : "off")}";
+                SpikeLog.Write($"cmd: joints: {path} {j.GetType().Name} #{j.GetInstanceID()} break {j.breakForce:G3}/{j.breakTorque:G3} to {(j.connectedBody != null ? j.connectedBody.name : "the world")}{hinge}");
+            }
+            if (n == 0) SpikeLog.Write($"cmd: joints: none with '{text}' in its path");
+        }
+
+        IEnumerator FsmOff(float after, float seconds, string[] words)
+        {
+            yield return new WaitForSeconds(after);
+            // Kept in its state while off (RestartOnEnable would start it over when on again), so it comes back
+            // where it was and has missed what happened meanwhile: a button let go, say.
+            var off = new List<PlayMakerFSM>();
+            var restarts = new List<bool>();
+            foreach (var f in FindObjectsOfType<PlayMakerFSM>())
+            {
+                var head = FullPath(f.transform) + " :: " + f.FsmName;
+                bool all = true;
+                foreach (var w in words) all &= head.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!all || !f.enabled) continue;
+                restarts.Add(f.Fsm.RestartOnEnable);
+                f.Fsm.RestartOnEnable = false;
+                f.enabled = false;
+                off.Add(f);
+                SpikeLog.Write($"cmd: fsmoff: {head} off in {f.ActiveStateName}");
+            }
+            if (off.Count == 0) { SpikeLog.Write("cmd: fsmoff: no FSM with " + string.Join(" ", words)); yield break; }
+            yield return new WaitForSeconds(seconds);
+            for (int i = 0; i < off.Count; i++)
+            {
+                var f = off[i];
+                if (f == null) continue;
+                f.enabled = true;
+                f.Fsm.RestartOnEnable = restarts[i];
+                SpikeLog.Write($"cmd: fsmoff: {FullPath(f.transform)} :: {f.FsmName} on again in {f.ActiveStateName}");
+            }
+        }
+
         // The FSM's first state named "<prefix> ..." ("Open hood", "Close door"), or null.
         static HutongGames.PlayMaker.FsmState OpenCloseState(PlayMakerFSM fsm, string prefix)
         {
@@ -400,7 +451,9 @@ namespace PerkeleRim.Spike
             float bestMiss = 0.02f;  // MSC's own tolerance
             foreach (var c in FindObjectsOfType<Collider>())
             {
-                if (!c.enabled || c.gameObject.layer != 12 || c.transform.root.name != "ITEMS" || !c.name.StartsWith("spanner", StringComparison.OrdinalIgnoreCase)) continue;
+                // Under ITEMS, or under the spanner set itself once MSC's hand has carried it (it lies at the scene's root then).
+                var root = c.transform.root.name;
+                if (!c.enabled || c.gameObject.layer != 12 || (root != "ITEMS" && root != SatsumaBay.SpannerSet) || !c.name.StartsWith("spanner", StringComparison.OrdinalIgnoreCase)) continue;
                 var mesh = c.transform.Find("mesh");
                 if (mesh == null) continue;
                 float miss = Mathf.Abs(mesh.localScale.x - size);
@@ -816,12 +869,24 @@ namespace PerkeleRim.Spike
         // Pitches MSC's camera (its MouseLook's rotationY, degrees up) on the way from the camera up to PLAYER.
         // "gaze <words>": like look, but the player stays where he is (in a seat) and only his view turns: his yaw
         // (and any MouseLook's rotationX on him, relative to what he sits in) and the camera's pitch, held for 2 s,
-        // then MSC's prompt there in the log.
+        // then MSC's prompt there in the log. "up=<m>" aims that far above the collider's middle (a door's panel over the
+        // parking brake in the way of its middle).
         System.Collections.IEnumerator Gaze(string text)
         {
             var player = GameObject.Find("PLAYER");
             if (player == null || text.Length == 0) { SpikeLog.Write("cmd: gaze <words in an object's path>, in game"); yield break; }
-            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var all0 = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            float up = 0f;
+            var kept = new List<string>();
+            foreach (var w in all0)
+            {
+                float v;
+                if (w.StartsWith("up=", StringComparison.OrdinalIgnoreCase) && float.TryParse(w.Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) up = v;
+                else kept.Add(w);
+            }
+            var words = kept.ToArray();
+            // "door left(Clone)$": the path ends there, as with look.
+            string ending = words.Length > 0 && words[words.Length - 1].EndsWith("$") ? words[words.Length - 1].TrimEnd('$') : null;
             Collider best = null;
             float nearest = float.MaxValue;
             foreach (var c in FindObjectsOfType<Collider>())
@@ -829,7 +894,8 @@ namespace PerkeleRim.Spike
                 if (!c.enabled || c.transform.IsChildOf(player.transform)) continue;
                 var path = FullPath(c.transform);
                 bool all = true;
-                foreach (var w in words) all &= path.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+                foreach (var w in words) all &= path.IndexOf(w.TrimEnd('$'), StringComparison.OrdinalIgnoreCase) >= 0;
+                if (ending != null && !path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) all = false;
                 float d = Vector3.Distance(player.transform.position, c.bounds.center);
                 if (all && d < nearest) { best = c; nearest = d; }
             }
@@ -841,7 +907,7 @@ namespace PerkeleRim.Spike
             {
                 var cam = Camera.main;
                 if (cam == null) { SpikeLog.Write("cmd: gaze: no Camera.main"); yield break; }
-                var look = best.bounds.center - cam.transform.position;
+                var look = best.bounds.center + Vector3.up * up - cam.transform.position;
                 float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
                 float pitch = Mathf.Atan2(look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg;
                 var p = player.transform;
@@ -1381,6 +1447,13 @@ namespace PerkeleRim.Spike
                         break;
                     case "close":  // "close bootlid Handles": that Use FSM to its own "Close ..." state, as a click on it does
                         OpenUse(lines[0].Trim().Substring(5).Trim(), true);
+                        break;
+                    case "joints":  // "joints door left(Clone)": every joint with those words in its path: kind, break force/torque, hinge angle and limits
+                        Joints(lines[0].Trim().Substring(6).Trim());
+                        break;
+                    case "fsmoff":  // "fsmoff 1 2 IgnitionSatsuma UseNew": after 1 s, that FSM (path :: name has every word) switched off for 2 s, as if it missed what came meanwhile
+                        if (words.Length > 3) { float after, secs; float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out after); float.TryParse(words[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs); var w = new string[words.Length - 3]; Array.Copy(words, 3, w, 0, w.Length); StartCoroutine(FsmOff(after, secs, w)); }
+                        else SpikeLog.Write("cmd: fsmoff <after s> <seconds> <words...>");
                         break;
                     case "spanner":  // "spanner door left(Clone)": the player at the spanner in the open spanner set that fits that part's bolts, looking at it; "spanner size 0.8": the one of that size
                         Spanner(lines[0].Trim().Substring(7).Trim());

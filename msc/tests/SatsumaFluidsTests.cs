@@ -78,7 +78,7 @@ namespace PerkeleRim.Tests
         [Test]
         public void ReadyGetsWhatTheStarterSaveLacksFromTheShop()
         {
-            Assert.That(System.Array.ConvertAll(SatsumaFluids.ShopParts, p => p.Spawner + " x" + p.Count), Is.EqualTo(new[] { "Sparkplug x4", "Alternatorbelt x1" }));
+            Assert.That(System.Array.ConvertAll(SatsumaFluids.ShopParts, p => p.Spawner + " x" + p.Count), Is.EqualTo(new[] { "Sparkplug x4", "Alternatorbelt x1", "Lightbulb x2" }));
             var plugs = SatsumaFluids.ShopParts[0];
             Assert.That(SatsumaFluids.ShopNeeded(plugs, 0), Is.EqualTo(4));
             Assert.That(SatsumaFluids.ShopNeeded(plugs, 3), Is.EqualTo(1));

@@ -81,7 +81,15 @@ namespace PerkeleRim::Teimo
         bool          fighting = false;  // in combat (a fight he runs from counts)
         RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
         std::uint32_t poses = 0;       // MSC's poses put on his bones since the game loaded
-        float         moved = 0.0f;    // units his farthest bone stood from its built place in the last pose
+        std::uint32_t frames = 0;      // frames drawn posed since the game loaded
+        std::uint32_t between = 0;     // of them, frames drawn between two of MSC's poses (blended)
+        float         moved = 0.0f;    // units his farthest bone stands from its built place, as drawn
+        float         lookYaw = 0.0f;    // his head turned from his front toward Kumpo, radians clockwise
+        float         lookPitch = 0.0f;  // and up
+        std::uint32_t lookBones = 0;     // the nodes his neck and head turn (0: no head found, he doesn't look)
+        float         faceOff = -1.0f;   // radians (seen from above) between where his face points as drawn (his
+                                         // head to the glasses and cap on it) and Kumpo's eyes; -1: not drawn, or no
+                                         // head (neck) node with a plain mesh on it
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is

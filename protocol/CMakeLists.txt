@@ -62,6 +62,7 @@ add_executable(protocol_tests
     tests/cpp/test_bolting.cpp
     tests/cpp/test_tools.cpp
     tests/cpp/test_teimo_shop.cpp
+    tests/cpp/test_teimo_pose.cpp
 )
 if(WIN32)
     target_sources(protocol_tests PRIVATE cpp/link.cpp tests/cpp/test_link.cpp)

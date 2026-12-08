@@ -69,6 +69,7 @@ namespace PerkeleRim.Game
 
         readonly Island island = new Island();
         readonly InputFrame input = new InputFrame();
+        bool inputStale;
         readonly PunchButton punch = new PunchButton();
         readonly BlockButton block = new BlockButton();
         readonly ThrowCharge charge = new ThrowCharge();
@@ -117,6 +118,7 @@ namespace PerkeleRim.Game
         HandLayerSender hands;
         MscMenuLink menu;  // MSC's options menu shown in Skyrim (F1)
         LookAtProbe probe;  // logs why MSC's look-at prompt is missing, if it is
+        ReleaseGuard releases;  // MSC's states still waiting for a mouse button let go
         SaveSync saves;
         RestLink rest;
         BlackoutLink blackout;
@@ -227,6 +229,7 @@ namespace PerkeleRim.Game
             debugView = new DebugView(SetIslandVisible, log);
             hands =new HandLayerSender(log);
             probe = new LookAtProbe(log);
+            releases = new ReleaseGuard(log);
             menu = new MscMenuLink(log);
             crash = new CrashSensor(log);
             DeathGuard.Install(log);
@@ -432,7 +435,13 @@ namespace PerkeleRim.Game
 
             // Keep the mouse totals current even while Skyrim owns the player, so taking over
             // doesn't start with a jump.
-            input.Update(ref s);
+            input.Update(ref s, Time.realtimeSinceStartup);
+            if (input.Stale != inputStale)
+            {
+                inputStale = input.Stale;
+                log(inputStale ? $"player: Skyrim has sent no input for {InputFrame.StaleAfter:0.0} s (its window out of focus?), MSC lets go of every key"
+                               : "player: Skyrim's input comes again");
+            }
             // Not in the main menu: MSC loads its game there with its own time, which a Skyrim menu would stop for good.
             Freeze(OptionsMenu.Freezes(input.Paused, input.MscMenu) && Application.loadedLevelName == "GAME");
             InputShim.Active = input.OwnsPlayer;
@@ -571,6 +580,7 @@ namespace PerkeleRim.Game
             link.WritePlayer(ref state);
             SendLookAt(link, playing);
             probe.Step(playing);
+            releases.Step(playing);
             SendSubtitle(link, playing);
             SendGear(link, playing);
             foreach (var v in vehicles) v.Update(playing, player, player != null ? Feet() : Vector3.zero, viewCamera != null ? viewCamera.transform : null);

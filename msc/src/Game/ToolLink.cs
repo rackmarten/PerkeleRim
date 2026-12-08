@@ -15,8 +15,6 @@ namespace PerkeleRim.Game
     // jack's handle from pumping while MSC's hand moves it.
     public class ToolLink
     {
-        public const string JackPath = "ITEMS/floor jack(itemx)";
-        public const string HoistPath = "ITEMS/motor hoist(itemx)";
         const float ReadEvery = 0.25f;
         const float FindEvery = 5f;
         const float PlacedRadius = 200f;  // meters from the player, as PartLink
@@ -25,7 +23,7 @@ namespace PerkeleRim.Game
         class Entry
         {
             public uint Tool;
-            public string Path;
+            public string Name;                  // under MSC's ITEMS, or at the scene's root once MSC's hand moved it (GarageMover.FindTool)
             public GameObject Root;
             public Transform Point, Handle;      // the jack's lift pad and handle; the hoist's hook
             public PlayMakerFSM Check;           // the jack's CheckLift
@@ -44,8 +42,8 @@ namespace PerkeleRim.Game
         readonly Action<string> log;
         readonly Entry[] entries =
         {
-            new Entry { Tool = Wire.ToolJack, Path = JackPath },
-            new Entry { Tool = Wire.ToolHoist, Path = HoistPath },
+            new Entry { Tool = Wire.ToolJack, Name = SatsumaBay.FloorJack },
+            new Entry { Tool = Wire.ToolHoist, Name = SatsumaBay.MotorHoist },
         };
         float nextRead, nextFind;
         bool wasPlaying;
@@ -142,7 +140,7 @@ namespace PerkeleRim.Game
             e.Angle = e.Tightness = e.Full = null;
             e.Trigger1 = e.Trigger2 = e.HoistBolted = null;
             e.Block = null;
-            e.Root = GameObject.Find(e.Path);
+            e.Root = GarageMover.FindTool(e.Name, log);
             if (e.Root == null) return;
             var t = e.Root.transform;
             if (e.Tool == Wire.ToolJack)

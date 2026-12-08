@@ -111,7 +111,7 @@ namespace PerkeleRim.Game
             float now = Time.realtimeSinceStartup;
             if (now < nextFind) return false;
             nextFind = now + FindEvery;
-            jack = GameObject.Find(ToolLink.JackPath);
+            jack = GarageMover.FindTool(SatsumaBay.FloorJack);
             var trigger = jack != null ? jack.transform.Find("Trigger") : null;
             handle = trigger != null ? trigger.GetComponent<Collider>() : null;
             use = null;

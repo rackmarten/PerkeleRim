@@ -236,7 +236,7 @@ namespace PerkeleRim.Game
             {
                 int have = 0;
                 foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
-                    if (t.name == part.Name && t.gameObject.activeInHierarchy && (t.IsChildOf(root) || t.CompareTag("PART"))) have++;
+                    if (t.name == part.Name && t.gameObject.activeInHierarchy && (t.IsChildOf(root) || OnLoosePart(t))) have++;
                 int need = SatsumaFluids.ShopNeeded(part, have);
                 for (int i = 0; i < need; i++)
                 {
@@ -250,6 +250,15 @@ namespace PerkeleRim.Game
                 }
             }
             log(got.Count > 0 ? $"satsuma ready: from the shop: {string.Join(", ", got.ToArray())}" : "satsuma ready: nothing needed from the shop");
+        }
+
+        // Loose (MSC tags a loose part PART), or fitted on a part that is: a bulb in a headlight lying off the car, a plug in
+        // the loose engine block. Counted as had, so a second ready buys none for it.
+        static bool OnLoosePart(Transform t)
+        {
+            for (var p = t; p != null; p = p.parent)
+                if (p.CompareTag("PART")) return true;
+            return false;
         }
 
         // How the battery hangs, for the log: MSC's battery Removal takes it straight back out (Remove part: the trigger on
