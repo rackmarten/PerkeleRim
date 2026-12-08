@@ -2,9 +2,10 @@ namespace PerkeleRim
 {
     // Calling the Satsuma (\ on foot, VehicleLink.Summon like the other vehicles): it is set down in front of Kumpo on
     // its wheels with its parts on, however it lay (on its side in the garage pit, as after a playtest's load). Refused
-    // while Kumpo sits in it, while a build or a load's refit runs (they hold its parts in MSC's hand), while the floor
-    // jack's raised pad is under it, while the engine hoist works over it, and while something else holds its body
-    // still (a stand); Kumpo is told why on the fuel line. Unity-free, so the tests cover the rules.
+    // while a build or a load's refit runs (they hold its parts in MSC's hand), while the floor jack's raised pad is
+    // under it, while the engine hoist works over it, and while something else holds its body still (a stand); Kumpo
+    // is told why on the fuel line. Seated in it (refused here too) the key never gets this far: the call keys are
+    // read on foot only. Unity-free, so the tests cover the rules.
     public static class SatsumaCall
     {
         public enum Refusal { None, Seated, Building, Jack, Hoist, Stand }
@@ -29,7 +30,7 @@ namespace PerkeleRim
                 case Refusal.Building: return "The Satsuma is being worked on";
                 case Refusal.Jack: return "Let the Satsuma down off the jack first";
                 case Refusal.Hoist: return "Move the engine hoist away from the Satsuma first";
-                case Refusal.Stand: return "The Satsuma is held on its stand";
+                case Refusal.Stand: return "The Satsuma is held in place";
                 default: return null;
             }
         }
@@ -38,8 +39,15 @@ namespace PerkeleRim
         public const float Margin = 0.3f;
         // ...and from this far below the car's origin (the pad under its floor) to this far above (the hook in its engine bay).
         public const float Below = 1f, Above = 1.5f;
-        // The jack's pad raised more than this (m, its lift's local height; MSC tags it raised above 0.01) lifts what is on it.
-        public const float JackRaised = 0.01f;
+        // The jack's pad raised more than this (m, its lift's local height; MSC tags it raised above 0.01) lifts what is on it,
+        // the garage's rule for a raised jack too (GarageMover).
+        public const float JackRaised = Protocol.Wire.ToolLiftMoved;
+
+        // Within this many meters of Kumpo the call is an unstick: it comes dry too, for nothing. Further off a dry Satsuma
+        // goes by the fuel rules (towed to a pump for gold, or not at all), as the other vehicles do.
+        public const float UnstickReach = 50f;
+
+        public static bool Unstick(float distance) => distance <= UnstickReach;
 
         // Whether a point, in the car's own frame (x across, y up, z along), is under or over it: within its half width
         // and half length (ParkHalfSize) plus Margin, and between Below and Above its origin.

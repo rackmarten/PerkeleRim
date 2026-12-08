@@ -109,12 +109,12 @@ namespace PerkeleRim.Game
                 var local = car.InverseTransformPoint(e.Point.position);
                 bool atCar = SatsumaCall.AtCar(local.x, local.y, local.z, half.x, half.y);
                 if (e.Tool == Wire.ToolJack)
-                    onJack = SatsumaCall.OnJack(e.Point.localPosition.y, atCar);
+                    onJack |= SatsumaCall.OnJack(e.Point.localPosition.y, atCar);
                 else
                 {
                     var block = e.Block != null ? e.Block.Value : null;
                     var hook = e.Point.parent;
-                    underHoist = SatsumaCall.UnderHoist(atCar, block != null && hook != null && block.transform.IsChildOf(hook),
+                    underHoist |= SatsumaCall.UnderHoist(atCar, block != null && hook != null && block.transform.IsChildOf(hook),
                         e.Trigger1 != null && e.Trigger2 != null && e.Trigger1.Value && e.Trigger2.Value,
                         e.HoistBolted != null && e.HoistBolted.Value);
                 }

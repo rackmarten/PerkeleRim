@@ -57,6 +57,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ComesDryOnlyWhenNear()
+        {
+            Assert.That(SatsumaCall.Unstick(5f), Is.True);                            // in the garage with it
+            Assert.That(SatsumaCall.Unstick(SatsumaCall.UnstickReach), Is.True);
+            Assert.That(SatsumaCall.Unstick(SatsumaCall.UnstickReach + 1f), Is.False);  // further: the fuel rules (towed)
+        }
+
+        [Test]
         public void TheHoistOnlyWhenItWorksOverIt()
         {
             Assert.That(SatsumaCall.UnderHoist(true, true, false, false), Is.True);    // the block on its hook over the car
