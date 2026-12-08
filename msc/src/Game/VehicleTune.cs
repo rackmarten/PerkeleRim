@@ -71,10 +71,13 @@ namespace PerkeleRim.Game
         // stopped by the ground), so it has the moped's soft bumps: a landing doesn't stall it, a
         // crash still does.
         public static readonly Settings Gifu = new Settings { Mass = 1f, CenterDrop = 0.2f, Spring = 1f, Travel = 1f, Grip = 1.3f, SoftBumps = true, LeaveTipUpY = Upright.MaxTiltCos };
-        // The Satsuma, built, caught its underside on Skyrim's roads: its body collider's bottom is lifted as the van's,
-        // so a hump meets the wheels first. MSC's suspension, grip and weight stay: a stiffer, longer suspension (1.15x
-        // to 1.4x the spring, 1.3x to 1.5x the travel, with the progressive springs) had it bouncing with a front wheel
-        // in the air and stuck on a hump of the road north of Whiterun's signpost that MSC's own suspension drives over.
+        // The Satsuma, built, is MSC's rally car, but on the way to Riverwood it kept stopping on humps and ruts: its
+        // hubcaps, sub frame and mudflaps (MSC's part colliders) reached the ground before the wheels did, and lifting
+        // only its body collider changed nothing for them; with them solid a stiffer, longer suspension even stuck on a
+        // hump north of Whiterun's signpost. Now they pass through the island (ClearParts) and it gets the van's kind of
+        // tune: its body collider's bottom up 25 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 16000 N/m
+        // bottomed out on Skyrim's bumps at 1.15x and 1.3x; at 1.3x the spring and 1.5x the travel it sags about a
+        // quarter of it), cushioned, and more grip for the hills. Only while handed over: Pause puts MSC's back.
         public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.3f, Travel = 1.5f, BottomLift = 0.25f, Grip = 1.5f, SideGrip = 1.2f, Cushion = 1f, WhilePlaying = true, ClearParts = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 

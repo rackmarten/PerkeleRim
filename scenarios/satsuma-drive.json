@@ -3,8 +3,9 @@
 // gets in, turns the key in its ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's
 // engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) creeps it out of the garage in first gear,
 // down the Satsuma's ramp onto the road, then drives it along the road toward Whiterun (east to the signpost, then
-// north-north-west, about 90 m) and back to the ramp's foot, about 300 m in all (scripts/satsuma-drive-test.ps1 runs it
-// and checks the creep's wheels in MSC's log). Probes: the engine running, its speed, the parts on it before and after
+// north-north-west, about 90 m, over the hump that stopped stiffer tunes before its low parts passed through the
+// island) and back to the ramp's foot, about 300 m in all, then to Riverwood and back, about 1.5 km
+// (scripts/satsuma-drive-test.ps1 runs it, checks the creep's wheels in MSC's log and fails a stop on the road). Probes: the engine running, its speed, the parts on it before and after
 // (none shaken off), the fuel it burned. Pictures from both games at the garage door, on the ramp and on the road.
 // Then the "won't start" step: the battery taken off, the key cranks nothing and the engine stays off.
 // The waypoints are Skyrim world units: the Satsuma's lane line through the ramp (msc/src/Link/SatsumaBay.cs's frame
