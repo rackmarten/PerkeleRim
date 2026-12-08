@@ -180,6 +180,19 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ABayToolLiesUnderItemsOrAtTheScenesRootWhereMscsHandDropsIt()
+        {
+            Assert.That(SatsumaBay.IsToolPlace("spanner set(itemx)", "ITEMS", true), Is.True, "as MSC's scene has it");
+            Assert.That(SatsumaBay.IsToolPlace("spanner set(itemx)", null, false), Is.True, "carried and put down: MSC's Drop part unparents it");
+            Assert.That(SatsumaBay.IsToolPlace("floor jack(itemx)", null, false), Is.True);
+            Assert.That(SatsumaBay.IsToolPlace("spanner set(itemx)", "ItemPivot", false), Is.False, "in Kumpo's hand: MSC's");
+            Assert.That(SatsumaBay.IsToolPlace("floor jack(itemx)", "LOD", false), Is.False, "the repair shop's own jack");
+            Assert.That(SatsumaBay.IsToolPlace("spanner set(itemx)", "ITEMS", false), Is.False, "an ITEMS folder deeper down isn't MSC's");
+            Assert.That(SatsumaBay.IsToolPlace("beer case(itemx)", "ITEMS", true), Is.False, "not one of the bay's tools");
+            Assert.That(SatsumaBay.IsToolPlace("car jack(itemx)", null, false), Is.False);
+        }
+
+        [Test]
         public void TheToolsAreFoundByNameAndTheJackAndHoistStandInTheirRooms()
         {
             Assert.That(SatsumaBay.ToolIndex("spanner set(itemx)"), Is.EqualTo(0));
