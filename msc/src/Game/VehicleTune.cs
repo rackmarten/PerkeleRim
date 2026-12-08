@@ -75,10 +75,12 @@ namespace PerkeleRim.Game
         // hubcaps, sub frame and mudflaps (MSC's part colliders) reached the ground before the wheels did, and lifting
         // only its body collider changed nothing for them; with them solid a stiffer, longer suspension even stuck on a
         // hump north of Whiterun's signpost. Now they pass through the island (ClearParts) and it gets the van's kind of
-        // tune: its body collider's bottom up 25 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 16000 N/m
-        // bottomed out on Skyrim's bumps at 1.15x and 1.3x; at 1.3x the spring and 1.5x the travel it sags about a
-        // quarter of it), cushioned, and more grip for the hills. Only while handed over: Pause puts MSC's back.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.3f, Travel = 1.5f, BottomLift = 0.25f, Grip = 1.5f, SideGrip = 1.2f, Cushion = 1f, WhilePlaying = true, ClearParts = true };
+        // tune: its body collider's bottom up 20 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 16000 N/m),
+        // cushioned, and the van's forward grip for the hills. Stiffer and longer still (1.3x the spring, 1.5x the travel,
+        // cushion 1) bounced: its rear wheels spun on the steep climb south of the Whiterun stables road (from 34148
+        // -16954 down to the river) at 7000 rpm in first and it stalled where this tune climbs at 20 km/h. Only while
+        // handed over: Pause puts MSC's back.
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
