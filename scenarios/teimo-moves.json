@@ -34,7 +34,7 @@
     { "label": "angry", "cmd": "pr.send", "line": "teimo play teimo_angry_in teimo_angry teimo_angry teimo_angry_out" },
     { "cmd": "wait", "seconds": 1.3 },
     { "cmd": "pr.teimo", "expect": "moved > 3" },
-    { "label": "Teimo angry (his chest thrown back: no gap at his waist)", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "label": "Teimo angry (his chest thrown back: a gap can still open at his waist here, as the pieces are rigid)", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
     { "cmd": "wait", "seconds": 3 },
 
     { "label": "leaning on his counter: his waist bends", "cmd": "pr.send", "line": "teimo play teimo_lean_table_in" },

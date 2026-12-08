@@ -233,25 +233,12 @@ namespace PerkeleRim.Game
                 index[v * 4] = w.boneIndex0; index[v * 4 + 1] = w.boneIndex1; index[v * 4 + 2] = w.boneIndex2; index[v * 4 + 3] = w.boneIndex3;
                 weight[v * 4] = w.weight0; weight[v * 4 + 1] = w.weight1; weight[v * 4 + 2] = w.weight2; weight[v * 4 + 3] = w.weight3;
             }
-            var boneIndex = new Dictionary<Transform, int>();
-            for (int i = 0; i < bones.Length; i++)
-                if (bones[i] != null) boneIndex[bones[i]] = i;
-            var parents = new int[bones.Length];  // each bone's nearest bone above it the mesh is bound to
-            for (int i = 0; i < bones.Length; i++)
-            {
-                parents[i] = -1;
-                for (var t = bones[i] != null ? bones[i].parent : null; t != null; t = t.parent)
-                {
-                    int p;
-                    if (boneIndex.TryGetValue(t, out p)) { parents[i] = p; break; }
-                }
-            }
             var perBone = new Dictionary<int, List<int>[]>();
             int seams = 0, lost = 0;
             for (int sub = 0; sub < mesh.subMeshCount; sub++)
             {
                 var triangles = mesh.GetTriangles(sub);
-                var owners = RigidSkin.TrianglePieces(triangles, index, weight, bones.Length, parents);
+                var owners = RigidSkin.TrianglePieces(triangles, index, weight, bones.Length);
                 for (int t = 0; t < owners.Length; t++)
                 {
                     bool placed = false;
