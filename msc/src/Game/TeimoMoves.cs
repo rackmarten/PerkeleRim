@@ -46,6 +46,14 @@ namespace PerkeleRim.Game
             Vector3[] restPosition;
             Quaternion[] restRotation;
             Vector3[] restScale;
+            Dictionary<Transform, Transform> copies;
+
+            // A transform of his own (below his root) in the copy, null if none.
+            public Transform CopyOf(Transform source)
+            {
+                Transform copy;
+                return source != null && copies != null && copies.TryGetValue(source, out copy) ? copy : null;
+            }
 
             public static Rig Build(Transform source, List<Transform> bones, Action<string> log)
             {
@@ -57,7 +65,7 @@ namespace PerkeleRim.Game
                 var map = new Dictionary<Transform, Transform>();
                 Copy(source, holder.transform, map);
                 map[source].localScale = source.lossyScale;  // as ModelSender.RelativeTo scales his bones
-                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count] };
+                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count], copies = map };
                 for (int i = 0; i < bones.Count; i++) rig.Bones[i] = map[bones[i]];
                 if (clips != null)
                 {

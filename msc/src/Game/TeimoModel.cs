@@ -149,10 +149,12 @@ namespace PerkeleRim.Game
                     turns[bone] = BoneRotation(root, bone);
                 }
                 rig = TeimoMoves.Rig.Build(root, nodes, log);
+                Reskin(rig, parts, log);
                 yield return "baking Teimo";
                 if (low == float.MaxValue) low = 0f;
                 // Each node at the bone's pose in his skeleton's copy (as baked, his neck and head straightened:
-                // TeimoMoves.Rig), his feet raised to 0. Its piece stays where it was baked on the bone.
+                // TeimoMoves.Rig), his feet raised to 0. A skinned piece sits on it as skinned on the copy (Reskin),
+                // a plain mesh (his glasses, his cap) where it was on the bone.
                 for (int i = 0; i < nodes.Count; i++)
                 {
                     var bone = nodes[i];
@@ -168,7 +170,8 @@ namespace PerkeleRim.Game
                     // one, read whole at the next try.
                     if (part.Renderer == null) yield break;
                     int node = part.Node != null ? nodes.IndexOf(part.Node) : -1;
-                    var m = node >= 0 ? poses[part.Node].inverse * part.M : part.M;
+                    var on = node >= 0 && part.OnCopy && rig.Bones[node] != null ? BonePose(rig.Root, rig.Bones[node]) : node >= 0 ? poses[part.Node] : Matrix4x4.identity;
+                    var m = node >= 0 ? on.inverse * part.M : part.M;
                     int before = model.Meshes.Count;
                     foreach (var step in sender.AddMesh(model, materials, part.Renderer, part.Mesh, m, part.Name, node, null)) yield return step;
                     if (materials.Cut) yield break;
@@ -308,6 +311,98 @@ namespace PerkeleRim.Game
             public Matrix4x4 M;
             public string Name;
             public Transform Node;  // the bone it moves with, null: his root
+            public bool OnCopy;     // skinned again on his skeleton's copy (Reskin): M is his root's frame
+        }
+
+        // His skinned pieces skinned again on his skeleton's copy (its neck and head straightened: TeimoMoves.Rig),
+        // in his root's frame, so his neck bends between the straightened head and his shoulders. Baked as he stands,
+        // with the head turned aside, the head piece turned back straight would swing the neck it was baked with out
+        // past his jaw. A renderer with a bone the copy lacks stays as baked.
+        static void Reskin(TeimoMoves.Rig rig, List<Part> parts, Action<string> log)
+        {
+            var done = new Dictionary<SkinnedMeshRenderer, Vector3[][]>();
+            foreach (var part in parts)
+            {
+                var r = part.Renderer as SkinnedMeshRenderer;
+                if (r == null || part.Node == null) continue; // a piece on his root (past kTeimoBoneMax) stays as baked
+                Vector3[][] skin;
+                if (!done.TryGetValue(r, out skin))
+                {
+                    skin = Skin(r, rig);
+                    done[r] = skin;
+                    if (skin == null) log($"teimo: {r.name} has a bone his skeleton's copy lacks, or a blend shape on: left as baked");
+                    else
+                    {
+                        // How far it moved from the bake: only his neck and head should have.
+                        var baked = part.Mesh.vertices;
+                        int moved = 0;
+                        float most = 0f;
+                        for (int v = 0; v < baked.Length && v < skin[0].Length; v++)
+                        {
+                            float d = Vector3.Distance(part.M.MultiplyPoint3x4(baked[v]), skin[0][v]);
+                            if (d > 0.01f) moved++;
+                            most = Mathf.Max(most, d);
+                        }
+                        log($"teimo: {r.name} skinned on his straightened skeleton: {moved} of {baked.Length} vertices moved over 1 cm from the bake, the most {most * 100f:0} cm");
+                    }
+                }
+                if (skin == null) continue;
+                part.Mesh.vertices = skin[0];
+                part.Mesh.normals = skin[1];
+                part.M = Matrix4x4.identity;
+                part.OnCopy = true;
+            }
+        }
+
+        // r's mesh skinned on the copy's bones (linear blend of each bone's frame times its bindpose), in his
+        // root's frame: positions and normals, null if a bone has no copy or a blend shape is on (the bake has it,
+        // the mesh's own vertices don't). An empty bone slot is left out, as Pieces leaves it out. Normals take the
+        // frames as they are, right while his bones and bindposes scale evenly.
+        static Vector3[][] Skin(SkinnedMeshRenderer r, TeimoMoves.Rig rig)
+        {
+            var mesh = r.sharedMesh;
+            var bones = r.bones;
+            if (mesh == null || bones == null) return null;
+            for (int s = 0; s < mesh.blendShapeCount; s++)
+                if (r.GetBlendShapeWeight(s) != 0f) return null;
+            var binds = mesh.bindposes;
+            var weights = mesh.boneWeights;
+            if (binds == null || binds.Length != bones.Length || weights == null || weights.Length != mesh.vertexCount) return null;
+            var frames = new Matrix4x4?[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null) continue;
+                var copy = rig.CopyOf(bones[i]);
+                if (copy == null) return null;
+                frames[i] = ModelSender.RelativeTo(rig.Root, copy) * binds[i];
+            }
+            var from = mesh.vertices;
+            var fromNormals = mesh.normals;
+            bool hasNormals = fromNormals != null && fromNormals.Length == from.Length;
+            var positions = new Vector3[from.Length];
+            var normals = new Vector3[from.Length];
+            for (int v = 0; v < from.Length; v++)
+            {
+                var w = weights[v];
+                Vector3 p = Vector3.zero, n = Vector3.zero;
+                float total = 0f;
+                Add(frames, w.boneIndex0, w.weight0, from[v], hasNormals ? fromNormals[v] : Vector3.up, ref p, ref n, ref total);
+                Add(frames, w.boneIndex1, w.weight1, from[v], hasNormals ? fromNormals[v] : Vector3.up, ref p, ref n, ref total);
+                Add(frames, w.boneIndex2, w.weight2, from[v], hasNormals ? fromNormals[v] : Vector3.up, ref p, ref n, ref total);
+                Add(frames, w.boneIndex3, w.weight3, from[v], hasNormals ? fromNormals[v] : Vector3.up, ref p, ref n, ref total);
+                positions[v] = total > 0f ? p / total : from[v];
+                normals[v] = n.sqrMagnitude > 0f ? n.normalized : Vector3.up;
+            }
+            return new[] { positions, normals };
+        }
+
+        static void Add(Matrix4x4?[] frames, int bone, float weight, Vector3 at, Vector3 normal, ref Vector3 p, ref Vector3 n, ref float total)
+        {
+            if (weight <= 0f || bone < 0 || bone >= frames.Length || !frames[bone].HasValue) return;
+            var frame = frames[bone].Value;
+            p += weight * frame.MultiplyPoint3x4(at);
+            n += weight * frame.MultiplyVector(normal);
+            total += weight;
         }
 
         static void Fail(string why, Action<string> log)

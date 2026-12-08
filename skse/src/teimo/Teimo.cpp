@@ -363,6 +363,36 @@ namespace PerkeleRim::Teimo
             }
         }
 
+        // How far (radians, seen from above) his face points from Kumpo's eyes as drawn: his face's way is from his head
+        // node to the middle of the plain meshes on it (his glasses and cap, in front of his face whatever the bones'
+        // axes), so a head left turned aside shows here even while the look is straight ahead. -1 without them.
+        float FaceOff(const RE::NiPoint3& a_kumpo)
+        {
+            const auto& pivot = !state.head.empty() ? state.head : state.neck;
+            if (pivot.empty() || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            auto*        head = state.nodes[pivot.front()];
+            RE::NiPoint3 sum;
+            int          count = 0;
+            for (const auto i : pivot) {  // the head and the nodes below it
+                for (auto& child : state.nodes[i]->GetChildren()) {
+                    auto* shape = child ? child->AsGeometry() : nullptr;
+                    if (!shape || std::string_view(shape->name.c_str()).find('|') != std::string_view::npos) {
+                        continue;  // a skinned piece ("mesh|bone"), not a plain mesh
+                    }
+                    sum += shape->worldBound.center;
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return -1.0f;
+            }
+            const auto face = sum / static_cast<float>(count) - head->world.translate;
+            const auto to = RE::NiPoint3(a_kumpo.x, a_kumpo.y, a_kumpo.z + kEyeHeight) - head->world.translate;
+            return std::abs(std::remainder(std::atan2(face.x, face.y) - std::atan2(to.x, to.y), 6.2831853f));
+        }
+
         void HideModel()
         {
             if (state.node && state.shown) {
@@ -822,6 +852,7 @@ namespace PerkeleRim::Teimo
                 s.distance = FlatDistance(s.position, player->GetPosition());
                 const auto to = player->GetPosition();
                 s.offPlayer = std::abs(std::remainder(HeadingTo(to.x - s.position.x, to.y - s.position.y) - state.heading, 6.2831853f));
+                s.faceOff = FaceOff(to);
             }
         }
         s.heading = state.heading;
