@@ -40,22 +40,24 @@
     { "cmd": "console", "command": "player.setangle z 135" },
     { "cmd": "wait", "seconds": 2 },
     { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "the island built around him (ahead too)", "cmd": "wait", "seconds": 15 },
 
-    // On the nearest ring of spots around him (5 m; heading 135 is south-east): straight ahead where the ground is flat
-    // and clear, else beside him (MSC's log says why each spot before it was skipped: "call spots skipped").
+    // 5 m straight ahead of him (heading 135: south-east), the grass there flat and clear.
     { "label": "called, it comes in front of Kumpo on its wheels", "cmd": "pr.call", "vehicle": "satsuma",
-      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 16300 +- 400", "position.y ~ -15300 +- 400", "attached > 13"] },
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 16547 +- 150", "position.y ~ -15547 +- 150", "attached > 13"] },
     { "cmd": "wait", "seconds": 5 },
     { "label": "it stays upright with its parts on, at rest", "cmd": "pr.vehicle", "vehicle": "satsuma",
-      "expect": ["upZ > 0.95", "speed < 30", "attached > 13", "allDrawn == true", "position.x ~ 16300 +- 400", "position.y ~ -15300 +- 400"] },
+      "expect": ["upZ > 0.95", "speed < 30", "attached > 13", "allDrawn == true", "position.x ~ 16547 +- 150", "position.y ~ -15547 +- 150"] },
     { "cmd": "pr.send", "line": "satsuma" },
     { "label": "Kumpo's view of it", "cmd": "screenshot", "name": "called-kumpo" },
     "pause",
     { "cmd": "screenshot", "name": "called-side", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
     "resume",
 
-    // Mid-build: every bolt turned out again, so its parts hang on only by MSC's weak attach force, as a car being built
-    // has them. Called again from a few metres on, it is set down gently (its bottom 5 cm over the ground) and keeps them all.
+    // Mid-build: every bolt turned out again, so its parts hang on only by MSC's weak attach force (none: MSC breaks
+    // them at their bolts' tightness), as a car being built has them. Called again right after a move, before the island
+    // ahead is built: on the nearest ring of spots around him where there is flat ground (MSC's log says why each spot
+    // before it was skipped: "call spots skipped"), set down gently (its bottom 5 cm over the ground), it keeps them all.
     { "label": "every bolt on the car turned out by MSC's own UNTIGHTEN", "cmd": "pr.send", "line": "loosen SATSUMA" },
     { "cmd": "wait", "seconds": 6 },
     { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
@@ -71,6 +73,9 @@
     { "label": "no part shaken off by the set-down", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["upZ > 0.95", "speed < 30", "attached > 13", "allDrawn == true"] },
     { "label": "MSC's database: the half build's parts still installed", "cmd": "pr.part", "expect": ["installed > 10"] },
+    // The island goes on building around it, and its ground hold may take the car and let it go again: still on.
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "still all on once the island is built", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95", "attached > 13"] },
     "pause",
     { "cmd": "screenshot", "name": "called-loose", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
     "resume"
