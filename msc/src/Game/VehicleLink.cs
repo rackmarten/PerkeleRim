@@ -551,19 +551,29 @@ namespace PerkeleRim.Game
             float ground = 0f;
             Vec3 used = default(Vec3);
             int tried = 0;
+            var skipped = new List<string>();  // why each spot before the one used would not do, for the log
             foreach (var o in SatsumaCall.Spots())
             {
                 tried++;
                 var center = feet + yaw * new Vector3(o.x, 0f, o.z);
-                float high;
-                if (!FlatGrid(center, yaw, out high)) continue;
+                var spot = $"({o.x:0.#},{o.z:0.#})";
+                float low, high;
+                if (!FlatGrid(center, yaw, out low, out high))
+                {
+                    skipped.Add(low > high ? $"{spot} no ground" : $"{spot} step {high - low:0.00} m");
+                    continue;
+                }
                 var placed = new Vector3(center.x, high + clearance, center.z);
-                if (InIsland(placed, yaw) || Blocked(new Vector3(center.x, high, center.z), yaw)) continue;
+                if (InIsland(placed, yaw)) { skipped.Add($"{spot} island"); continue; }
+                var blocker = Blocked(new Vector3(center.x, high, center.z), yaw);
+                if (blocker != null) { skipped.Add($"{spot} {blocker}"); continue; }
                 found = placed;
                 ground = high;
                 used = o;
                 break;
             }
+            if (skipped.Count > 0)
+                log($"vehicle: {driverName} call spots skipped: {string.Join("; ", skipped.ToArray())}");
             if (!found.HasValue)
             {
                 log($"vehicle: no room for the {driverName} around the player ({tried} spots: none flat and clear), not calling it");
@@ -586,16 +596,16 @@ namespace PerkeleRim.Game
         }
 
         // Whether the ground is there and flat (ClearSpot.Flat) under the whole footprint at center: 3 points across by 5
-        // along. high: the highest of them.
-        bool FlatGrid(Vector3 center, Quaternion yaw, out float high)
+        // along. low, high: the lowest and highest of them (low over high when a point has no ground).
+        bool FlatGrid(Vector3 center, Quaternion yaw, out float low, out float high)
         {
-            float low = float.MaxValue;
+            low = float.MaxValue;
             high = float.MinValue;
             for (int i = -1; i <= 1; i++)
                 for (int j = -2; j <= 2; j++)
                 {
                     var g = findGround(center + yaw * new Vector3(i * ParkHalfSize.x, 0f, j * ParkHalfSize.y / 2f));
-                    if (!g.HasValue) return false;
+                    if (!g.HasValue) { low = float.MaxValue; high = float.MinValue; return false; }
                     low = Mathf.Min(low, g.Value.y);
                     high = Mathf.Max(high, g.Value.y);
                 }
@@ -609,7 +619,8 @@ namespace PerkeleRim.Game
         const float VehicleMass = 80f;
         const float BlockRadius = 0.5f;
 
-        bool Blocked(Vector3 ground, Quaternion yaw)
+        // The name of what's in the way, null when nothing is.
+        string Blocked(Vector3 ground, Quaternion yaw)
         {
             for (int i = -1; i <= 1; i += 2)
                 for (int j = -1; j <= 1; j++)
@@ -618,12 +629,12 @@ namespace PerkeleRim.Game
                     foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
                     {
                         if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
-                        if (c.transform.parent != null && c.transform.parent.name == IslandName) return true;
+                        if (c.transform.parent != null && c.transform.parent.name == IslandName) return c.name;
                         var b = c.attachedRigidbody;
-                        if (b != null && b.mass >= VehicleMass) return true;
+                        if (b != null && b.mass >= VehicleMass) return b.name;
                     }
                 }
-            return false;
+            return null;
         }
 
         const float AwayHeight = -5000f;
