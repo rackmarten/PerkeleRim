@@ -54,6 +54,22 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void AnObjectMovedInsideAPartIsToldFromOneThatStayed()
+        {
+            var at = new Vec3(0.1f, -0.2f, 0.3f);
+            var still = new Quat(0f, 0f, 0f, 1f);
+            Assert.That(SatsumaModel.Moved(at, still, at, still), Is.False, "never set again");
+            Assert.That(SatsumaModel.Moved(at, still, new Vec3(0.1f, -0.2f, 0.301f), still), Is.False, "a millimetre: float noise, not a move");
+            Assert.That(SatsumaModel.Moved(at, still, new Vec3(0.1f, -0.2f, 0.31f), still), "a knob pulled out a centimetre (the choke)");
+            float half = 10f * (float)System.Math.PI / 180f / 2f;
+            var turned = new Quat(0f, 0f, (float)System.Math.Sin(half), (float)System.Math.Cos(half));
+            Assert.That(SatsumaModel.Moved(at, still, at, turned), "a needle turned 10 degrees");
+            float tiny = 0.2f * (float)System.Math.PI / 180f / 2f;
+            Assert.That(SatsumaModel.Moved(at, still, at, new Quat(0f, (float)System.Math.Sin(tiny), 0f, (float)System.Math.Cos(tiny))), Is.False, "0.2 degrees");
+            Assert.That(SatsumaModel.Moved(at, still, at, new Quat(0f, 0f, 0f, -1f)), Is.False, "the same rotation, its quaternion negated");
+        }
+
+        [Test]
         public void APiecesMeshesAreItsOwnAndThePartKeepsTheRest()
         {
             var car = N("SATSUMA(557kg, 248)", null);
@@ -114,6 +130,27 @@ namespace PerkeleRim.Tests
                          "TriggerWheelFL_New", "trigger_radiator", "trigger_racing_harness" })
                 Assert.That(SatsumaModel.IsAftermarketChoice(t), Is.False, t);
             Assert.That(SatsumaModel.IsAftermarketChoice(null), Is.False);
+        }
+
+        [Test]
+        public void AStockBuildLeavesTheExtrasOff()
+        {
+            foreach (var t in new[] { "trigger_xmas_lights", "trigger_seat_cover1", "trigger_amplifier", "trigger_subwoofer_left", "trigger_racing_harness",
+                         "trigger_extinguisher_holder", "trigger_n2o_holder", "trigger_black_wrap", "trigger_window_grille", "trigger_spoiler",
+                         "trigger_rear_spoiler", "trigger_flare_fl", "trigger_sideskirt_l", "trigger_turbo", "trigger_tachometer1",
+                         "trigger_extra_gauges", "trigger_fuel_mix_gauge", "trigger_dash_cover", "trigger_wheel_cover", "trigger_radar_buster" })
+            {
+                Assert.That(SatsumaModel.IsExtra(t), t);
+                Assert.That(SatsumaModel.NotStock(t), t);
+            }
+            // The stock car's own places, the ones "satsuma full" fitted in the playtest among them.
+            foreach (var t in new[] { "trigger_seat_driver", "trigger_seat_rear", "trigger_dashboard", "trigger_meters", "trigger_radio", "trigger_clock",
+                         "trigger_hubcap", "trigger_mudflap_fl", "trigger_fur_dices", "trigger_headlight_left", "trigger_steering_wheel",
+                         "trigger_alternator belt", "trigger_sparkplug1", "trigger_panel_stock", "trigger_regplate_front", "TriggerWheelFL_New",
+                         "trigger_exhaust_muffler", "trigger_wishbone_fl" })
+                Assert.That(SatsumaModel.NotStock(t), Is.False, t);
+            Assert.That(SatsumaModel.NotStock("trigger_carburator_racing"), "an aftermarket choice too");
+            Assert.That(SatsumaModel.IsExtra(null), Is.False);
         }
 
         [Test]

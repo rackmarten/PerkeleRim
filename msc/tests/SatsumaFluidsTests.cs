@@ -78,7 +78,7 @@ namespace PerkeleRim.Tests
         [Test]
         public void ReadyGetsWhatTheStarterSaveLacksFromTheShop()
         {
-            Assert.That(System.Array.ConvertAll(SatsumaFluids.ShopParts, p => p.Spawner + " x" + p.Count), Is.EqualTo(new[] { "Sparkplug x4", "Alternatorbelt x1" }));
+            Assert.That(System.Array.ConvertAll(SatsumaFluids.ShopParts, p => p.Spawner + " x" + p.Count), Is.EqualTo(new[] { "Sparkplug x4", "Alternatorbelt x1", "Lightbulb x2" }));
             var plugs = SatsumaFluids.ShopParts[0];
             Assert.That(SatsumaFluids.ShopNeeded(plugs, 0), Is.EqualTo(4));
             Assert.That(SatsumaFluids.ShopNeeded(plugs, 3), Is.EqualTo(1));
@@ -100,6 +100,14 @@ namespace PerkeleRim.Tests
             fluids = new[] { 0f, 0f, 36f, 0f, 0f };
             SatsumaFluids.ScaleFluids(fluids, 36f, 0f, 2);
             Assert.That(fluids[2], Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void TheAlternatorSwingsOutToWhereTheBeltIsQuiet()
+        {
+            // MSC's belt squeals at a volume of 7 less the alternator's Rotation, which a player can set from 0 to 8 by 0.5.
+            Assert.That(SatsumaFluids.BeltRotation, Is.EqualTo(7f));
+            Assert.That(SatsumaFluids.BeltRotation, Is.GreaterThanOrEqualTo(4f), "under 4 the belt comes off by hand");
         }
 
         [Test]

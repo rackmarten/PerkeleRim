@@ -18,7 +18,7 @@ namespace PerkeleRim.Spike
         {
             var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var car = GameObject.Find(Satsuma);
-            var jack = GameObject.Find(ToolLink.JackPath);
+            var jack = GarageMover.FindTool(SatsumaBay.FloorJack);
             if (words.Length == 0 || car == null || jack == null) { SpikeLog.Write("cmd: jack <fl|fr|rl|rr> [inward m] [back m], with the Satsuma and the floor jack in game"); return; }
             string corner = words[0].ToUpperInvariant();
             var wheel = car.transform.Find(corner);
@@ -61,7 +61,7 @@ namespace PerkeleRim.Spike
         // the block sits in the car), turned as that one is, its height kept.
         public static void Hoist(string text, MonoBehaviour host)
         {
-            var hoist = GameObject.Find(ToolLink.HoistPath);
+            var hoist = GarageMover.FindTool(SatsumaBay.MotorHoist);
             var hook = hoist != null ? hoist.transform.Find("Hoist") : null;
             if (text.Length == 0 || hook == null) { SpikeLog.Write("cmd: hoist <words>|seat|aside|check, with the engine hoist in game"); return; }
             if (text == "check") { Check(hook); return; }

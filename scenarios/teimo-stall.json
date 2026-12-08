@@ -1,0 +1,94 @@
+// Teimo's stall from the customer's side (protocol/cpp/teimo_shop.h, msc/src/Game/StallGoods.cs, ActorLink.cs): every good
+// can be seen and reached from around it (msc.log: "stall: reach: <n> of <n> goods reachable", the cart in none's way), a
+// left click at sausages on the counter (its back edge, right in front of him, then its middle) from past MSC's reach doesn't punch Teimo through the counter, sausages bought
+// come out fresh (the spike's "shop" lists them bought, not "spoiled", condition 100; Kumpo can't reach the counter's far side for
+// MSC's prompt from in front of it), and a punch aimed at Teimo himself still lands: he runs,
+// drawn as Skyrim's actor with a vanilla Nord's face (faceNpc 0x13B9F, Ulfberth's), not a black head.
+// scripts/skytest.ps1 run scenarios/teimo-stall.json in a running session; scenarios/README.md.
+{
+  "name": "teimo-stall",
+  "steps": [
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo at Teimo's counter, about 2 m from him", "cmd": "pr.teimo.front", "distance": 140 },
+    { "label": "Teimo hasn't met him yet", "cmd": "pr.teimo.reset" },
+    { "label": "300 gold", "cmd": "console", "command": "player.removeitem 0000000F 100000" },
+    { "cmd": "console", "command": "player.additem 0000000F 300" },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "his hands empty", "cmd": "pr.send", "line": "event DROP_PART" },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "cmd": "wait", "seconds": 6 },
+    { "label": "the goods went to MSC; Teimo unhurt, not fighting, his Skyrim body wearing Ulfberth's face", "cmd": "pr.teimo",
+      "expect": ["stallSent > 0", "hits == 0", "fighting == false", "faceNpc == 80799"] },
+
+    // Every good can be seen from around it, and the cart stands clear of the crates.
+    { "label": "each good seen from around it (msc.log: stall: reach: ...)", "cmd": "pr.send", "line": "shop reach" },
+    "pause",
+    { "label": "the stall and the cart from above", "cmd": "screenshot", "name": "stall-top", "camera": "top pr.teimo: distance=700" },
+    { "label": "the cart's side of the stall", "cmd": "screenshot", "name": "cart-side", "camera": "orbit pr.teimo: yaw=120 distance=450 pitch=20" },
+    { "label": "the other side", "cmd": "screenshot", "name": "barrel-side", "camera": "orbit pr.teimo: yaw=240 distance=450 pitch=20" },
+    "resume",
+
+    // Sausages on the counter's back edge, right in front of Teimo, and a click at them: the click is MSC's Hit
+    // (they're past MSC's reach), the fist stops at them and Teimo, who it would touch just behind, isn't hit.
+    { "label": "Kumpo a step back from the counter (Teimo past the punch's 2 m)", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 160 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "sausages onto the counter's back edge", "cmd": "pr.send", "line": "shop take sausages" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "pr.send", "line": "shop counter back" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "Kumpo looks at them", "cmd": "pr.send", "line": "gaze sausages(Teimo's)" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and clicks (msc.log: actors: punch hit nobody)", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "Teimo not punched from the back edge", "cmd": "pr.teimo", "expect": ["hits == 0", "fighting == false", "drawn == true"] },
+    { "label": "the sausages on the back edge", "cmd": "screenshot", "name": "back-edge", "hud": true },
+    { "label": "Kumpo back at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 140 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
+
+    // Then in the middle of the counter, a click at them from just past MSC's reach: no punch. Then paid for: fresh.
+    { "label": "sausages onto the middle of the counter", "cmd": "pr.send", "line": "shop take sausages" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "pr.send", "line": "shop counter" },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.teimo", "expect": "billCount >= 1" },
+    { "label": "Kumpo looks at them (MSC's spike log: cmd: gaze: ... m from the eye)", "cmd": "pr.send", "line": "gaze sausages(Teimo's)" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and clicks (msc.log: actors: punch hit nobody)", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "Teimo not punched, not fighting", "cmd": "pr.teimo", "expect": ["hits == 0", "fighting == false", "drawn == true", "billCount >= 1"] },
+    { "label": "Kumpo at the counter, Teimo behind it", "cmd": "screenshot", "name": "counter-click", "hud": true },
+    { "label": "Kumpo pays", "cmd": "pr.teimo.talk" },
+    { "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.teimo", "expect": ["paid >= 1", "billCount == 0"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the sausages bought, past the moments they're held fresh (MSC's spike log: bought: sausages..., condition 100, not spoiled ...)", "cmd": "pr.send", "line": "shop" },
+    { "label": "the sausages on the counter", "cmd": "screenshot", "name": "sausages", "hud": true },
+
+    // A punch aimed at Teimo still lands: he runs, as Skyrim's actor, with a face.
+    { "label": "Kumpo closer to the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 100 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "looks at Teimo", "cmd": "pr.send", "line": "gaze PerkeleRim.Actor" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and punches (MSC's Hit key, H)", "cmd": "pr.key", "key": 104, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the punch landed, Teimo shown as Skyrim's actor", "cmd": "pr.teimo", "expect": ["hits >= 1", "drawn == false"] },
+    "pause",
+    { "label": "his Skyrim face, from one side", "cmd": "screenshot", "name": "face-front", "camera": "orbit pr.teimo: yaw=120 distance=100 pitch=-5 height=0" },
+    { "label": "and the other (the way he runs may turn him)", "cmd": "screenshot", "name": "face-back", "camera": "orbit pr.teimo: yaw=240 distance=100 pitch=-5 height=0" },
+    "resume",
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

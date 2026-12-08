@@ -121,6 +121,8 @@ namespace PerkeleRim
         {
             new ShopPart { Spawner = "Sparkplug", Name = "spark plug(Clone)", Count = 4 },
             new ShopPart { Spawner = "Alternatorbelt", Name = "alternator belt(Clone)", Count = 1 },
+            // The headlights' bulbs (trigger_bulb1, trigger_bulb2 on the headlights): without them MSC's beams never come on.
+            new ShopPart { Spawner = "Lightbulb", Name = "light bulb(Clone)", Count = 2 },
         };
 
         // How many more of a shop part to get: what the car takes, less those already on it or lying loose.
@@ -155,6 +157,19 @@ namespace PerkeleRim
         // The turn toward CarburettorAir from air, or null within a step of it.
         public static string CarburettorTurn(float air) =>
             air > CarburettorAir + 0.1f ? "TIGHTEN" : air < CarburettorAir - 0.1f ? "UNTIGHTEN" : null;
+
+        // The fan belt's tension: how far the alternator is swung out on its pivot (alternator(Clone)/Pivot :: HandRotate, a
+        // player's scroll by hand while its bolts are out, 0.5 a turn between 0 and 8, kept in alternator(Clone) :: BoltCheck
+        // Rotation). MSC's belt (AlternatorBelt/Animations :: Jumping) squeals at a volume of 7 less that and wears by
+        // |7 - it| / 200 a beat, so 7 is quiet and keeps it; the starter save's alternator sits at 2. Under 4 the belt slips
+        // off by hand.
+        public const float BeltRotation = 7f;
+
+        // A tyre's health (a rim's Use :: TireHealth, 0 to 100, the wheel's Condition wears it with slip): under 1 it
+        // punctures. Some of the starter save's rims are saved with old tyres at about 1.1 (FR 1.09, RL 1.13),
+        // so a little slip let one go flat; "satsuma ready" puts them at 100, as MSC's own tyre change does
+        // (Use :: Reset).
+        public const float TyreHealth = 100f;
 
         public static readonly Fill[] Fills =
         {

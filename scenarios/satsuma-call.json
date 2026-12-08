@@ -1,0 +1,83 @@
+// Calling the Satsuma to get it unstuck (\ on foot; msc/src/Link/SatsumaCall.cs, VehicleLink.Summon): a playtest's load left it
+// on its side in the garage's pit. Here it is half built over the pit (the session's handover moved it there), its parts
+// bolted (held on while handed over, so the fall doesn't knock them off), rolled onto its roof to fall in (rolled 90 degrees
+// onto its side it sometimes rolled back onto its wheels as it landed), refused while held on a stand (MSC's "freeze", as a
+// stand holds it), then called from the grass south-east of the garage's ramps: it comes on its wheels on open ground a
+// few metres from Kumpo, its parts still on. Then its bolts are turned out again (mid-build) and it is called once more:
+// none of them shakes off.
+// scripts/skytest.ps1 run scenarios/satsuma-call.json, in a fresh session (a session's Satsuma stays half built); MSC is
+// closed without saving.
+{
+  "name": "satsuma-call",
+  "steps": [
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 60 },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "half its parts go on, over the pit", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true", "attached > 13", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "it stands over the pit", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.9", "attached > 13", "position.x ~ 14229 +- 300", "position.y ~ -15787 +- 300"] },
+
+    { "label": "every bolt on the car turned in by MSC's own TIGHTEN", "cmd": "pr.send", "line": "tighten SATSUMA" },
+    { "label": "...and held on (a scan every few seconds)", "cmd": "wait", "seconds": 8 },
+    { "label": "rolled onto its roof", "cmd": "pr.send", "line": "satsuma tip 180" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "it lies upside down in the bay, its parts still on", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ < 0.5", "attached > 13", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
+    "pause",
+    { "cmd": "screenshot", "name": "tipped", "camera": "top pr.vehicle:satsuma distance=900 near=720" },
+    "resume",
+
+    // Held still as a stand holds it: the call is refused and it stays where it lies.
+    { "cmd": "pr.send", "line": "freeze SATSUMA on" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "held on a stand, the call is refused", "cmd": "pr.call", "vehicle": "satsuma", "expect": ["upZ < 0.5", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
+    { "cmd": "pr.send", "line": "freeze SATSUMA off" },
+    { "cmd": "wait", "seconds": 3 },
+
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "the island built around him (ahead too)", "cmd": "wait", "seconds": 15 },
+
+    // 5 m straight ahead of him (heading 135: south-east), the grass there flat and clear.
+    { "label": "called, it comes in front of Kumpo on its wheels", "cmd": "pr.call", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 16547 +- 150", "position.y ~ -15547 +- 150", "attached > 13"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "it stays upright with its parts on, at rest", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["upZ > 0.95", "speed < 30", "attached > 13", "allDrawn == true", "position.x ~ 16547 +- 150", "position.y ~ -15547 +- 150"] },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "Kumpo's view of it", "cmd": "screenshot", "name": "called-kumpo" },
+    "pause",
+    { "cmd": "screenshot", "name": "called-side", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+    "resume",
+
+    // Mid-build: every bolt turned out again, so its parts hang on only by MSC's weak attach force (none: MSC breaks
+    // them at their bolts' tightness), as a car being built has them. Called again right after a move, before the island
+    // ahead is built: on the nearest ring of spots around him where there is flat ground (MSC's log says why each spot
+    // before it was skipped: "call spots skipped"), set down gently (its bottom 5 cm over the ground), it keeps them all.
+    { "label": "every bolt on the car turned out by MSC's own UNTIGHTEN", "cmd": "pr.send", "line": "loosen SATSUMA" },
+    { "cmd": "wait", "seconds": 6 },
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15700" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "called unbolted, it comes in front of Kumpo", "cmd": "pr.call", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 16300 +- 400", "position.y ~ -15700 +- 400", "attached > 13"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "no part shaken off by the set-down", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["upZ > 0.95", "speed < 30", "attached > 13", "allDrawn == true"] },
+    { "label": "MSC's database: the half build's parts still installed", "cmd": "pr.part", "expect": ["installed > 10"] },
+    // The island goes on building around it, and its ground hold may take the car and let it go again: still on.
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "still all on once the island is built", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95", "attached > 13"] },
+    "pause",
+    { "cmd": "screenshot", "name": "called-loose", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+    "resume"
+  ]
+}

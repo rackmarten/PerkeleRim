@@ -69,6 +69,7 @@ namespace PerkeleRim.Game
 
         readonly Island island = new Island();
         readonly InputFrame input = new InputFrame();
+        bool inputStale;
         readonly PunchButton punch = new PunchButton();
         readonly BlockButton block = new BlockButton();
         readonly ThrowCharge charge = new ThrowCharge();
@@ -86,7 +87,8 @@ namespace PerkeleRim.Game
         VehicleLink van, moped, kekmet, gifu;
         // The Satsuma: drawn from its parts (SatsumaParts) and driven like the others once MSC lets it run (its
         // key, fuel, calls with \, snapshots). It stays in MSC's garage with its parts (LeftAlone) until the
-        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip and weight as MSC has them.
+        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. MSC's weight; while
+        // Skyrim has handed it over, the van's kind of tune and its low parts passing through the island (VehicleTune.Satsuma).
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;
@@ -101,6 +103,7 @@ namespace PerkeleRim.Game
         ModelSender models;
         TeimoVoice teimo;
         StallGoods stall;
+        TeimoMoves teimoMoves;
         ItemLink items;
         PartLink parts;
         ToolLink tools;
@@ -115,6 +118,7 @@ namespace PerkeleRim.Game
         HandLayerSender hands;
         MscMenuLink menu;  // MSC's options menu shown in Skyrim (F1)
         LookAtProbe probe;  // logs why MSC's look-at prompt is missing, if it is
+        ReleaseGuard releases;  // MSC's states still waiting for a mouse button let go
         SaveSync saves;
         RestLink rest;
         BlackoutLink blackout;
@@ -123,6 +127,9 @@ namespace PerkeleRim.Game
 
         GameObject islandObject;
         readonly Dictionary<long, GameObject> chunks = new Dictionary<long, GameObject>();
+        // An island chunk's collider made or given a new mesh (VehicleTune's ClearParts makes a tuned car's low parts pass
+        // through it).
+        public static event Action<Collider> ChunkBuilt;
         // Draws the chunks, flat-shaded and colored by slope (green flat, red at 60 degrees and
         // steeper, ramps over lips blue, Skyrim's roads bluish green), to compare the island with
         // Skyrim's ground: while MSC has the player (DebugView), or spike "island show|hide".
@@ -181,14 +188,15 @@ namespace PerkeleRim.Game
             this.log = log;
             InputShim.Feed = FeedInput;
             Func<Vector3, Vector3?> ground = p => { Vector3 g; return FindGround(p, out g) ? g : (Vector3?)null; };
-            van = new VehicleLink("HAYOSIKO(1500kg, 250)", "Hayosiko", new Vector3(3.5f, 0f, 2f), Wire.VehicleHayosiko, false, "PlayerKeyHayosiko", VehicleTune.Van, island, ground, log, new Vector3(0f, 0f, 6f));
-            moped = new VehicleLink("JONNEZ ES(Clone)", "Jonnez", new Vector3(0f, 0f, 2.5f), Wire.VehicleJonnez, true, null, VehicleTune.Moped, island, ground, log);
-            kekmet = new VehicleLink("KEKMET(350-400psi)", "Kekmet", new Vector3(0f, 0f, 4.5f), Wire.VehicleKekmet, true, null, VehicleTune.Kekmet, island, ground, log);
+            Func<int, int, bool> hasChunk = (x, y) => chunks.ContainsKey(CollisionChunk.KeyOf(x, y));
+            van = new VehicleLink("HAYOSIKO(1500kg, 250)", "Hayosiko", new Vector3(3.5f, 0f, 2f), Wire.VehicleHayosiko, false, "PlayerKeyHayosiko", VehicleTune.Van, island, ground, hasChunk, log, new Vector3(0f, 0f, 6f));
+            moped = new VehicleLink("JONNEZ ES(Clone)", "Jonnez", new Vector3(0f, 0f, 2.5f), Wire.VehicleJonnez, true, null, VehicleTune.Moped, island, ground, hasChunk, log);
+            kekmet = new VehicleLink("KEKMET(350-400psi)", "Kekmet", new Vector3(0f, 0f, 4.5f), Wire.VehicleKekmet, true, null, VehicleTune.Kekmet, island, ground, hasChunk, log);
             // The Gifu is 8.6 m long, 4.8 m of it behind its origin: parked well ahead, on flat ground under all of it.
-            gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, log);
+            gifu = new VehicleLink("GIFU(750/450psi)", "Gifu", new Vector3(0f, 0f, 8f), Wire.VehicleGifu, true, "PlayerKeyGifu", VehicleTune.Gifu, island, ground, hasChunk, log);
             gifu.ParkHalfSize = new Vector2(1.3f, 4.6f);
             gifu.TankSize = 300f;  // its tank has no MaxCapacity; its cap trigger reads MaxCapacity=300 once its FSM is up
-            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", null, island, ground, log);
+            satsuma = new VehicleLink(SatsumaModel.ObjectName, SatsumaModel.Name, new Vector3(0f, 0f, 5f), Wire.VehicleSatsuma, true, "PlayerKeySatsuma", VehicleTune.Satsuma, island, ground, hasChunk, log);
             satsuma.LeftAlone = true;
             satsuma.TankPath = SatsumaModel.TankPath;
             satsuma.Petrol = true;
@@ -210,22 +218,33 @@ namespace PerkeleRim.Game
             tools = new ToolLink(island, log);
             jackHandle = new JackHandle(log);
             items.KeptRestored = garage.Restored;
+            items.KeptCarry = garage.Carry;
             particles = new ParticleLink(island, models, () => Array.ConvertAll(vehicles, v => v.Car), log);
             actors = new ActorLink(island, charge, log, what => voice.Swear(what));
             finger = new FingerLink(log);
             voice = new PlayerVoice(log);
             teimo = new TeimoVoice(island, log);
+            teimoMoves = new TeimoMoves(log);
+            teimo.Moves = teimoMoves;
             stall = new StallGoods(island, ground, teimo, what => voice.Swear(what), log);
             horn = new VehicleHorn(log);
             chase = new ChaseCamera(log);
             debugView = new DebugView(SetIslandVisible, log);
             hands =new HandLayerSender(log);
             probe = new LookAtProbe(log);
+            releases = new ReleaseGuard(log);
             menu = new MscMenuLink(log);
             crash = new CrashSensor(log);
             DeathGuard.Install(log);
             ConsumeWatch.Install(log);
             saves = new SaveSync(island, vehicles, items, () => playing, () => player, log);
+            saves.CaptureHung = () =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                return satsumaParts.Hung();
+            };
+            saves.Refit = hung => StartCoroutine(RefitAfterLoad(hung));
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -252,6 +271,7 @@ namespace PerkeleRim.Game
 
         // Spike "teimo say <variation>": one of Teimo's lines, from where the player stands.
         public void TeimoSay(string name) => teimo.Say(name, null);
+        public TeimoMoves TeimoMoves => teimoMoves;  // the spike's "teimo play"
         public StallGoods Stall => stall;  // the spike's "shop"
 
         // Spike "garage restart" (GarageMover.SimulateRestart).
@@ -266,6 +286,7 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
+        // "satsuma tip [degrees]" rolls it onto its side (90) or roof (180) to fall where it stands (for the call's test),
         // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
@@ -282,6 +303,19 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
+            if (what == "tip" || what.StartsWith("tip "))
+            {
+                // Rolled about its length (90 degrees by default: onto its right side; 180 onto its roof) a metre above
+                // where it stands, to fall there (over the bay's pit: into it, as a playtest's load left it), for testing
+                // the call (SatsumaCall). On its side it can roll back onto its wheels as it lands; on its roof it stays.
+                var car = satsuma.Car;
+                if (car == null) { log("satsuma: no Satsuma to tip"); return; }
+                float degrees = 90f;
+                if (what.Length > 4) float.TryParse(what.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out degrees);
+                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -degrees));
+                log($"satsuma: tipped {degrees:0} degrees at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
+                return;
+            }
             if (satsumaParts.Busy && what != "here" && what != "")
             {
                 log($"satsuma: still building, \"satsuma {what}\" not started");  // two at once take the hand and the parts from each other
@@ -311,8 +345,73 @@ namespace PerkeleRim.Game
         public void DumpItems() => items.Dump();
         public void DumpParts(string word) => parts.Dump(word);
 
+        // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
+        // items have had a moment on the new island, MSC has Kumpo and his hand is empty (the refit holds each part in it),
+        // and no build is running (it would take the hand). Dropped when another load comes meanwhile (its own refit
+        // follows), and stopped between parts once Kumpo is handed back or another load comes.
+        const float RefitWaitMax = 120f;
+
+        System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
+        {
+            int load = saves.Loads;
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
+            {
+                if (saves.Loads != load) yield break;
+                if (Time.realtimeSinceStartup - start > RefitWaitMax)
+                {
+                    log($"satsuma: refit after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    yield break;
+                }
+                yield return null;
+            }
+            satsuma.Find();
+            satsumaParts.Attach(satsuma.Car);
+            var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
+            while (steps.MoveNext()) yield return steps.Current;
+        }
+
+        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.SummonClear), unless SatsumaCall
+        // refuses: a build or a load's refit running (both SatsumaParts.Building), on the jack, under the hoist, held on a
+        // stand. Lying on its side it can't be on the jack or under the hoist: those aren't asked. Dry, it comes as long
+        // as it is near (an unstick); further off the fuel rules call it (FuelLink.Call: towed to a pump or refused).
+        void CallSatsuma()
+        {
+            satsuma.Find();
+            var car = satsuma.Car;
+            if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return; }
+            bool onJack = false, underHoist = false;
+            if (!Upright.Rolled(car.up.y)) tools.At(car, satsuma.ParkHalfSize, out onJack, out underHoist);
+            var refusal = SatsumaCall.Check(seated: satsuma.Carries(player), building: satsumaParts.Busy, onJack: onJack,
+                underHoist: underHoist, onStand: satsuma.HeldByOther);
+            if (refusal != SatsumaCall.Refusal.None)
+            {
+                log($"vehicle: not calling the Satsuma: {refusal}");
+                fuel.Flash(SatsumaCall.Line(refusal));
+                return;
+            }
+            var feet = Feet();
+            var who = player;
+            Action come = () =>
+            {
+                if (satsuma.SummonClear(who, feet)) return;
+                log($"vehicle: not calling the Satsuma: {SatsumaCall.Refusal.NoRoom}");
+                fuel.Flash(SatsumaCall.Line(SatsumaCall.Refusal.NoRoom));
+            };
+            if (SatsumaCall.Unstick((car.position - feet).magnitude)) come();
+            else fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
+        }
+
+        static bool HandHolds()
+        {
+            var pivot = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
+            return pivot != null && pivot.Value != null && pivot.Value.transform.childCount > 0;
+        }
+
         // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
         // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
+
         public void FitParts(string[] triggers)
         {
             satsuma.Find();
@@ -339,7 +438,13 @@ namespace PerkeleRim.Game
 
             // Keep the mouse totals current even while Skyrim owns the player, so taking over
             // doesn't start with a jump.
-            input.Update(ref s);
+            input.Update(ref s, Time.realtimeSinceStartup);
+            if (input.Stale != inputStale)
+            {
+                inputStale = input.Stale;
+                log(inputStale ? $"player: Skyrim has sent no input for {InputFrame.StaleAfter:0.0} s (its window out of focus?), MSC lets go of every key"
+                               : "player: Skyrim's input comes again");
+            }
             // Not in the main menu: MSC loads its game there with its own time, which a Skyrim menu would stop for good.
             Freeze(OptionsMenu.Freezes(input.Paused, input.MscMenu) && Application.loadedLevelName == "GAME");
             InputShim.Active = input.OwnsPlayer;
@@ -469,7 +574,8 @@ namespace PerkeleRim.Game
             // Skyrim has the blood ready before it is needed (shown when the player dies there).
             if (playing) models.IdForBuilt(BloodModel, () => ModelSender.Overlay(BloodModel, BloodTexture, log));
             // Teimo for his stall in Riverwood, by name; a new pose is a new model.
-            if (playing) models.IdForRead(TeimoModel.Key, () => TeimoModel.Read(models, log));
+            uint teimoModel = playing ? models.IdForRead(TeimoModel.Key, () => TeimoModel.Read(models, log)) : 0u;
+            if (playing) teimoMoves.Update(link, models.Sent(teimoModel) ? teimoModel : 0u, stall.KumpoNear);
             if (playing) FillPose(ref state);
             if (player != null) state.flags |= Wire.PlayerInGame;  // Skyrim's play mode hands over only then
             if (menu.Open) state.flags |= Wire.PlayerMscMenu;  // Skyrim closes its side when Resume closes it
@@ -477,6 +583,7 @@ namespace PerkeleRim.Game
             link.WritePlayer(ref state);
             SendLookAt(link, playing);
             probe.Step(playing);
+            releases.Step(playing);
             SendSubtitle(link, playing);
             SendGear(link, playing);
             foreach (var v in vehicles) v.Update(playing, player, player != null ? Feet() : Vector3.zero, viewCamera != null ? viewCamera.transform : null);
@@ -493,7 +600,7 @@ namespace PerkeleRim.Game
                 if (InputShim.GetKeyDown(KeyCode.RightBracket)) fuel.Call(van, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Semicolon)) fuel.Call(kekmet, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Quote)) fuel.Call(gifu, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Backslash)) fuel.Call(satsuma, player, Feet());
+                if (InputShim.GetKeyDown(KeyCode.Backslash)) CallSatsuma();
             }
             fuel.Update(link, playing, player != null ? Feet() : Vector3.zero, playing ? Driven() : null, vehicles);
             if (playing) beer.Update(player, Feet());  // where the player is in Skyrim, not left behind
@@ -802,6 +909,7 @@ namespace PerkeleRim.Game
             collider.sharedMesh = mesh;
             if (old != null) { filletFrom.Remove(old); roadsOf.Remove(old); Destroy(old); }
             CopyGround(go);
+            if (ChunkBuilt != null) ChunkBuilt(collider);
             DrawChunk(go);
             log($"player: chunk ({chunk.ChunkX},{chunk.ChunkY}) gen {chunk.Generation}: {vertices.Length} vertices, {chunk.Triangles.Length / 3} triangles ({fillets} ramp), {chunk.Roads.Length / 6} road triangles, ramps took {watch.Elapsed.TotalMilliseconds:0.0} ms, {(rebuilt ? "rebuilt" : "new")}");
         }
@@ -915,6 +1023,7 @@ namespace PerkeleRim.Game
                 filletFrom[mesh] = sampled;
                 roadsOf[mesh] = roads;
                 collider.sharedMesh = mesh;
+                if (ChunkBuilt != null) ChunkBuilt(collider);
                 filletFrom.Remove(old);
                 roadsOf.Remove(old);
                 Destroy(old);
@@ -1081,7 +1190,9 @@ namespace PerkeleRim.Game
                 chunks.Remove(key);
                 chunkChanges++;
             }
-            if (drop.Count > 0) log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            if (drop.Count == 0) return;
+            log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
+            foreach (var v in vehicles) v.CheckGroundNow();  // runs later this LateUpdate, before the next physics step
         }
 
         // Puts the player down at the anchor once the ground under it has arrived. Until then it

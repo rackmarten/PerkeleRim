@@ -192,11 +192,13 @@ namespace PerkeleRim
         public const float JackX = -30f, JackY = LaneY + BodyHalfWidth + 35f, JackAlong = 0f;
         public const float HoistX = -20f, HoistY = LaneY - BodyHalfWidth - 15f - 95f, HoistAlong = -Quarter;
 
+        public const string SpannerSet = "spanner set(itemx)", FloorJack = "floor jack(itemx)", MotorHoist = "motor hoist(itemx)";
+
         public static readonly Tool[] Tools =
         {
-            new Tool("spanner set(itemx)", ToolX, ToolY, 0f, false, 0f),
-            new Tool("floor jack(itemx)", JackX, JackY, JackAlong, true, 0f),
-            new Tool("motor hoist(itemx)", HoistX, HoistY, HoistAlong, true, -90f),
+            new Tool(SpannerSet, ToolX, ToolY, 0f, false, 0f),
+            new Tool(FloorJack, JackX, JackY, JackAlong, true, 0f),
+            new Tool(MotorHoist, HoistX, HoistY, HoistAlong, true, -90f),
         };
 
         public static int ToolIndex(string name)
@@ -205,6 +207,13 @@ namespace PerkeleRim
                 if (Tools[i].Name == name) return i;
             return -1;
         }
+
+        // Whether an object named name lies where a bay tool of the player's lies: a direct child of MSC's ITEMS (parent
+        // "ITEMS", itself at the scene's root), as MSC's scene has them, or at the scene's root itself (parent null), where
+        // MSC's hand leaves an item it carried. Not in the hand (under ItemPivot), nor another copy elsewhere in the scene
+        // (the repair shop's floor jack under REPAIRSHOP/LOD).
+        public static bool IsToolPlace(string name, string parent, bool parentAtRoot) =>
+            ToolIndex(name) >= 0 && (parent == null || (parent == "ITEMS" && parentAtRoot));
 
         // The garage board: an activator (Skyrim's war map, CivilWarMap01: 136 x 100, flat) lying on a low
         // table (CommonShelf04: 134 x 54, 63 tall) between the lanes near the front, long side along X.

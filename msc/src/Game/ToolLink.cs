@@ -15,8 +15,6 @@ namespace PerkeleRim.Game
     // jack's handle from pumping while MSC's hand moves it.
     public class ToolLink
     {
-        public const string JackPath = "ITEMS/floor jack(itemx)";
-        public const string HoistPath = "ITEMS/motor hoist(itemx)";
         const float ReadEvery = 0.25f;
         const float FindEvery = 5f;
         const float PlacedRadius = 200f;  // meters from the player, as PartLink
@@ -25,7 +23,7 @@ namespace PerkeleRim.Game
         class Entry
         {
             public uint Tool;
-            public string Path;
+            public string Name;                  // under MSC's ITEMS, or at the scene's root once MSC's hand moved it (GarageMover.FindTool)
             public GameObject Root;
             public Transform Point, Handle;      // the jack's lift pad and handle; the hoist's hook
             public PlayMakerFSM Check;           // the jack's CheckLift
@@ -44,8 +42,8 @@ namespace PerkeleRim.Game
         readonly Action<string> log;
         readonly Entry[] entries =
         {
-            new Entry { Tool = Wire.ToolJack, Path = JackPath },
-            new Entry { Tool = Wire.ToolHoist, Path = HoistPath },
+            new Entry { Tool = Wire.ToolJack, Name = SatsumaBay.FloorJack },
+            new Entry { Tool = Wire.ToolHoist, Name = SatsumaBay.MotorHoist },
         };
         float nextRead, nextFind;
         bool wasPlaying;
@@ -96,6 +94,31 @@ namespace PerkeleRim.Game
             }
         }
 
+        // Whether the jack lifts car and whether the hoist works over it (SatsumaCall), read now from MSC's own objects.
+        // half: the car's half width and half length (VehicleLink.ParkHalfSize).
+        public void At(Transform car, Vector2 half, out bool onJack, out bool underHoist)
+        {
+            onJack = underHoist = false;
+            if (car == null) return;
+            foreach (var e in entries)
+            {
+                if (e.Root == null || e.Point == null) Find(e);
+                if (e.Root == null || e.Point == null || !e.Root.activeInHierarchy) continue;
+                var local = car.InverseTransformPoint(e.Point.position);
+                bool atCar = SatsumaCall.AtCar(local.x, local.y, local.z, half.x, half.y);
+                if (e.Tool == Wire.ToolJack)
+                    onJack |= SatsumaCall.OnJack(e.Point.localPosition.y, atCar);
+                else
+                {
+                    var block = e.Block != null ? e.Block.Value : null;
+                    var hook = e.Point.parent;
+                    underHoist |= SatsumaCall.UnderHoist(atCar, block != null && hook != null && block.transform.IsChildOf(hook),
+                        e.Trigger1 != null && e.Trigger2 != null && e.Trigger1.Value && e.Trigger2.Value,
+                        e.HoistBolted != null && e.HoistBolted.Value);
+                }
+            }
+        }
+
         static string Name(uint tool) => tool == Wire.ToolJack ? "floor jack" : "engine hoist";
 
         static string Describe(ToolReport r)
@@ -117,7 +140,7 @@ namespace PerkeleRim.Game
             e.Angle = e.Tightness = e.Full = null;
             e.Trigger1 = e.Trigger2 = e.HoistBolted = null;
             e.Block = null;
-            e.Root = GameObject.Find(e.Path);
+            e.Root = GarageMover.FindTool(e.Name, log);
             if (e.Root == null) return;
             var t = e.Root.transform;
             if (e.Tool == Wire.ToolJack)

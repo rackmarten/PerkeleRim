@@ -302,7 +302,8 @@ foreach (var stock in SatsumaBay.StockShelves)
 pieces.Add(Place(Base(skyrim.Furniture, "CommonBed01"), SatsumaBay.BedX, SatsumaBay.BedY, floor, MathF.PI));
 
 // The signs: an activator per section with its name (shown when Kumpo looks at it), on a Whiterun shop
-// sign's model, its bracket along the wall so the board hangs flat against it.
+// sign's model, its bracket along the wall so the board hangs flat against it. Its prompt says Read, not
+// Activate; reading it shows what its shelves are for (skse/src/garage/GarageBoard.cpp, at these base ids).
 var signModel = skyrim.MoveableStatics.First(r => r.EditorID == SatsumaBay.SignModelFrom).Model!.File.DataRelativePath.Path;
 foreach (var sign in SatsumaBay.Signs)
 {
@@ -310,6 +311,7 @@ foreach (var sign in SatsumaBay.Signs)
     {
         EditorID = $"PerkeleRimBaySign{sign.Section}",
         Name = SatsumaBay.SectionNames[(int)sign.Section],
+        ActivateTextOverride = "Read",
         Model = new Model { File = signModel },
     };
     mod.Activators.Add(signBase);
@@ -742,6 +744,7 @@ var farmer = skyrim.Npcs.First(n => n.EditorID == "WEFarmerMale");
 var teimo = farmer.Duplicate(new FormKey(mod.ModKey, nextId++));  // 0xB01
 teimo.EditorID = "PerkeleRimTeimo";
 teimo.Name = "Teimo";
+teimo.Weight = 100f;  // as Ulfberth, whose face he wears (skse/src/teimo/Teimo.cpp kFaceNpc): no seam at the neck
 teimo.Template.Clear();
 teimo.Configuration.TemplateFlags = 0;
 teimo.Configuration.Flags = NpcConfiguration.Flag.Essential | NpcConfiguration.Flag.Unique | NpcConfiguration.Flag.AutoCalcStats;
@@ -776,7 +779,7 @@ persistentCell.Persistent.Add(teimoRef);
 var stallPieces = new (string Piece, float X, float Y, float Z, float Rot)[]
 {
     ("RTMarketStall01", 0f, 40f, 0f, MathF.PI),
-    ("DBBrokenWagon", 330f, -50f, 0f, 1.75f),  // along the road, beside him
+    ("DBBrokenWagon", 480f, -50f, 0f, 1.75f),  // along the road, beside him, clear of the crates his goods stand on
     ("CrateSmallLong01", 135f, 30f, 24f, 0f),
     ("CrateSmall01", 135f, 60f, 72f, 0.4f),
     ("CrateSmall03", 120f, -40f, 24f, 0.2f),

@@ -10,7 +10,8 @@ namespace PerkeleRim.Game
     // for testing and filming the drive: every wire MSC offers connected through its own wiring triggers
     // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
     // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
-    // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which). MSC still decides
+    // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which), the fan belt tensioned and the
+    // tyres put at full health. MSC still decides
     // whether it starts, from its parts, wiring, fluids and fuel. As a player does it: the battery into its tray if the
     // build left it out (MSC's own Assembly, as "fit trigger_battery" does), then the wires, then their bolts (MSC's
     // TIGHTEN); the log says what MSC's Electrics and Starter read then, and a "satsuma ready: FAILED: ..." line when they
@@ -69,6 +70,8 @@ namespace PerkeleRim.Game
             Fill(root);
             var tune = TuneCarburettor(root);
             while (tune.MoveNext()) yield return tune.Current;
+            TensionBelt(root);
+            Tyres(root);
             log($"satsuma ready: {Camshaft(root)}");
             log($"satsuma ready: parts with bolts not all in: {UnderBolted(root)}");
             log($"satsuma ready: installed with a Tightness under 8 in MSC's database: {LooseInDatabase()}");
@@ -156,6 +159,48 @@ namespace PerkeleRim.Game
             log($"satsuma ready: carburettor's air screw from {from:0.00} to {air.Value:0.00} in {turns} turns");
         }
 
+        // The fan belt tensioned as a player does it by hand: the alternator swung out on its pivot to
+        // SatsumaFluids.BeltRotation, where MSC's belt stops squealing and wearing. What its Pivot :: HandRotate does with a
+        // scroll (its Clockwise and Counterwise states: the pivot's own angle about x, then the alternator's BoltCheck
+        // Rotation), done here at once: HandRotate only runs while the alternator's bolts are out, and full bolts them in.
+        void TensionBelt(Transform root)
+        {
+            PlayMakerFSM hand = null, check = null;
+            foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>(true))
+            {
+                if (f.FsmName == "HandRotate" && f.transform.parent != null && f.transform.parent.name == "alternator(Clone)") hand = f;
+                if (f.FsmName == "BoltCheck" && f.name == "alternator(Clone)") check = f;
+            }
+            var rotation = check != null ? check.FsmVariables.FindFsmFloat("Rotation") : null;
+            if (hand == null || rotation == null) { log("satsuma ready: the alternator's pivot not found, the fan belt left as it is"); return; }
+            var pivot = hand.transform;
+            float from = rotation.Value, angle = pivot.localEulerAngles.x;
+            var e = pivot.localEulerAngles;
+            e.x = SatsumaFluids.BeltRotation;
+            pivot.localEulerAngles = e;
+            rotation.Value = SatsumaFluids.BeltRotation;
+            var handRotation = hand.FsmVariables.FindFsmFloat("Rotation");
+            if (handRotation != null) handRotation.Value = SatsumaFluids.BeltRotation;
+            log($"satsuma ready: fan belt tension (the alternator's Rotation) from {from:0.0} (its pivot at {angle:0.0}) to {rotation.Value:0.0}");
+        }
+
+        // Every fitted tyre's health (its rim's Use :: TireHealth) to SatsumaFluids.TyreHealth: the starter save's old tyres
+        // are a breath from puncturing. A flat one's Condition takes it back once over 1.1.
+        void Tyres(Transform root)
+        {
+            var said = new List<string>();
+            foreach (var f in root.GetComponentsInChildren<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Use") continue;
+                var health = f.FsmVariables.FindFsmFloat("TireHealth");
+                if (health == null) continue;
+                var corner = f.FsmVariables.FindFsmString("Corner");
+                said.Add($"{(corner != null && corner.Value.Length > 0 ? corner.Value : f.name)} {health.Value:0.##} -> {SatsumaFluids.TyreHealth:0}");
+                health.Value = SatsumaFluids.TyreHealth;
+            }
+            log(said.Count > 0 ? "satsuma ready: tyres " + string.Join(", ", said.ToArray()) : "satsuma ready: no tyres on the car");
+        }
+
         // The camshaft gear's angle as MSC's Combustion reads it (its database entry's Data Angle; SatsumaBuild.CamshaftTimed):
         // logged last, before the scenario cranks, so an untimed engine shows before it starts and stalls.
         static string Camshaft(Transform root)
@@ -191,7 +236,7 @@ namespace PerkeleRim.Game
             {
                 int have = 0;
                 foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
-                    if (t.name == part.Name && t.gameObject.activeInHierarchy && (t.IsChildOf(root) || t.CompareTag("PART"))) have++;
+                    if (t.name == part.Name && t.gameObject.activeInHierarchy && (t.IsChildOf(root) || OnLoosePart(t))) have++;
                 int need = SatsumaFluids.ShopNeeded(part, have);
                 for (int i = 0; i < need; i++)
                 {
@@ -205,6 +250,15 @@ namespace PerkeleRim.Game
                 }
             }
             log(got.Count > 0 ? $"satsuma ready: from the shop: {string.Join(", ", got.ToArray())}" : "satsuma ready: nothing needed from the shop");
+        }
+
+        // Loose (MSC tags a loose part PART), or fitted on a part that is: a bulb in a headlight lying off the car, a plug in
+        // the loose engine block. Counted as had, so a second ready buys none for it.
+        static bool OnLoosePart(Transform t)
+        {
+            for (var p = t; p != null; p = p.parent)
+                if (p.CompareTag("PART")) return true;
+            return false;
         }
 
         // How the battery hangs, for the log: MSC's battery Removal takes it straight back out (Remove part: the trigger on

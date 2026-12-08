@@ -453,6 +453,17 @@ namespace PerkeleRim
 
         // ---- Rings ----
 
+        // How full the outbound ring is, 0 to 1 (1 while the link is down): a sender that only keeps a
+        // latest value (TeimoMoves) waits rather than queue one that will be stale when read.
+        public float OutboundFill()
+        {
+            if (!IsUp) return 1f;
+            RingHeader* ring = Outbound(side);
+            ulong head = (ulong)Interlocked.Read(ref *(long*)&ring->head);
+            ulong tail = (ulong)Interlocked.Read(ref *(long*)&ring->tail);
+            return ring->capacity == 0 ? 1f : (float)(head - tail) / ring->capacity;
+        }
+
         // Outbound ring (MSC -> Skyrim here). False when the link is down, the ring is full or the
         // message can never fit.
         public bool Send(MessageType type, byte[] payload, int size)

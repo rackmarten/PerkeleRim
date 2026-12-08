@@ -368,7 +368,10 @@ namespace PerkeleRim::TestKit
             const float speed = std::sqrt(a_state.velocity[0] * a_state.velocity[0] + a_state.velocity[1] * a_state.velocity[1] +
                                           a_state.velocity[2] * a_state.velocity[2]);
             JsonObject out{ { "vehicle", std::string(kVehicles[a_id - 1]) }, { "position", Point(a_state.position) },
-                { "heading", Heading(a_state.rotation) * 57.29578 }, { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
+                { "heading", Heading(a_state.rotation) * 57.29578 },
+                // Its up axis' height (1 on its wheels, 0 on its side, -1 on its roof): z of the rotation applied to up.
+                { "upZ", 1.0 - 2.0 * (a_state.rotation[0] * a_state.rotation[0] + a_state.rotation[1] * a_state.rotation[1]) },
+                { "speed", speed }, { "driven", (a_state.flags & Protocol::kVehicleDriven) != 0 },
                 { "drawn", VehicleView::Node(a_id) != nullptr }, { "engine", (a_state.flags & Protocol::kVehicleEngine) != 0 },
                 { "cranking", (a_state.flags & Protocol::kVehicleCranking) != 0 }, { "electrics", (a_state.flags & Protocol::kVehicleElectrics) != 0 },
                 { "starterWired", (a_state.flags & Protocol::kVehicleStarterWired) != 0 } };
@@ -445,7 +448,11 @@ namespace PerkeleRim::TestKit
                 { "lastTopic", s.lastTopic }, { "lastAt", s.lastAt }, { "caption", s.caption }, { "billCount", static_cast<double>(s.billCount) },
                 { "billTotal", s.billTotal }, { "paid", static_cast<double>(s.paid) }, { "paidTotal", s.paidTotal }, { "stolen", static_cast<double>(s.stolen) },
                 { "bounty", static_cast<double>(s.bounty) }, { "shorts", static_cast<double>(s.shorts) }, { "money", s.money },
-                { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) } };
+                { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) },
+                { "hits", static_cast<double>(s.hits) }, { "fighting", s.fighting }, { "faceNpc", static_cast<double>(s.faceNpc) },
+                { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
+                { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
+                { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 } };
         }
 
         // A line for MSC's spike commands (msc/src/Spike/SpikeHost.cs: drunk 2, lightson 1, time 6, ...) over the link.
@@ -931,7 +938,7 @@ namespace PerkeleRim::TestKit
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 
-            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
+            SkseTestKit::AddCommand("pr.vehicle", "[vehicle]", "A vehicle MSC has on the island (van, moped, kekmet, gifu, satsuma): where, how upright (upZ: 1 on its wheels, -1 on its roof), how fast, drawn, solid, its lights; the Satsuma's parts on it (attached) and their moving pieces (pieces), unread (no model yet), drawn (partsDrawn, piecesDrawn)",
                 [](Call& a_call) -> Json {
                     const auto             id = VehicleId(a_call.Text("vehicle"));
                     Protocol::VehicleState state{};

@@ -1,0 +1,49 @@
+// Teimo at his stall moves as MSC's Teimo does (TeimoPose; msc/src/Game/TeimoMoves.cs, skse/src/teimo/Teimo.cpp): his
+// stance while Kumpo is near (poses arrive, his bones where they were built), then his till clip and his anger played on
+// his model (his farthest bone well off its built place), drawn every frame between MSC's poses, then leaning on his
+// counter (no gap at his waist), then back to his stance; his head turned to Kumpo throughout. pr.teimo's "poses" counts
+// the poses put on his model, "between" the frames drawn between two of them, "moved" is how far (units) his farthest bone
+// stands from where it was built, "lookBones" the nodes his neck and head turn to look at Kumpo, "faceOff" how far his face points from Kumpo's eyes as drawn (degrees, from his
+// head to the glasses and cap on it: catches a head left turned aside while the body and the look are right), "lookYaw"/"lookPitch" the
+// look (degrees from his front; the pitch kept well inside its limits of 20 up and 30 down, Kumpo's eyes about level).
+// scripts/skytest.ps1 run scenarios/teimo-moves.json in a running session; scenarios/README.md.
+{
+  "name": "teimo-moves",
+  "steps": [
+    { "label": "Skyrim takes Kumpo; the starter save again, so Teimo is calm behind his counter whatever ran before", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo in front of Teimo's counter", "cmd": "pr.teimo.front", "distance": 250 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "his stance: poses arrive", "cmd": "pr.teimo", "expect": ["drawn == true", "poses > 0"] },
+    { "label": "his bones where they were built (between idle gestures)", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "label": "Teimo standing", "cmd": "screenshot", "name": "stance", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "label": "he looks at Kumpo: his neck and head found, turned toward him", "cmd": "pr.teimo", "expect": ["lookBones > 0", "offPlayer < 15", "faceOff >= 0", "faceOff < 20", "lookPitch > -25", "lookPitch < 15"] },
+    { "label": "his face from where Kumpo stands", "cmd": "screenshot", "name": "face", "camera": "orbit pr.teimo: yaw=180 distance=70 pitch=0 height=0" },
+
+    { "label": "his till (MSC's spike log: teimo: moves: asked: teimo_cash_register)", "cmd": "pr.send", "line": "teimo play teimo_cash_register" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "his bones moved, drawn between MSC's poses", "cmd": "pr.teimo", "expect": ["moved > 3", "between > 0"] },
+    { "label": "Teimo at his till", "cmd": "screenshot", "name": "till", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "cmd": "wait", "seconds": 3 },
+
+    { "label": "angry", "cmd": "pr.send", "line": "teimo play teimo_angry_in teimo_angry teimo_angry teimo_angry_out" },
+    { "cmd": "wait", "seconds": 1.3 },
+    { "cmd": "pr.teimo", "expect": "moved > 3" },
+    { "label": "Teimo angry (his chest thrown back: a gap can still open at his waist here, as the pieces are rigid)", "cmd": "screenshot", "name": "angry", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "cmd": "wait", "seconds": 3 },
+
+    { "label": "leaning on his counter: his waist bends", "cmd": "pr.send", "line": "teimo play teimo_lean_table_in" },
+    { "cmd": "wait", "seconds": 0.4 },
+    { "label": "his waist from the front", "cmd": "screenshot", "name": "lean-front", "camera": "orbit pr.teimo: yaw=160 distance=90 pitch=0 height=0" },
+    { "label": "and from his front left, over the counter", "cmd": "screenshot", "name": "lean-side", "camera": "orbit pr.teimo: yaw=140 distance=80 pitch=0 height=0" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "back to his stance (an idle gesture may have started meanwhile: they last 2 s at most)", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

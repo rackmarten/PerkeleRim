@@ -1,13 +1,20 @@
 #include "teimo/Teimo.h"
+#include "coords.h"
+#include "teimo_pose.h"
 
 #include "link/LinkService.h"
 #include "model/ModelView.h"
 #include "player/PlayerSync.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace PerkeleRim::Teimo
@@ -18,7 +25,12 @@ namespace PerkeleRim::Teimo
         constexpr RE::FormID    kTeimoRef = 0xB02;            // tools/esp-gen: Teimo standing at his stall
         constexpr auto          kModelName = "PerkeleRim.Teimo"sv;  // msc/src/Game/TeimoModel.cs
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
+        constexpr float         kEyeHeight = 120.0f;          // units above Kumpo's feet his eyes are, where Teimo looks
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
+        // Whose face his Skyrim body wears: a vanilla Nord man of Skyrim.esm with FaceGen of his own
+        // (meshes and tint in Skyrim's archives). Teimo's record (a farmer's copy) has none, and a Skyrim
+        // NPC without FaceGen draws with a black head; shown while he runs, fights or MSC has no model.
+        constexpr RE::FormID    kFaceNpc = 0x00013B9F;  // Ulfberth War-Bear, Whiterun's smith: bearded, far from Riverwood
 
         std::vector<RE::NiPointer<RE::NiNode>> retired;  // his nodes replaced (MSC restarted): kept so they are never freed
 
@@ -52,10 +64,29 @@ namespace PerkeleRim::Teimo
             std::uint32_t             stolen = 0;
             std::uint32_t             bounty = 0;
             std::uint32_t             shorts = 0;
+            std::uint32_t             hits = 0;  // punches and things thrown that reached him since the game loaded
             float                     money = -1.0f;
             std::uint32_t             stallSent = 0;
             std::uint32_t             paySeq = 0;
             float                     drunk = 0.0f;
+            // His moves (TeimoPose): his model's bone nodes, where they stood when built, MSC's latest pose,
+            // and the pose drawn each frame between the last two (teimo_pose.h).
+            std::vector<RE::NiNode*>  nodes;
+            std::vector<RE::NiPoint3> rest;
+            std::vector<RE::NiMatrix3> restTurn;
+            Protocol::TeimoPose       pose{};
+            bool                      posed = false;  // a pose arrived since the last Draw
+            PoseBlend                 blend;
+            std::uint32_t             poses = 0;      // poses put on his nodes since the game loaded
+            std::uint32_t             frames = 0;     // frames drawn posed since the game loaded
+            std::uint32_t             between = 0;    // of them, frames drawn between two poses
+            float                     moved = 0.0f;   // units the farthest bone stands from where it was built, as drawn
+            // His look at Kumpo: the nodes his neck and head turn (each bone and the ones below it), and the look now.
+            std::vector<std::size_t>  neck;
+            std::vector<std::size_t>  head;
+            Look                      look;
+            bool                      mismatchLogged = false;
+            bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
         } state;
 
         constexpr RE::FormID kWhiterunCrime = 0x000267EA;  // Skyrim.esm CrimeFactionWhiterun: Riverwood is in Whiterun Hold
@@ -147,13 +178,55 @@ namespace PerkeleRim::Teimo
             return package && package->packData.packType == RE::PACKAGE_TYPE::kFlee;
         }
 
+        // A node's own name: the last part of its path below his root (ModelSender.PathBelow, its start cut off when
+        // long: RigidSkin.NodeName).
+        std::string_view OwnName(std::string_view a_path)
+        {
+            const auto slash = a_path.rfind('/');
+            return slash == std::string_view::npos ? a_path : a_path.substr(slash + 1);
+        }
+
+        // The node whose own name has a_part in it, the shortest such (his head, not the head's end), with every node
+        // below it, its own name a part of theirs: what turns when that bone does (his nodes all hang flat under his
+        // root). a_found gets its own name.
+        std::vector<std::size_t> BoneAndBelow(std::string_view a_part, std::string& a_found)
+        {
+            a_found.clear();
+            std::size_t found = 0;
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                std::string own(OwnName(state.nodes[i]->name.c_str()));
+                std::transform(own.begin(), own.end(), own.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                // As MSC's side picks what it straightens: never an end, nub or top node.
+                const bool end = own.find("end") != std::string::npos || own.find("nub") != std::string::npos ||
+                                 own.find("top") != std::string::npos;
+                if (!end && own.find(a_part) != std::string::npos && (a_found.empty() || own.size() < a_found.size())) {
+                    a_found = OwnName(state.nodes[i]->name.c_str());
+                    found = i;
+                }
+            }
+            std::vector<std::size_t> out;
+            if (a_found.empty()) {
+                return out;
+            }
+            out.push_back(found);  // the bone itself first
+            const std::string inside = "/" + a_found + "/", top = a_found + "/";
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                const std::string_view path = state.nodes[i]->name.c_str();
+                if (i != found && (path.find(inside) != std::string_view::npos || path.starts_with(top))) {
+                    out.push_back(i);
+                }
+            }
+            return out;
+        }
+
         bool LoadModel()
         {
             const auto model = ModelView::Find(kModelName);
             if (model == 0 || model == state.model) {
                 return state.node != nullptr;
             }
-            auto node = ModelView::Instance(model);
+            std::vector<RE::NiNode*> nodes;
+            auto node = ModelView::Instance(model, &nodes);
             if (!node) {
                 return state.node != nullptr;
             }
@@ -164,11 +237,160 @@ namespace PerkeleRim::Teimo
                 retired.push_back(state.node);  // kept, never freed: hand-built geometry
             }
             state.node = node;
+            state.nodes = std::move(nodes);
+            state.rest.clear();
+            state.restTurn.clear();
+            for (auto* bone : state.nodes) {
+                state.rest.push_back(bone->local.translate);
+                state.restTurn.push_back(bone->local.rotate);
+            }
+            state.blend.Reset();
+            state.look = {};
+            std::string neck, head;
+            state.neck = BoneAndBelow("neck", neck);
+            state.head = BoneAndBelow("head", head);
+            if (state.neck.empty() && state.head.empty()) {
+                SKSE::log::warn("teimo: no neck or head among his {} bones: he won't look at Kumpo", state.nodes.size());
+            } else {
+                SKSE::log::info("teimo: looks at Kumpo with {} ({} nodes) and {} ({} nodes)", neck.empty() ? "no neck" : neck, state.neck.size(),
+                    head.empty() ? "no head" : head, state.head.size());
+            }
+            state.mismatchLogged = false;
+            state.badPoseLogged = false;
             state.lit = 0;
             state.model = model;
             state.shown = false;
             SKSE::log::info("teimo: MSC's Teimo arrived (model {:08X})", model);
             return true;
+        }
+
+        // His bone nodes (each relative to his root) as drawn this frame: between MSC's last two poses when it is for
+        // this model (teimo_pose.h), else where they were built.
+        void PoseBones()
+        {
+            if (state.posed) {
+                state.posed = false;
+                const auto& pose = state.pose;
+                if (pose.model == state.model && pose.count == state.nodes.size()) {
+                    state.blend.Arrive(pose, state.clock);
+                    state.poses++;
+                } else if (!state.mismatchLogged && pose.model == state.model) {
+                    state.mismatchLogged = true;
+                    SKSE::log::warn("teimo: MSC poses {} bones of model {:08X}, it has {}", pose.count, state.model, state.nodes.size());
+                }
+            }
+            const bool posed = state.blend.Any() && state.blend.Count() == state.nodes.size();
+            float      moved = 0.0f;
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                auto* node = state.nodes[i];
+                if (!posed) {
+                    node->local.rotate = state.restTurn[i];
+                    node->local.translate = state.rest[i];
+                    continue;
+                }
+                const auto in = state.blend.At(static_cast<std::uint32_t>(i), state.clock);
+                float      m[3][3];
+                Coords::ToMatrix({ in.rotation[0], in.rotation[1], in.rotation[2], in.rotation[3] }, m);
+                for (int r = 0; r < 3; r++) {
+                    for (int c = 0; c < 3; c++) {
+                        node->local.rotate.entry[r][c] = m[r][c];
+                    }
+                }
+                node->local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
+                moved = (std::max)(moved, node->local.translate.GetDistance(state.rest[i]));
+            }
+            state.moved = moved;
+            if (posed) {
+                state.frames++;
+                if (state.blend.Progress(state.clock) < 1.0f) {
+                    state.between++;
+                }
+                if (state.frames == 600) {
+                    SKSE::log::info("teimo: posed every frame: {} of {} frames between two of MSC's {} poses", state.between, state.frames, state.poses);
+                }
+            }
+        }
+
+        // Turns a_nodes by a_turn (his model's frame) about a_origin: a bone and the ones below it.
+        void Turn(const std::vector<std::size_t>& a_nodes, const float (&a_turn)[3][3], const RE::NiPoint3& a_origin)
+        {
+            RE::NiMatrix3 turn;
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) {
+                    turn.entry[r][c] = a_turn[r][c];
+                }
+            }
+            for (const auto i : a_nodes) {
+                auto& local = state.nodes[i]->local;
+                local.translate = a_origin + turn * (local.translate - a_origin);
+                local.rotate = turn * local.rotate;
+            }
+        }
+
+        // His neck and head turned toward Kumpo's eyes (a_kumpo his feet) from the pose drawn, within what a neck turns
+        // (teimo_pose.h), at his head's pace: the neck takes a share, the head the rest. His model faces state.heading.
+        void LookAtKumpo(const RE::NiPoint3& a_at, const RE::NiPoint3& a_kumpo, float a_delta)
+        {
+            const auto& pivot = !state.head.empty() ? state.head : state.neck;
+            if (pivot.empty()) {
+                return;
+            }
+            const auto&  local = state.nodes[pivot.front()]->local.translate;  // the bone itself comes first: nearest his root
+            const float  c = std::cos(state.heading), s = std::sin(state.heading);
+            const RE::NiPoint3 eyes(a_at.x + c * local.x + s * local.y, a_at.y - s * local.x + c * local.y, a_at.z + local.z);
+            const auto   to = RE::NiPoint3(a_kumpo.x, a_kumpo.y, a_kumpo.z + kEyeHeight) - eyes;
+            const Look   target = FlatDistance(a_at, a_kumpo) <= kTurnRange ? LookToward(to.x, to.y, to.z, state.heading) : Look{};
+            state.look = TurnLook(state.look, target, a_delta);
+            const bool both = !state.neck.empty() && !state.head.empty();
+            float      neckTurn[3][3];
+            LookMatrix(state.look, both ? kNeckShare : 1.0f, neckTurn);
+            if (!state.neck.empty()) {
+                Turn(state.neck, neckTurn, state.nodes[state.neck.front()]->local.translate);
+            }
+            if (!state.head.empty()) {
+                // The rest of the look, about the head where the neck took it: all of it, less the neck's share.
+                float whole[3][3], rest[3][3];
+                LookMatrix(state.look, 1.0f, whole);
+                for (int r = 0; r < 3; r++) {
+                    for (int col = 0; col < 3; col++) {
+                        rest[r][col] = 0.0f;
+                        for (int k = 0; k < 3; k++) {
+                            rest[r][col] += whole[r][k] * (both ? neckTurn[col][k] : (k == col ? 1.0f : 0.0f));  // whole * neckTurn^T
+                        }
+                    }
+                }
+                Turn(state.head, rest, state.nodes[state.head.front()]->local.translate);
+            }
+        }
+
+        // How far (radians, seen from above) his face points from Kumpo's eyes as drawn: his face's way is from his head
+        // node to the middle of the plain meshes on it (his glasses and cap, in front of his face whatever the bones'
+        // axes), so a head left turned aside shows here even while the look is straight ahead. -1 without them.
+        float FaceOff(const RE::NiPoint3& a_kumpo)
+        {
+            const auto& pivot = !state.head.empty() ? state.head : state.neck;
+            if (pivot.empty() || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            auto*        head = state.nodes[pivot.front()];
+            RE::NiPoint3 sum;
+            int          count = 0;
+            for (const auto i : pivot) {  // the head and the nodes below it
+                for (auto& child : state.nodes[i]->GetChildren()) {
+                    auto* shape = child ? child->AsGeometry() : nullptr;
+                    if (!shape || std::string_view(shape->name.c_str()).find('|') != std::string_view::npos) {
+                        continue;  // a skinned piece ("mesh|bone"), not a plain mesh
+                    }
+                    sum += shape->worldBound.center;
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return -1.0f;
+            }
+            const auto face = sum / static_cast<float>(count) - head->world.translate;
+            const auto to = RE::NiPoint3(a_kumpo.x, a_kumpo.y, a_kumpo.z + kEyeHeight) - head->world.translate;
+            return std::abs(std::remainder(std::atan2(face.x, face.y) - std::atan2(to.x, to.y), 6.2831853f));
         }
 
         void HideModel()
@@ -227,6 +449,28 @@ namespace PerkeleRim::Teimo
         }
     }
 
+    namespace
+    {
+        // His base record takes its face from kFaceNpc (as an NPC templated on another for its traits
+        // does): FaceGen, head parts and tint, before his 3D first loads. His own race, voice and AI stay.
+        void WearFace(RE::Actor* a_teimo)
+        {
+            auto* npc = a_teimo->GetActorBase();
+            auto* face = RE::TESForm::LookupByID<RE::TESNPC>(kFaceNpc);
+            if (!npc || !face || face == npc) {
+                SKSE::log::warn("teimo: no face to wear (his base {}, Skyrim.esm's {:08X} {}): his Skyrim head may be black",
+                    npc ? "found" : "missing", kFaceNpc, face ? "found" : "missing");
+                return;
+            }
+            if (face->race != npc->race) {
+                SKSE::log::warn("teimo: {:08X} is of another race than his base: his own face kept", kFaceNpc);
+                return;
+            }
+            npc->faceNPC = face;
+            SKSE::log::info("teimo: his Skyrim body wears {:08X}'s face ({})", kFaceNpc, face->GetName());
+        }
+    }
+
     void OnDataLoaded()
     {
         auto* data = RE::TESDataHandler::GetSingleton();
@@ -239,6 +483,7 @@ namespace PerkeleRim::Teimo
         }
         state.home = teimo->GetAngleZ();
         state.homeAt = teimo->GetPosition();
+        WearFace(teimo);
         SKSE::log::info("teimo: at his stall in Riverwood ({:08X}) at ({:.0f},{:.0f},{:.0f}) facing {:.2f}", state.id, teimo->GetPositionX(),
             teimo->GetPositionY(), teimo->GetPositionZ(), state.home);
     }
@@ -247,6 +492,8 @@ namespace PerkeleRim::Teimo
     {
         state.talk.Reset();
         state.clock = 0.0;
+        state.blend.Reset();  // its times are on the clock just reset
+        state.look = {};
         state.line = nullptr;
         state.lines = 0;
         state.lastAt = -1.0;
@@ -259,6 +506,11 @@ namespace PerkeleRim::Teimo
         state.paid = 0;
         state.paidTotal = 0.0f;
         state.stolen = 0;
+        state.hits = 0;
+        state.poses = 0;
+        state.frames = 0;
+        state.between = 0;
+        state.moved = 0.0f;
         state.bounty = 0;
         state.shorts = 0;
         state.money = -1.0f;
@@ -322,6 +574,8 @@ namespace PerkeleRim::Teimo
         SetHeading(node.local.rotate, state.heading);
         node.local.translate = at;
         node.local.scale = 1.0f;
+        PoseBones();
+        LookAtKumpo(at, kumpo, a_delta);
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
@@ -389,6 +643,9 @@ namespace PerkeleRim::Teimo
         if (!IsTeimo(a_target) || a_target->IsDead()) {
             return;
         }
+        if (!a_piss) {
+            state.hits++;
+        }
         const auto topic = a_piss ? Topic::kPissed : Topic::kHit;
         if (const auto say = state.talk.OnInsult(topic, state.clock, FlatDistance(a_target->GetPosition(), a_player->GetPosition()))) {
             Say(a_player, a_target, *say, a_piss ? "pissed on" : "hit");
@@ -419,6 +676,52 @@ namespace PerkeleRim::Teimo
         if (const auto say = state.talk.OnInsult(Topic::kFinger, state.clock, FlatDistance(at, kumpo))) {
             Say(a_player, teimo, *say, "the finger");
         }
+    }
+
+    void OnPose(const std::uint8_t* a_data, std::uint32_t a_size)
+    {
+        if (a_size < sizeof(Protocol::TeimoPose)) {
+            SKSE::log::warn("teimo: bad TeimoPose ({} bytes)", a_size);
+            return;
+        }
+        Protocol::TeimoPose pose{};
+        std::memcpy(&pose, a_data, sizeof(pose));
+        if (pose.count > Protocol::kTeimoBoneMax) {
+            if (!std::exchange(state.badPoseLogged, true)) {
+                SKSE::log::warn("teimo: TeimoPose with {} bones, past {}", pose.count, Protocol::kTeimoBoneMax);
+            }
+            return;
+        }
+        // Only sane numbers reach his nodes: finite, within his reach of his root, unit rotations.
+        constexpr float kBoneReach = 300.0f;  // units (4 m): no bone of his is farther from his feet
+        for (std::uint32_t i = 0; i < pose.count; i++) {
+            auto& bone = pose.bones[i];
+            float length = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                if (!std::isfinite(bone.rotation[k]) || (k < 3 && !std::isfinite(bone.translation[k]))) {
+                    if (!std::exchange(state.badPoseLogged, true)) {
+                        SKSE::log::warn("teimo: TeimoPose bone {} isn't finite, dropped", i);
+                    }
+                    return;
+                }
+                length += bone.rotation[k] * bone.rotation[k];
+            }
+            if (length < 1e-6f) {
+                if (!std::exchange(state.badPoseLogged, true)) {
+                    SKSE::log::warn("teimo: TeimoPose bone {} has no rotation, dropped", i);
+                }
+                return;
+            }
+            length = std::sqrt(length);
+            for (int k = 0; k < 4; k++) {
+                bone.rotation[k] /= length;
+            }
+            for (int k = 0; k < 3; k++) {
+                bone.translation[k] = std::clamp(bone.translation[k], -kBoneReach, kBoneReach);
+            }
+        }
+        state.pose = pose;
+        state.posed = true;
     }
 
     void OnShop(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size)
@@ -541,10 +844,15 @@ namespace PerkeleRim::Teimo
         if (teimo) {
             s.found = true;
             s.position = teimo->GetPosition();
+            s.fighting = teimo->IsInCombat();
+            if (auto* npc = teimo->GetActorBase()) {
+                s.faceNpc = npc->GetRootFaceNPC() ? npc->GetRootFaceNPC()->GetFormID() : 0;
+            }
             if (auto* player = RE::PlayerCharacter::GetSingleton()) {
                 s.distance = FlatDistance(s.position, player->GetPosition());
                 const auto to = player->GetPosition();
                 s.offPlayer = std::abs(std::remainder(HeadingTo(to.x - s.position.x, to.y - s.position.y) - state.heading, 6.2831853f));
+                s.faceOff = FaceOff(to);
             }
         }
         s.heading = state.heading;
@@ -564,6 +872,14 @@ namespace PerkeleRim::Teimo
         s.shorts = state.shorts;
         s.money = state.money;
         s.stallSent = state.stallSent;
+        s.hits = state.hits;
+        s.poses = state.poses;
+        s.frames = state.frames;
+        s.between = state.between;
+        s.moved = state.moved;
+        s.lookYaw = state.look.yaw;
+        s.lookPitch = state.look.pitch;
+        s.lookBones = static_cast<std::uint32_t>(state.neck.size() + state.head.size());
         return s;
     }
 
