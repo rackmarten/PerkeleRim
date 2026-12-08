@@ -537,6 +537,95 @@ namespace PerkeleRim.Game
             log($"vehicle: called the {driverName}");
         }
 
+        // The Satsuma's call (SatsumaCall): set down on its wheels, facing the way the player does, at the first of
+        // SatsumaCall.Spots around him with flat ground under its whole footprint (a grid of points, so the garage's pit or a
+        // ramp's lip between its corners counts) and nothing in its way (the island's statics, another vehicle), its lowest
+        // drawn point SatsumaCall.Drop above the ground: a half-built car's parts, held on by MSC's weak attach force, stay
+        // on. Summon's own spots (ahead, then a little further) don't check for room. False, leaving it where it is, when no
+        // spot will do.
+        public bool SummonClear(Transform player, Vector3 feet)
+        {
+            if (car == null || player == null || Carries(player)) return false;
+            var yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
+            Vector3? found = null;
+            float ground = 0f;
+            Vec3 used = default(Vec3);
+            int tried = 0;
+            foreach (var o in SatsumaCall.Spots())
+            {
+                tried++;
+                var center = feet + yaw * new Vector3(o.x, 0f, o.z);
+                float high;
+                if (!FlatGrid(center, yaw, out high)) continue;
+                var placed = new Vector3(center.x, high + clearance, center.z);
+                if (InIsland(placed, yaw) || Blocked(new Vector3(center.x, high, center.z), yaw)) continue;
+                found = placed;
+                ground = high;
+                used = o;
+                break;
+            }
+            if (!found.HasValue)
+            {
+                log($"vehicle: no room for the {driverName} around the player ({tried} spots: none flat and clear), not calling it");
+                return false;
+            }
+            Hold(false);
+            away = false;
+            MoveTo(found.Value, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it, so its drawn bottom can be measured
+            float bottom;
+            var at = found.Value;
+            if (GarageMover.CarBottom(car, out bottom))
+            {
+                at.y += ground + SatsumaCall.Drop - bottom;
+                MoveTo(at, yaw, Vector3.zero, Vector3.zero);
+            }
+            heldVelocity = heldAngular = Vector3.zero;
+            nextGroundCheck = 0f;
+            log($"vehicle: called the {driverName} to ({used.x:0.#},{used.z:0.#}) m from the player, its bottom {SatsumaCall.Drop:0.00} m over the ground at ({at.x:0.00},{at.y:0.00},{at.z:0.00})");
+            return true;
+        }
+
+        // Whether the ground is there and flat (ClearSpot.Flat) under the whole footprint at center: 3 points across by 5
+        // along. high: the highest of them.
+        bool FlatGrid(Vector3 center, Quaternion yaw, out float high)
+        {
+            float low = float.MaxValue;
+            high = float.MinValue;
+            for (int i = -1; i <= 1; i++)
+                for (int j = -2; j <= 2; j++)
+                {
+                    var g = findGround(center + yaw * new Vector3(i * ParkHalfSize.x, 0f, j * ParkHalfSize.y / 2f));
+                    if (!g.HasValue) return false;
+                    low = Mathf.Min(low, g.Value.y);
+                    high = Mathf.Max(high, g.Value.y);
+                }
+            return ClearSpot.Flat(low, high);
+        }
+
+        // A body in the way of a car standing on ground (the highest ground point under it): spheres over its footprint (2
+        // across by 3 along, 0.85 m up, BlockRadius: from about 0.35 to 1.35 m over the ground; MSC's Unity has no box
+        // overlap), any solid collider but the car's own and the player's that is the island's statics or on a body of
+        // VehicleMass or more (another vehicle, the engine hoist). Light loose things (a part, a bottle) are shoved aside.
+        const float VehicleMass = 80f;
+        const float BlockRadius = 0.5f;
+
+        bool Blocked(Vector3 ground, Quaternion yaw)
+        {
+            for (int i = -1; i <= 1; i += 2)
+                for (int j = -1; j <= 1; j++)
+                {
+                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, j * (ParkHalfSize.y - BlockRadius));
+                    foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
+                    {
+                        if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
+                        if (c.transform.parent != null && c.transform.parent.name == IslandName) return true;
+                        var b = c.attachedRigidbody;
+                        if (b != null && b.mass >= VehicleMass) return true;
+                    }
+                }
+            return false;
+        }
+
         const float AwayHeight = -5000f;
 
         // Sets the vehicle down at rest exactly there (island space), wherever it was, and remembers it

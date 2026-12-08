@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace PerkeleRim
 {
     // Calling the Satsuma (\ on foot, VehicleLink.Summon like the other vehicles): it is set down in front of Kumpo on
@@ -5,10 +8,12 @@ namespace PerkeleRim
     // while a build or a load's refit runs (they hold its parts in MSC's hand), while the floor jack's raised pad is
     // under it, while the engine hoist works over it, and while something else holds its body still (a stand); Kumpo
     // is told why on the fuel line. Seated in it (refused here too) the key never gets this far: the call keys are
-    // read on foot only. Unity-free, so the tests cover the rules.
+    // read on foot only. Where it goes (VehicleLink.SummonClear): the first of Spots around Kumpo with flat ground under
+    // its whole footprint and nothing in its way, its lowest point a few centimetres over the ground so the drop doesn't
+    // shake a half-built car's parts off; with none, NoRoom. Unity-free, so the tests cover the rules and the order.
     public static class SatsumaCall
     {
-        public enum Refusal { None, Seated, Building, Jack, Hoist, Stand }
+        public enum Refusal { None, Seated, Building, Jack, Hoist, Stand, NoRoom }
 
         // The first rule that refuses the call, in the order the player would fix them.
         public static Refusal Check(bool seated, bool building, bool onJack, bool underHoist, bool onStand)
@@ -31,6 +36,7 @@ namespace PerkeleRim
                 case Refusal.Jack: return "Let the Satsuma down off the jack first";
                 case Refusal.Hoist: return "Move the engine hoist away from the Satsuma first";
                 case Refusal.Stand: return "The Satsuma is held in place";
+                case Refusal.NoRoom: return "No room for the Satsuma here: move to open ground";
                 default: return null;
             }
         }
@@ -48,6 +54,35 @@ namespace PerkeleRim
         public const float UnstickReach = 50f;
 
         public static bool Unstick(float distance) => distance <= UnstickReach;
+
+        // Where it may be set down around Kumpo (x right, z ahead, meters; it faces the way he does): rings at these
+        // distances, each ahead first, then the front diagonals, the sides, the back diagonals and behind. The nearest ring
+        // keeps its whole footprint (VehicleLink.ParkHalfSize, 1 by 2.3 m) at least KeepOff from him.
+        public static readonly float[] Rings = { 5f, 8f, 11f };
+        public const float KeepOff = 2f;
+
+        public static List<Vec3> Spots()
+        {
+            var list = new List<Vec3>();
+            var turns = new[] { 0, 1, 7, 2, 6, 3, 5, 4 };  // eighths of a turn, clockwise from ahead
+            foreach (var r in Rings)
+                foreach (var t in turns)
+                {
+                    double a = t * Math.PI / 4.0;
+                    list.Add(new Vec3((float)Math.Round(Math.Sin(a) * r, 3), 0f, (float)Math.Round(Math.Cos(a) * r, 3)));
+                }
+            return list;
+        }
+
+        // How near (meters) the footprint of a car centred at (x, z), facing ahead, comes to the point (0, 0).
+        public static float Gap(float x, float z, float halfWidth, float halfLength)
+        {
+            float dx = Math.Max(0f, Math.Abs(x) - halfWidth), dz = Math.Max(0f, Math.Abs(z) - halfLength);
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        // The lowest drawn point goes this far (meters) above the highest ground under it.
+        public const float Drop = 0.05f;
 
         // Whether a point, in the car's own frame (x across, y up, z along), is under or over it: within its half width
         // and half length (ParkHalfSize) plus Margin, and between Below and Above its origin.

@@ -366,7 +366,7 @@ namespace PerkeleRim.Game
             while (steps.MoveNext()) yield return steps.Current;
         }
 
-        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.Summon), unless SatsumaCall
+        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.SummonClear), unless SatsumaCall
         // refuses: a build or a load's refit running (both SatsumaParts.Building), on the jack, under the hoist, held on a
         // stand. Lying on its side it can't be on the jack or under the hoist: those aren't asked. Dry, it comes as long
         // as it is near (an unstick); further off the fuel rules call it (FuelLink.Call: towed to a pump or refused).
@@ -377,7 +377,8 @@ namespace PerkeleRim.Game
             if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return; }
             bool onJack = false, underHoist = false;
             if (!Upright.Rolled(car.up.y)) tools.At(car, satsuma.ParkHalfSize, out onJack, out underHoist);
-            var refusal = SatsumaCall.Check(satsuma.Carries(player), satsumaParts.Busy, onJack, underHoist, satsuma.HeldByOther);
+            var refusal = SatsumaCall.Check(seated: satsuma.Carries(player), building: satsumaParts.Busy, onJack: onJack,
+                underHoist: underHoist, onStand: satsuma.HeldByOther);
             if (refusal != SatsumaCall.Refusal.None)
             {
                 log($"vehicle: not calling the Satsuma: {refusal}");
@@ -385,8 +386,15 @@ namespace PerkeleRim.Game
                 return;
             }
             var feet = Feet();
-            if (SatsumaCall.Unstick((car.position - feet).magnitude)) satsuma.Summon(player, feet);
-            else fuel.Call(satsuma, player, feet);
+            var who = player;
+            Action come = () =>
+            {
+                if (satsuma.SummonClear(who, feet)) return;
+                log($"vehicle: not calling the Satsuma: {SatsumaCall.Refusal.NoRoom}");
+                fuel.Flash(SatsumaCall.Line(SatsumaCall.Refusal.NoRoom));
+            };
+            if (SatsumaCall.Unstick((car.position - feet).magnitude)) come();
+            else fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
         }
 
         static bool HandHolds()
