@@ -151,8 +151,7 @@ namespace PerkeleRim.Game
             lifted.Clear();
             probe = car.GetComponent<ContactProbe>();
             if (probe == null) probe = car.gameObject.AddComponent<ContactProbe>();
-            touches = car.GetComponent<TouchProbe>();
-            if (touches == null) touches = car.gameObject.AddComponent<TouchProbe>();
+            if (chunkHooked) { PlayerLink.ChunkBuilt -= OnChunk; chunkHooked = false; }  // a car found again
             axlesWere.Clear();
             low.Clear();
             islandChunks.Clear();
@@ -307,7 +306,13 @@ namespace PerkeleRim.Game
             body.mass = tunedMass;
             if (settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;
             if (settings.BottomLift > 0) LiftBottom();
-            if (settings.ClearParts) ClearLowParts();
+            if (settings.ClearParts)
+            {
+                ClearLowParts();
+                // Its touch log (OnCollisionStay allocates each physics step on Unity 5: only on such a car, only while tuned).
+                touches = car.GetComponent<TouchProbe>();
+                if (touches == null) touches = car.gameObject.AddComponent<TouchProbe>();
+            }
             var center0 = body.centerOfMass;
             tunedCenter = center0 - Vector3.up * settings.CenterDrop;
             if (settings.CenterDrop > 0f) SetCenter(dynamics);
@@ -410,6 +415,7 @@ namespace PerkeleRim.Game
             tuneAt = float.MaxValue;
             if (springs != null) springs.Riding = false;
             if (air != null) air.Riding = false;
+            if (touches != null) { UnityEngine.Object.Destroy(touches); touches = null; }
             RestoreLowParts(why);
             if (axlesWere.Count > 0 && car != null)
             {
@@ -540,6 +546,8 @@ namespace PerkeleRim.Game
             log($"vehicle tune: {name} {found} colliders under its lifted bottom ({liftedFloor:0.00} m) pass through the island's {islandChunks.Count} chunks: {names}");
         }
 
+        static bool Live(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
+
         static bool IsChunk(Collider c) => c != null && c.enabled && c.name.StartsWith("PerkeleRim.Chunk", StringComparison.Ordinal);
 
         // The car's solid colliders (not lifted, not yet in low) whose bottom is under the lifted floor, in the car's
@@ -549,13 +557,15 @@ namespace PerkeleRim.Game
             int added = 0;
             foreach (var c in car.GetComponentsInChildren<Collider>())
             {
-                if (c.isTrigger || !c.enabled || low.Contains(c) || lifted.Exists(l => l.Collider == c)) continue;
-                var b = c.bounds;
+                if (c.isTrigger || !c.enabled || low.Contains(c) || IsLifted(c)) continue;
+                Bounds b;
+                if (!LocalBounds(c, out b)) continue;
                 float bottom = float.MaxValue;
+                var t = c.transform;
                 for (int i = 0; i < 8; i++)
                 {
                     var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
-                    bottom = Mathf.Min(bottom, car.InverseTransformPoint(corner).y);
+                    bottom = Mathf.Min(bottom, car.InverseTransformPoint(t.TransformPoint(corner)).y);
                 }
                 if (bottom >= liftedFloor) continue;
                 low.Add(c);
@@ -564,6 +574,35 @@ namespace PerkeleRim.Game
                     if (IsChunk(chunk)) Physics.IgnoreCollision(c, chunk, true);
             }
             return added;
+        }
+
+        bool IsLifted(Collider c)
+        {
+            foreach (var l in lifted)
+                if (l.Collider == c) return true;
+            return false;
+        }
+
+        // A collider's box in its own space (its world bounds grow with the car's tilt: on a slope a door or a bumper
+        // would read as hanging low). False for a kind it can't tell.
+        static bool LocalBounds(Collider c, out Bounds b)
+        {
+            var box = c as BoxCollider;
+            if (box != null) { b = new Bounds(box.center, box.size); return true; }
+            var sphere = c as SphereCollider;
+            if (sphere != null) { b = new Bounds(sphere.center, Vector3.one * sphere.radius * 2f); return true; }
+            var capsule = c as CapsuleCollider;
+            if (capsule != null)
+            {
+                var size = Vector3.one * capsule.radius * 2f;
+                size[capsule.direction] = Mathf.Max(capsule.height, capsule.radius * 2f);
+                b = new Bounds(capsule.center, size);
+                return true;
+            }
+            var mesh = c as MeshCollider;
+            if (mesh != null && mesh.sharedMesh != null) { b = mesh.sharedMesh.bounds; return true; }
+            b = default(Bounds);
+            return false;
         }
 
         void OnChunk(Collider chunk)
@@ -584,8 +623,9 @@ namespace PerkeleRim.Game
                 if (c != null && c.enabled && c.gameObject.activeInHierarchy && c.transform.IsChildOf(car)) continue;
                 if (c != null)
                 {
-                    foreach (var chunk in islandChunks)
-                        if (chunk != null) Physics.IgnoreCollision(c, chunk, false);
+                    if (Live(c))  // a switched off one has lost its ignores already (and Unity logs an error for it)
+                        foreach (var chunk in islandChunks)
+                            if (Live(chunk)) Physics.IgnoreCollision(c, chunk, false);
                     log($"vehicle tune: {name} {c.name} left the car: it meets the island again");
                 }
                 low.RemoveAt(i);
@@ -598,9 +638,9 @@ namespace PerkeleRim.Game
             if (low.Count == 0) return;
             foreach (var c in low)
             {
-                if (c == null) continue;
+                if (!Live(c)) continue;
                 foreach (var chunk in islandChunks)
-                    if (chunk != null) Physics.IgnoreCollision(c, chunk, false);
+                    if (Live(chunk)) Physics.IgnoreCollision(c, chunk, false);
             }
             log($"vehicle tune: {name} {why}: its {low.Count} low colliders meet the island again");
             low.Clear();

@@ -53,6 +53,12 @@ namespace PerkeleRim.Game
         Transform wheelsOf;
         readonly List<WheelWatch> wheels = new List<WheelWatch>();
         bool watched;  // a frame watched since the last log
+        // A stop on the way: once it has driven (over 5 km/h this drive), the throttle on and under 1 km/h for 5 s logs
+        // "autodrive: stopped on the way" (a hump, a ledge or a rut it can't get over; scripts fail on it).
+        bool moved;
+        float stuckSince = -1f;
+        bool stuckLogged;
+        int stops;
 
         public AutoDrive(Action<string> log)
         {
@@ -65,11 +71,12 @@ namespace PerkeleRim.Game
         {
             // "autodrive more x y ...": more waypoints after the drive's last, the drive and its settings going on (a
             // debug line over the link holds 255 characters, about 20 waypoints).
-            if (args.TrimStart().StartsWith("more ", StringComparison.OrdinalIgnoreCase))
+            var trimmed = args.Trim();
+            if (trimmed.Equals("more", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("more ", StringComparison.OrdinalIgnoreCase))
             {
                 if (points.Count == 0 || ahead > 0f) { log("autodrive: more: no drive with waypoints going"); return; }
                 var more = new List<float>();
-                foreach (var word in args.TrimStart().Substring(5).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                foreach (var word in trimmed.Substring(4).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     float m;
                     if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out m)) more.Add(m);
@@ -87,6 +94,10 @@ namespace PerkeleRim.Game
             ahead = 0f;
             released = false;
             spotLogs = 0;
+            moved = false;
+            stuckSince = -1f;
+            stuckLogged = false;
+            stops = 0;
             reach = Autopilot.Reached;
             speed = 15f;  // each drive's own kmh=, not the last one's
             creep = false;
@@ -162,6 +173,7 @@ namespace PerkeleRim.Game
             if (!drive.Contains(Autopilot.Handbrake)) WatchWheels(car, at, step.Speed);  // the way, not the stop at its end
             keys.RemoveAll(k => Array.IndexOf(Owned, k) >= 0);
             keys.AddRange(drive);
+            WatchStop(drive.Contains(Autopilot.Throttle), step, at);
             bool there = last && drive.Contains(Autopilot.Handbrake);
             if (there && !arrived)
             {
@@ -184,6 +196,17 @@ namespace PerkeleRim.Game
                     LogWheels(false);  // so far, in case the drive never ends
                 }
             }
+        }
+
+        void WatchStop(bool throttle, Autopilot.Step step, Vec3 at)
+        {
+            if (Mathf.Abs(step.Speed) > 5f) moved = true;
+            if (!moved || !throttle || Mathf.Abs(step.Speed) >= 1f) { stuckSince = -1f; stuckLogged = false; return; }
+            if (stuckSince < 0f) { stuckSince = Time.time; return; }
+            if (stuckLogged || Time.time - stuckSince < 5f || stops >= 10) return;
+            stuckLogged = true;
+            stops++;
+            log($"autodrive: stopped on the way at ({at.x:0},{at.y:0}) heading {step.Heading:0}, rpm {step.Rpm:0}, in neutral {step.InNeutral}, to waypoint {index + 1}/{points.Count}");
         }
 
         // Each wheel this frame (MSC's Wheel, by reflection): off the ground counted, the roadTorqueImpulse's peak kept.

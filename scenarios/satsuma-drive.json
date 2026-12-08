@@ -164,7 +164,7 @@
     // signpost, the operator's van positions from an earlier playtest. In a playtest the built Satsuma never got there: it
     // kept stopping on humps and ruts (its hubcaps, sub frame and mudflaps reached the ground before the wheels;
     // VehicleTune.Satsuma). scripts/satsuma-drive-test.ps1 fails the run when MSC's log has it stopped on the way (autodrive
-    // crawling with the throttle on) and prints what touched the ground.
+    // stopped on the way: the throttle on and standing still 5 s) and prints what touched the ground.
     { "cmd": "pr.send", "line": "autodrive 16700 -13820 17404 -13874 18313 -14085 19276 -14383 20335 -14653 21308 -15074 22713 -15012 24015 -15353 24995 -15822 26039 -16201 27504 -16647 29230 -16748 30797 -16634 32712 -16768 33900 -16950 kmh=20 reach=5" },
     { "cmd": "pr.send", "line": "autodrive more 34291 -18222 34164 -18935 33403 -20240 32509 -20947 30622 -22187 28092 -23801 26465 -25566 25600 -26300 25450 -26900 25422 -27584 25800 -28000 26400 -28300 27200 -28350 27900 -28450 28330 -28900" },
     { "cmd": "pr.send", "line": "autodrive more 28600 -29250 28840 -29700 28780 -30050 28500 -30150 28150 -30050 27750 -29980 27600 -30300 27650 -30700 27750 -31000 28049 -31443 27936 -32318 27693 -33514 27073 -34976 25996 -35839 24654 -36373" },

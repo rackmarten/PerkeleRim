@@ -74,8 +74,7 @@ try {
     $touches = @($road | Select-String -Pattern 'vehicle tune: Satsuma touching')
     Write-Host "On the road, $($touches.Count) seconds with some of the Satsuma touching something (MSC's log, 'vehicle tune: Satsuma touching')."
     $touches | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" }
-    # (Not 'on the spot': that is every setting off in gear, the revs up before the car moves.)
-    $stops = @($road | Select-String -Pattern 'autodrive: crawling with the throttle on')
+    $stops = @($road | Select-String -Pattern 'autodrive: stopped on the way')
     foreach ($s in $stops) { $failed += "On the road it stopped with the throttle on: $($s.Line)" }
     foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
     if ($failed -and $code -eq 0) { $code = 1 }
