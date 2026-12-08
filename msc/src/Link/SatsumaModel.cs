@@ -44,8 +44,8 @@ namespace PerkeleRim
             return hasMesh && (Has(fsmNames, "Screw") || Has(parentFsmNames, "Screw"));
         }
 
-        // Most of what MSC moves inside a part has no such FSM of its own: a gauge's needle pivot (`Gauges/Speedometer`,
-        // the tachometer's `NeedlePivot`), a dashboard knob's mesh turned or pulled by the knob's trigger, the handbrake
+        // Most of what MSC moves inside a part has no such FSM of its own: a gauge's needle (`Gauges/Speedometer/needle_large`),
+        // a dashboard knob's mesh turned or pulled by the knob's trigger (`Knobs/KnobLights/knob`), the handbrake
         // lever's mesh below its Use FSM. So an object below a part that is seen moving relative to its parent (its local
         // pose changed since it was first seen) becomes a piece from then on (Game/SatsumaParts watches them).
         public const float MoveMeters = 0.002f;

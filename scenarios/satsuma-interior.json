@@ -104,6 +104,11 @@
     { "label": "the speedometer's needle turned in Skyrim with MSC's", "cmd": "pr.pose", "name": "DashboardMeters", "expect": ["turnedMax > 5", "allMatch == true"] },
     { "cmd": "pr.send", "line": "autodrive off" },
     { "cmd": "wait", "seconds": 5 },
+    // ready again buys nothing: the bulbs, plugs and belt it bought are on the car (MSC's log: "satsuma ready: nothing
+    // needed from the shop"; the kit reads only Skyrim's log, so that line is checked by eye). Last: a second full pass
+    // with the battery in has left MSC's electrics reading it out before.
+    { "cmd": "pr.send", "line": "autodrive off" },
+    { "label": "ready a second time", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
     { "cmd": "pr.send", "line": "satsuma" },
     { "cmd": "scene", "presets": "restore" }
   ]

@@ -136,6 +136,8 @@ namespace PerkeleRim.Game
         // pieces from then on; rest has each object's local pose as first seen at a scan (a body object's as last seen moving).
         readonly HashSet<Transform> movers = new HashSet<Transform>();
         readonly Dictionary<Transform, Rest> rest = new Dictionary<Transform, Rest>();
+        readonly HashSet<Transform> meshless = new HashSet<Transform>();  // seen moving inside a part, nothing of its own to draw
+        int reshapes;  // owners asked again for a mover so far (each a new model, its node in Skyrim never freed)
         // Parts and pieces a new mover took meshes from: asked again first, the new shape not counted as a look.
         readonly HashSet<Transform> reshaped = new HashSet<Transform>();
         struct Rest
@@ -234,6 +236,8 @@ namespace PerkeleRim.Game
             pieceOf.Clear();
             movers.Clear();
             rest.Clear();
+            meshless.Clear();
+            reshapes = 0;
             reshaped.Clear();
             litRetry.Clear();
             litPiece = null;
@@ -286,7 +290,11 @@ namespace PerkeleRim.Game
                 }
                 gone.Clear();
                 foreach (var t in rest.Keys) if (t == null) gone.Add(t);
-                foreach (var t in gone) rest.Remove(t);
+                foreach (var t in gone)
+                {
+                    rest.Remove(t);
+                    meshless.Remove(t);
+                }
                 // A part off for a while keeps its looks (the cap is per part object); a destroyed one goes.
                 var dead = new List<Transform>();
                 foreach (var t in looks.Keys) if (t == null) dead.Add(t);
@@ -403,7 +411,12 @@ namespace PerkeleRim.Game
                     new Vec3(now.Position.x, now.Position.y, now.Position.z), new Quat(now.Rotation.x, now.Rotation.y, now.Rotation.z, now.Rotation.w)))
                 return false;
             rest[t] = now;  // the body's own (a wheel, a pedal) and what owns no mesh are checked again from here
-            if (PartOf(t.parent) == null || !OwnsMesh(t)) return false;
+            if (meshless.Contains(t) || PartOf(t.parent) == null) return false;
+            if (!OwnsMesh(t))
+            {
+                meshless.Add(t);  // a bare pivot turning every scan (a BoltPM's) isn't looked through again
+                return false;
+            }
             for (var p = t; p != null && p != car; p = p.parent)
                 if (p.name.Contains("(itemx)")) return false;
             var owner = OwnerOf(t.parent);
@@ -414,11 +427,20 @@ namespace PerkeleRim.Game
             return true;
         }
 
-        // Whether a renderer at or below t would be t's to draw as a piece: none of the parts or pieces between them has it.
+        // Whether a mesh at or below t that a part's model draws (an enabled MeshRenderer with a mesh, or a SkinnedMeshRenderer:
+        // ModelSender.SharedMesh with VehicleModel.Plain; not a particle, trail or line) would be t's to draw as a piece:
+        // none of the parts or pieces between them has it.
         bool OwnsMesh(Transform t)
         {
-            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+            foreach (var r in t.GetComponentsInChildren<Renderer>())
             {
+                if (!r.enabled) continue;
+                if (r is MeshRenderer)
+                {
+                    var filter = r.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == null) continue;
+                }
+                else if (!(r is SkinnedMeshRenderer) || ((SkinnedMeshRenderer)r).sharedMesh == null) continue;
                 bool own = true;
                 for (var p = r.transform; p != null && p != t; p = p.parent)
                     if (IsPartObject(p) || IsPieceObject(p)) { own = false; break; }
@@ -473,8 +495,11 @@ namespace PerkeleRim.Game
             foreach (var t in reshaped)
                 if (t != null && models.ContainsKey(t))
                 {
+                    uint before = models[t];
                     Ask(sender, t, false);
                     asked++;
+                    reshapes++;
+                    log($"satsuma: {t.name} read again without its moving pieces (model {before:X8} -> {models[t]:X8}), {reshapes} such reads this session");
                 }
             reshaped.Clear();
             foreach (var t in parts)
