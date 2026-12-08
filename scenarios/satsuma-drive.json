@@ -132,13 +132,15 @@
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
     // 17550 -13300): a point on rocks shows here.
     { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
-    { "cmd": "wait", "seconds": 20 },
+    // 12 s on: past the curve, before the far end (with the van's grip for the hills it was at the far end and stopping
+    // 20 s on).
+    { "cmd": "wait", "seconds": 12 },
     // The mixture, the cylinders and the engine's power on the road (past the curve, on the straight north of it), into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
     // Driving under power, not stalled or crawling (those read 5 to 17 units/s): over about 6 km/h. At 15 km/h asked for,
     // the climbs north of the signpost dip it to about 9.
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
-    { "cmd": "wait", "seconds": 30 },
+    { "cmd": "wait", "seconds": 38 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
@@ -149,9 +151,10 @@
     // road and that dirt (a rock face beyond it; read off a shot from above), then down the road's middle.
     { "cmd": "pr.send", "line": "autodrive 16729 -9175 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=15 reach=3" },
     { "cmd": "wait", "seconds": 60 },
-    { "cmd": "pr.send", "line": "autodrive off" },
     // At the ramp's foot (autodrive stops 8 m short of 16201 -13929), still running; the fuel it burned is this fuel
-    // against the one before the drive.
+    // against the one before the drive. The drive stays on, holding the brakes and the clutch: "autodrive off" here let
+    // the clutch out in first at a standstill and the engine stalled before the drive to Riverwood set off, which
+    // instead takes over from the held stop with a clutch launch.
     { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["engine == true", "fuel > 0", "allDrawn == true", "position.x ~ 16201 +- 800", "position.y ~ -13929 +- 800"] },
     { "label": "back at the ramp", "cmd": "screenshot", "name": "back", "camera": "orbit pr.vehicle:satsuma yaw=180 distance=600 pitch=15" },
@@ -167,7 +170,7 @@
     // stopped on the way: the throttle on and standing still 5 s) and prints what touched the ground.
     { "cmd": "pr.send", "line": "autodrive 16700 -13820 17404 -13874 18313 -14085 19276 -14383 20335 -14653 21308 -15074 22713 -15012 24015 -15353 24995 -15822 26039 -16201 27504 -16647 29230 -16748 30797 -16634 32712 -16768 33900 -16950 kmh=20 reach=5" },
     { "cmd": "pr.send", "line": "autodrive more 34291 -18222 34164 -18935 33403 -20240 32509 -20947 30622 -22187 28092 -23801 26465 -25566 25600 -26300 25450 -26900 25422 -27584 25800 -28000 26400 -28300 27200 -28350 27900 -28450 28330 -28900" },
-    { "cmd": "pr.send", "line": "autodrive more 28600 -29250 28840 -29700 28780 -30050 28500 -30150 28150 -30050 27750 -29980 27600 -30300 27650 -30700 27750 -31000 28049 -31443 27936 -32318 27693 -33514 27073 -34976 25996 -35839 24654 -36373" },
+    { "cmd": "pr.send", "line": "autodrive more 28600 -29250 28840 -29700 28780 -30050 28500 -30150 28150 -29920 27750 -29980 27600 -30300 27650 -30700 27750 -31000 28049 -31443 27936 -32318 27693 -33514 27073 -34976 25996 -35839 24654 -36373" },
     { "cmd": "pr.send", "line": "autodrive more 23693 -37193 23454 -37831 23800 -38600 24283 -39517 25189 -41218" },
     { "label": "in Riverwood", "cmd": "wait", "until": "position.y < -40500", "for": "pr.vehicle satsuma", "timeout": 420 },
     { "cmd": "wait", "seconds": 8 },
@@ -176,16 +179,16 @@
     { "label": "MSC's view in Riverwood", "cmd": "pr.mscshot", "name": "msc-riverwood" },
     { "label": "the parts on it in Riverwood (none shaken off)", "cmd": "pr.part", "expect": ["installed > 85"] },
     // And back the same way to the ramp's foot (it turns round on the village road first).
-    { "cmd": "pr.send", "line": "autodrive 24283 -39517 23800 -38600 23454 -37831 23693 -37193 24654 -36373 25996 -35839 27073 -34976 27693 -33514 27936 -32318 28049 -31443 27750 -31000 27650 -30700 27600 -30300 27750 -29980 28150 -30050 kmh=20 reach=5" },
+    { "cmd": "pr.send", "line": "autodrive 24283 -39517 23800 -38600 23454 -37831 23693 -37193 24654 -36373 25996 -35839 27073 -34976 27693 -33514 27936 -32318 28049 -31443 27750 -31000 27650 -30700 27600 -30300 27750 -29980 28150 -29920 kmh=20 reach=5" },
     { "cmd": "pr.send", "line": "autodrive more 28500 -30150 28780 -30050 28840 -29700 28600 -29250 28330 -28900 27900 -28450 27200 -28350 26400 -28300 25800 -28000 25422 -27584 25450 -26900 25600 -26300 26465 -25566 28092 -23801 30622 -22187" },
     { "cmd": "pr.send", "line": "autodrive more 32509 -20947 33403 -20240 34164 -18935 34291 -18222 33900 -16950 32712 -16768 30797 -16634 29230 -16748 27504 -16647 26039 -16201 24995 -15822 24015 -15353 22713 -15012 21308 -15074 20335 -14653" },
     { "cmd": "pr.send", "line": "autodrive more 19276 -14383 18313 -14085 17404 -13874 16700 -13820 16201 -13929" },
     { "label": "back by the signpost", "cmd": "wait", "until": "position.x < 17000", "for": "pr.vehicle satsuma", "timeout": 480 },
     { "cmd": "wait", "seconds": 8 },
-    { "cmd": "pr.send", "line": "autodrive off" },
     { "label": "back at the ramp from Riverwood", "cmd": "pr.vehicle", "vehicle": "satsuma",
       "expect": ["engine == true", "allDrawn == true", "position.x ~ 16201 +- 800", "position.y ~ -13929 +- 800"] },
     { "label": "the parts on it after Riverwood (none shaken off)", "cmd": "pr.part", "expect": ["installed > 85"] },
+    { "cmd": "pr.send", "line": "autodrive off" },
     // The key off (a click on the running ignition is MSC's Motor OFF), then out.
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
