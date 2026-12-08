@@ -29,13 +29,19 @@ namespace PerkeleRim.Game
             public bool Air;          // lands its jumps while ridden (AirAssist)
             public bool SoftBumps;    // small bumps make no crash sound and never stall the engine (Bumps)
             public float LeaveTipUpY; // the rider may get off while its up axis y is under this, or at a walking pace (Leaving), 0 = MSC's rule
-            public bool WhilePlaying; // its collider bottom and depenetration go back to MSC's while Skyrim has the player (Pause)
+            public bool WhilePlaying; // its collider bottom, depenetration, suspension and grip go back to MSC's while Skyrim has the player (Pause)
+            public bool ClearParts;   // its solid colliders whose bottom is under the lifted body collider's pass through the island (ClearLowParts)
         }
 
         // A vehicle sunk into the island is pushed out by the physics at whatever speed it takes: the
         // van's nose dug into a downhill at 50 km/h and left it at 3000 km/h. The body may leave what
         // it overlaps at this speed (m/s) at most.
         const float MaxDepenetration = 4f;
+        // After a WhilePlaying vehicle's hand-back its low colliders and full body collider meet the ground again in one
+        // frame: one stopped on a hump, its floor pan in the ground, would be pushed out at MSC's own depenetration speed.
+        // The cap stays this long (s) before MSC's comes back.
+        const float DepenetrationHold = 2f;
+        const float DepenetrationWatch = 1f;  // seconds the body's speed is watched once MSC's is back (the log line)
 
         // The van's wheels sit far behind its bumpers, so the body's overhang reached a lip or a ramp
         // before the wheels and stopped the van dead. With its bottom lifted the overhang clips into
@@ -70,17 +76,22 @@ namespace PerkeleRim.Game
         // stopped by the ground), so it has the moped's soft bumps: a landing doesn't stall it, a
         // crash still does.
         public static readonly Settings Gifu = new Settings { Mass = 1f, CenterDrop = 0.2f, Spring = 1f, Travel = 1f, Grip = 1.3f, SoftBumps = true, LeaveTipUpY = Upright.MaxTiltCos };
-        // The Satsuma, built, caught its underside on Skyrim's roads: its body collider's bottom is lifted as the van's,
-        // so a hump meets the wheels first. MSC's suspension, grip and weight stay: a stiffer, longer suspension (1.15x
-        // to 1.4x the spring, 1.3x to 1.5x the travel, with the progressive springs) had it bouncing with a front wheel
-        // in the air and stuck on a hump of the road north of Whiterun's signpost that MSC's own suspension drives over.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1f, Travel = 1f, BottomLift = 0.12f, WhilePlaying = true };
+        // The Satsuma, built, is MSC's rally car, but on the way to Riverwood it kept stopping on humps and ruts: its
+        // hubcaps, sub frame and mudflaps (MSC's part colliders) reached the ground before the wheels did, and lifting
+        // only its body collider changed nothing for them; with them solid a stiffer, longer suspension even stuck on a
+        // hump north of Whiterun's signpost. Now they pass through the island (ClearParts) and it gets the van's kind of
+        // tune: its body collider's bottom up 20 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 16000 N/m),
+        // cushioned, and the van's forward grip for the hills. Stiffer and longer still (1.3x the spring, 1.5x the travel,
+        // cushion 1) bounced: its rear wheels spun on the steep climb south of the Whiterun stables road (from 34148
+        // -16954 down to the river) at 7000 rpm in first and it stalled where this tune climbs at 20 km/h. Only while
+        // handed over: Pause puts MSC's back.
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
         const float TuneDelay = 1f;
         const float WatchEvery = 1f;
-        readonly Settings settings;
+        Settings settings;  // the spike's "tune" may change them (Command)
         readonly string name;
         readonly Action<string> log;
         Transform car;
@@ -96,6 +107,8 @@ namespace PerkeleRim.Game
         PlayMakerFSM starter, driveTrigger;
         float tuneAt, nextWatch;
         float depenetration0;  // the body's maxDepenetrationVelocity as MSC had it
+        // Pause's hold on the cap: when MSC's comes back, when the watch after it ends, the fastest the body went in each.
+        float depenetrationBackAt = float.NaN, watchedUntil = float.NaN, heldPeak, afterPeak;
         // Each lifted collider as MSC had it, for Pause: a box's center and size, a mesh collider's own mesh.
         sealed class Lifted
         {
@@ -104,6 +117,25 @@ namespace PerkeleRim.Game
             public Mesh Mesh, Made;  // MSC's mesh, and the lifted copy (freed by Pause)
         }
         readonly System.Collections.Generic.List<Lifted> lifted = new System.Collections.Generic.List<Lifted>();
+        float liftedFloor = float.NaN;  // the lifted body collider's bottom, meters up the car's y, NaN = none lifted
+        // Each axle as MSC had it and as tuned, for Pause: a value still as tuned goes back to MSC's.
+        sealed class AxleWas
+        {
+            public Axle Axle;
+            public float[] Was, Tuned;
+        }
+        readonly System.Collections.Generic.List<AxleWas> axlesWere = new System.Collections.Generic.List<AxleWas>();
+        // ClearParts: the car's colliders under the lifted bottom, and the island chunks they pass through.
+        readonly System.Collections.Generic.List<Collider> low = new System.Collections.Generic.List<Collider>();
+        readonly System.Collections.Generic.List<Collider> islandChunks = new System.Collections.Generic.List<Collider>();
+        bool chunkHooked;
+        int touchLogs;
+        float nextTouchLog;
+        TouchProbe touches;
+        // The touch log (TouchProbe allocates each physics step on Unity 5): only with the spike's "tune touches on", only
+        // on a ClearParts vehicle while it is tuned and ridden.
+        public static bool TouchLog;
+        static readonly System.Collections.Generic.List<VehicleTune> all = new System.Collections.Generic.List<VehicleTune>();
         bool tuned;
         float mass0, tunedMass;
         float power0, tunedPower;  // Drivetrain.powerMultiplier as MSC had it and as tuned, 0 = not tuned
@@ -115,10 +147,23 @@ namespace PerkeleRim.Game
             this.settings = settings;
             this.name = name;
             this.log = log;
+            // The spike's "tune" finds a vehicle here by name: one made again (a new PlayerLink) replaces the old.
+            for (int i = all.Count - 1; i >= 0; i--)
+                if (string.Equals(all[i].name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (all[i].chunkHooked) { PlayerLink.ChunkBuilt -= all[i].OnChunk; all[i].chunkHooked = false; }
+                    if (all[i].touches != null) { UnityEngine.Object.Destroy(all[i].touches); all[i].touches = null; }
+                    all.RemoveAt(i);
+                }
+            all.Add(this);
         }
 
         public void Attach(Transform car, Rigidbody body)
         {
+            // A body still capped by Pause's hold gets MSC's own depenetration back before it is read again.
+            if (this.body != null && !float.IsNaN(depenetrationBackAt)) this.body.maxDepenetrationVelocity = depenetration0;
+            depenetrationBackAt = watchedUntil = float.NaN;
+            touches = null;  // on the car before (a component of a destroyed car)
             this.car = car;
             this.body = body;
             tuned = false;
@@ -130,6 +175,11 @@ namespace PerkeleRim.Game
             lifted.Clear();
             probe = car.GetComponent<ContactProbe>();
             if (probe == null) probe = car.gameObject.AddComponent<ContactProbe>();
+            if (chunkHooked) { PlayerLink.ChunkBuilt -= OnChunk; chunkHooked = false; }  // a car found again
+            axlesWere.Clear();
+            low.Clear();
+            islandChunks.Clear();
+            liftedFloor = float.NaN;
             springs = car.GetComponent<ProgressiveSprings>();
             if (springs == null) springs = car.gameObject.AddComponent<ProgressiveSprings>();
             springs.From = settings.CushionFrom > 0f ? settings.CushionFrom : 0.6f;
@@ -155,9 +205,12 @@ namespace PerkeleRim.Game
             if (springs != null) springs.Riding = riding;
             if (settings.SoftBumps) KeepEngine(riding);
             if (settings.LeaveTipUpY > 0f) FreeLeave(riding);
+            ReleaseDepenetration();  // the player handed over again within the hold, before it is tuned again
             if (car == null || body == null || Time.realtimeSinceStartup < tuneAt) return;
             if (!tuned) Tune();
             FollowCenter();
+            if (settings.ClearParts) { KeepLow(); KeepTouchProbe(riding); }
+            if (touches != null) LogTouches(riding);
             if (Time.realtimeSinceStartup >= nextWatch)
             {
                 nextWatch = Time.realtimeSinceStartup + WatchEvery;
@@ -266,13 +319,20 @@ namespace PerkeleRim.Game
         void Tune()
         {
             tuned = true;
+            if (springs != null)
+            {
+                springs.From = settings.CushionFrom > 0f ? settings.CushionFrom : 0.6f;
+                springs.Strength = settings.Cushion;
+            }
             if (settings.SoftBumps) BumpSound.Register(car, log);
             var dynamics = car.GetComponent<CarDynamics>();
             mass0 = body.mass;
             tunedMass = mass0 * settings.Mass;
             body.mass = tunedMass;
             if (settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;
+            depenetrationBackAt = watchedUntil = float.NaN;  // tuned again within Pause's hold: the cap stays
             if (settings.BottomLift > 0) LiftBottom();
+            if (settings.ClearParts) ClearLowParts();
             var center0 = body.centerOfMass;
             tunedCenter = center0 - Vector3.up * settings.CenterDrop;
             if (settings.CenterDrop > 0f) SetCenter(dynamics);
@@ -281,16 +341,26 @@ namespace PerkeleRim.Game
             if (dynamics != null && axles != null)
             {
                 float damping = settings.Mass * Mathf.Sqrt(settings.Spring);
+                axlesWere.Clear();
                 foreach (var axle in new[] { axles.frontAxle, axles.rearAxle })
                 {
                     if (axle == null) continue;
-                    sb.Append($" axle travel {axle.suspensionTravel:0.###} rate {axle.suspensionRate:0} bump {axle.bumpRate:0} rebound {axle.reboundRate:0} grip {axle.forwardGripFactor:0.##}/{axle.sidewaysGripFactor:0.##} brake {axle.brakeFrictionTorque:0}");
+                    sb.Append($" axle {AxleText(axle)}");
+                    var was = new AxleWas { Axle = axle, Was = AxleValues(axle) };
                     TuneAxle(axle, damping, axle == axles.frontAxle && settings.FrontSpring > 0f ? settings.FrontSpring : 1f);
                     if (axle == axles.rearAxle && settings.RearBrake > 0f) axle.brakeFrictionTorque *= settings.RearBrake;
+                    was.Tuned = AxleValues(axle);
+                    axlesWere.Add(was);
                 }
                 if (axles.otherAxles != null)
                     foreach (var axle in axles.otherAxles)
-                        if (axle != null) TuneAxle(axle, damping, 1f);
+                        if (axle != null)
+                        {
+                            var was = new AxleWas { Axle = axle, Was = AxleValues(axle) };
+                            TuneAxle(axle, damping, 1f);
+                            was.Tuned = AxleValues(axle);
+                            axlesWere.Add(was);
+                        }
                 dynamics.SetWheelsParams();
             }
             var drivetrain = car.GetComponent<Drivetrain>();
@@ -305,7 +375,29 @@ namespace PerkeleRim.Game
                 log($"vehicle tune: {name} steering as MSC has it: front lock {axles.frontAxle.maxSteeringAngle:0.#} deg, steer time {controller.steerTime:0.##}/{controller.steerReleaseTime:0.##} s, at speed {controller.veloSteerTime:0.##}/{controller.veloSteerReleaseTime:0.##} s, assistance {controller.steerAssistance} from {controller.SteerAssistanceMinVelocity:0.#}");
             log($"vehicle tune: {name} mass {mass0:0} -> {tunedMass:0} kg, center of mass {center0} -> {tunedCenter}" +
                 (dynamics == null ? ", no CarDynamics (suspension left alone)" : $", suspension x{settings.Mass * settings.Spring:0.##} rate x{settings.Travel:0.##} travel{(settings.FrontSpring > 0f ? $", front rate x{settings.FrontSpring:0.##} on top" : "")}, was{sb}"));
+            if (settings.WhilePlaying && axlesWere.Count > 0)
+            {
+                var now = new System.Text.StringBuilder();
+                foreach (var a in axlesWere) now.Append($" axle {AxleText(a.Axle)}");
+                log($"vehicle tune: {name} tuned while handed over: lift {settings.BottomLift:0.00} m, cushion {settings.Cushion:0.##} from {springs.From:0.##}, now{now}");
+            }
         }
+
+        // An axle's suspension, grip and brakes, in this order (Pause puts each back).
+        static float[] AxleValues(Axle a) => new[] { a.suspensionTravel, a.suspensionRate, a.bumpRate, a.reboundRate, a.forwardGripFactor, a.sidewaysGripFactor, a.brakeFrictionTorque };
+
+        static void SetAxle(Axle a, float[] v)
+        {
+            a.suspensionTravel = v[0];
+            a.suspensionRate = v[1];
+            a.bumpRate = v[2];
+            a.reboundRate = v[3];
+            a.forwardGripFactor = v[4];
+            a.sidewaysGripFactor = v[5];
+            a.brakeFrictionTorque = v[6];
+        }
+
+        static string AxleText(Axle a) => $"travel {a.suspensionTravel:0.###} rate {a.suspensionRate:0} bump {a.bumpRate:0} rebound {a.reboundRate:0} grip {a.forwardGripFactor:0.##}/{a.sidewaysGripFactor:0.##} brake {a.brakeFrictionTorque:0}";
 
         void TuneAxle(Axle axle, float damping, float spring)
         {
@@ -328,17 +420,48 @@ namespace PerkeleRim.Game
             drivetrain.CalcIdleThrottle();
         }
 
-        // Moves the bottom of the body colliders up by BottomLift (in the car's space), the top stays.
-        // A box gets shorter; a mesh has the vertices below the new bottom moved up to it.
-        // Skyrim took the player back (the vehicle isn't on the island for it now): a WhilePlaying vehicle's colliders
-        // and depenetration go back to MSC's, so MSC's own play (the Satsuma on a jack, a bare shell on the floor) has
-        // them as MSC made them; tuned again a second after the next handover. Mass, suspension and the rest stay.
-        public void Pause()
+        // Skyrim took the player back (the vehicle isn't on the island for it now): a WhilePlaying vehicle's colliders,
+        // depenetration, suspension, grip and brakes go back to MSC's, so MSC's own play (the Satsuma on a jack, a bare
+        // shell on the floor, its own roads) has them as MSC made them; tuned again a second after the next handover.
+        // A value MSC changed meanwhile (a new shock absorber) stays as MSC set it (TuneRestore). Its mass stays (the
+        // Satsuma's is MSC's). The depenetration cap stays DepenetrationHold seconds more (each frame Skyrim has the player
+        // calls this): a car handed back stopped on a hump isn't launched out of it.
+        public void Pause() => Pause("Skyrim has the player");
+
+        void Pause(string why)
         {
+            ReleaseDepenetration();
             if (!settings.WhilePlaying || !tuned) return;
             tuned = false;
             tuneAt = float.MaxValue;
-            if (body != null) body.maxDepenetrationVelocity = depenetration0;
+            if (springs != null) springs.Riding = false;
+            if (air != null) air.Riding = false;
+            if (touches != null) { UnityEngine.Object.Destroy(touches); touches = null; }
+            RestoreLowParts(why);
+            if (axlesWere.Count > 0 && car != null)
+            {
+                var sb = new System.Text.StringBuilder();
+                int kept = 0;
+                foreach (var a in axlesWere)
+                {
+                    if (a.Axle == null) continue;
+                    int changed;
+                    SetAxle(a.Axle, TuneRestore.Back(a.Was, a.Tuned, AxleValues(a.Axle), out changed));
+                    kept += changed;
+                    sb.Append($" axle {AxleText(a.Axle)}");
+                }
+                var dynamics = car.GetComponent<CarDynamics>();
+                if (dynamics != null) dynamics.SetWheelsParams();
+                log($"vehicle tune: {name} {why}: suspension, grip and brakes back as MSC has them{(kept > 0 ? $" ({kept} values MSC changed meanwhile kept)" : "")}:{sb}");
+                axlesWere.Clear();
+            }
+            if (body != null)
+            {
+                body.maxDepenetrationVelocity = MaxDepenetration;  // held a while yet (ReleaseDepenetration)
+                depenetrationBackAt = Time.realtimeSinceStartup + DepenetrationHold;
+                watchedUntil = float.NaN;
+                heldPeak = afterPeak = 0f;
+            }
             int back = 0;
             foreach (var l in lifted)
             {
@@ -360,8 +483,32 @@ namespace PerkeleRim.Game
                 var mesh = l.Collider as MeshCollider;
                 if (mesh != null) meshes += $", {mesh.name} {(mesh.sharedMesh != null ? mesh.sharedMesh.name : "NO MESH")}";
             }
-            log($"vehicle tune: {name} Skyrim has the player: {back} collider bottoms and depenetration back as MSC has them{meshes}");
+            log($"vehicle tune: {name} {why}: {back} collider bottoms back as MSC has them{meshes}, depenetration held at {MaxDepenetration:0} m/s for {DepenetrationHold:0} s");
             lifted.Clear();
+            liftedFloor = float.NaN;
+        }
+
+        // Pause's hold on the depenetration cap, from Pause (each frame Skyrim has the player) and Update: MSC's value back
+        // once it is over, then the body's speed watched a second more; the fastest it went in each, logged after.
+        void ReleaseDepenetration()
+        {
+            if (float.IsNaN(depenetrationBackAt) && float.IsNaN(watchedUntil)) return;
+            if (body == null) { depenetrationBackAt = watchedUntil = float.NaN; return; }
+            float speed = body.velocity.magnitude;
+            float now = Time.realtimeSinceStartup;
+            if (!float.IsNaN(depenetrationBackAt))
+            {
+                heldPeak = Mathf.Max(heldPeak, speed);
+                if (now < depenetrationBackAt) return;
+                depenetrationBackAt = float.NaN;
+                body.maxDepenetrationVelocity = depenetration0;
+                watchedUntil = now + DepenetrationWatch;
+                return;
+            }
+            afterPeak = Mathf.Max(afterPeak, speed);
+            if (now < watchedUntil) return;
+            watchedUntil = float.NaN;
+            log($"vehicle tune: {name} depenetration back as MSC has it ({(depenetration0 > 1e6f ? "unlimited" : $"{depenetration0:0.#} m/s")}): the car went {heldPeak:0.0} m/s at most in the {DepenetrationHold:0} s held after the hand-back and {afterPeak:0.0} m/s in the {DepenetrationWatch:0} s after");
         }
 
         // The next frame on the island after Pause: tuned again after TuneDelay.
@@ -370,6 +517,8 @@ namespace PerkeleRim.Game
             if (settings.WhilePlaying && !tuned && tuneAt == float.MaxValue) tuneAt = Time.realtimeSinceStartup + TuneDelay;
         }
 
+        // Moves the bottom of the body colliders up by BottomLift (in the car's space), the top stays.
+        // A box gets shorter; a mesh has the vertices below the new bottom moved up to it.
         void LiftBottom()
         {
             foreach (var c in car.GetComponentsInChildren<Collider>(true))
@@ -386,6 +535,8 @@ namespace PerkeleRim.Game
                     lifted.Add(new Lifted { Collider = c, Center = box.center, Size = box.size });
                     box.center += Vector3.up * lift * 0.5f;
                     box.size -= Vector3.up * lift;
+                    float boxBottom = car.InverseTransformPoint(t.TransformPoint(box.center - Vector3.up * box.size.y * 0.5f)).y;
+                    liftedFloor = float.IsNaN(liftedFloor) ? boxBottom : Mathf.Min(liftedFloor, boxBottom);
                     log($"vehicle tune: {name} {c.name} box bottom up {lift * scale:0.00} m");
                 }
                 else if (mesh != null && mesh.sharedMesh != null)
@@ -401,6 +552,7 @@ namespace PerkeleRim.Game
                         bottom = Mathf.Min(bottom, inCar[i].y);
                     }
                     float floor = bottom + settings.BottomLift;
+                    liftedFloor = float.IsNaN(liftedFloor) ? floor : Mathf.Min(liftedFloor, floor);
                     int moved = 0;
                     for (int i = 0; i < v.Length; i++)
                         if (inCar[i].y < floor)
@@ -419,6 +571,222 @@ namespace PerkeleRim.Game
                 }
                 else log($"vehicle tune: {name} {c.name} is a {c.GetType().Name}, bottom left alone");
             }
+        }
+
+        // ClearParts: every solid collider of the car (OnCar: on its body or a part hung on it, not a tire's stand-in) whose bottom is under its lifted body
+        // collider's bottom (-0.10 m up the Satsuma's y: its hubcaps, sub frame, mudflaps, exhaust, floor pan, the lower
+        // shell, its TrafficTrigger capsule) passes through the island as the lifted part of the body
+        // does: they reached a hump or a rut before the wheels did and stopped the car. The raycast wheels still see the
+        // ground; everything else on the island (statics, the garage) still meets them. Only the island's chunks, with
+        // Physics.IgnoreCollision: a chunk built or rebuilt later gets it from PlayerLink.ChunkBuilt, a part fitted later
+        // at the next Watch, and a part that leaves the car (a hubcap knocked off) meets the island again the same frame.
+        void ClearLowParts()
+        {
+            if (float.IsNaN(liftedFloor)) { log($"vehicle tune: {name} has no lifted body collider: its parts keep meeting the island"); return; }
+            islandChunks.Clear();
+            foreach (var c in UnityEngine.Object.FindObjectsOfType<MeshCollider>())
+                if (IsChunk(c)) islandChunks.Add(c);
+            if (!chunkHooked) { PlayerLink.ChunkBuilt += OnChunk; chunkHooked = true; }
+            int found = FindLow();
+            var names = new System.Text.StringBuilder();
+            foreach (var c in low) names.Append(names.Length == 0 ? "" : ", ").Append(c.name);
+            log($"vehicle tune: {name} {found} colliders under its lifted bottom ({liftedFloor:0.00} m) pass through the island's {islandChunks.Count} chunks: {names}");
+        }
+
+        static bool Live(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
+
+        // A collider moving with the car: on its body, or on a part's own body hung on it by joints (MSC hangs most parts
+        // with a joint: a mudflap on a fender on the car). A part whose joint broke (a hubcap knocked off) isn't.
+        bool OnCar(Collider c)
+        {
+            var rb = c.attachedRigidbody;
+            for (int i = 0; i < 4 && rb != null; i++)
+            {
+                if (rb == body) return true;
+                var joint = rb.GetComponent<Joint>();
+                if (joint == null) return false;
+                rb = joint.connectedBody;
+            }
+            return false;
+        }
+
+        static bool IsChunk(Collider c) => c != null && c.enabled && c.name.StartsWith("PerkeleRim.Chunk", StringComparison.Ordinal);
+
+        // The car's solid colliders (not lifted, not yet in low) whose bottom is under the lifted floor, in the car's
+        // space by their bounds' corners (the car upright), each made to pass through every island chunk known.
+        int FindLow()
+        {
+            int added = 0;
+            foreach (var c in car.GetComponentsInChildren<Collider>())
+            {
+                if (c.isTrigger || !c.enabled || low.Contains(c) || IsLifted(c) || !OnCar(c)) continue;
+                if (c.name.StartsWith("NoTireCollider", StringComparison.Ordinal)) continue;  // a wheel's stand-in without its tire: it holds that corner up
+                Bounds b;
+                if (!LocalBounds(c, out b)) continue;
+                float bottom = float.MaxValue;
+                var t = c.transform;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                    bottom = Mathf.Min(bottom, car.InverseTransformPoint(t.TransformPoint(corner)).y);
+                }
+                if (bottom >= liftedFloor) continue;
+                low.Add(c);
+                added++;
+                foreach (var chunk in islandChunks)
+                    if (IsChunk(chunk)) Physics.IgnoreCollision(c, chunk, true);
+            }
+            return added;
+        }
+
+        bool IsLifted(Collider c)
+        {
+            foreach (var l in lifted)
+                if (l.Collider == c) return true;
+            return false;
+        }
+
+        // A collider's box in its own space (its world bounds grow with the car's tilt: on a slope a door or a bumper
+        // would read as hanging low). False for a kind it can't tell.
+        static bool LocalBounds(Collider c, out Bounds b)
+        {
+            var box = c as BoxCollider;
+            if (box != null) { b = new Bounds(box.center, box.size); return true; }
+            var sphere = c as SphereCollider;
+            if (sphere != null) { b = new Bounds(sphere.center, Vector3.one * sphere.radius * 2f); return true; }
+            var capsule = c as CapsuleCollider;
+            if (capsule != null)
+            {
+                var size = Vector3.one * capsule.radius * 2f;
+                size[capsule.direction] = Mathf.Max(capsule.height, capsule.radius * 2f);
+                b = new Bounds(capsule.center, size);
+                return true;
+            }
+            var mesh = c as MeshCollider;
+            if (mesh != null && mesh.sharedMesh != null) { b = mesh.sharedMesh.bounds; return true; }
+            b = default(Bounds);
+            return false;
+        }
+
+        void OnChunk(Collider chunk)
+        {
+            if (!tuned || !settings.ClearParts || chunk == null) return;
+            islandChunks.RemoveAll(x => x == null);  // chunks the island destroyed
+            if (!islandChunks.Contains(chunk)) islandChunks.Add(chunk);
+            foreach (var c in low)
+                if (c != null && c.enabled) Physics.IgnoreCollision(c, chunk, true);
+        }
+
+        // Every frame while tuned: a low collider off the car, switched off, gone or no longer on it (OnCar: its joint broke,
+        // a hubcap knocked off, before MSC moves it out of the car) meets the island again (a
+        // switched off one loses its ignores anyway, and the next FindLow takes it again if it comes back on under the car).
+        void KeepLow()
+        {
+            for (int i = low.Count - 1; i >= 0; i--)
+            {
+                var c = low[i];
+                if (c != null && c.enabled && c.gameObject.activeInHierarchy && c.transform.IsChildOf(car) && OnCar(c)) continue;
+                if (c != null)
+                {
+                    if (Live(c))  // a switched off one has lost its ignores already (and Unity logs an error for it)
+                        foreach (var chunk in islandChunks)
+                            if (Live(chunk)) Physics.IgnoreCollision(c, chunk, false);
+                    log($"vehicle tune: {name} {c.name} left the car: it meets the island again");
+                }
+                low.RemoveAt(i);
+            }
+        }
+
+        void RestoreLowParts(string why)
+        {
+            if (chunkHooked) { PlayerLink.ChunkBuilt -= OnChunk; chunkHooked = false; }
+            if (low.Count == 0) return;
+            foreach (var c in low)
+            {
+                if (!Live(c)) continue;
+                foreach (var chunk in islandChunks)
+                    if (Live(chunk)) Physics.IgnoreCollision(c, chunk, false);
+            }
+            log($"vehicle tune: {name} {why}: its {low.Count} low colliders meet the island again");
+            low.Clear();
+            islandChunks.Clear();
+        }
+
+        // While ridden, once a second at most: which of its colliders touched something (the island, a static) in the
+        // last second, so a stop on a hump says what reached the ground first. 200 lines per vehicle at most, over its
+        // whole session (touchLogs isn't reset by tuning again). Only with TouchLog (KeepTouchProbe).
+        void LogTouches(bool riding)
+        {
+            if (Time.realtimeSinceStartup < nextTouchLog) return;
+            nextTouchLog = Time.realtimeSinceStartup + 1f;
+            var text = touches.Take();
+            if (!riding || text == null || touchLogs >= 200) return;
+            touchLogs++;
+            log($"vehicle tune: {name} touching at {body.velocity.magnitude * 3.6f:0} km/h: {text}");
+        }
+
+        // A ClearParts vehicle's TouchProbe: on while it is tuned, ridden and the spike's "tune touches on" says so, else
+        // taken off (a disabled MonoBehaviour still gets OnCollisionStay).
+        void KeepTouchProbe(bool riding)
+        {
+            bool want = TouchLog && riding && tuned;
+            if (want && touches == null)
+            {
+                touches = car.GetComponent<TouchProbe>();
+                if (touches == null) touches = car.gameObject.AddComponent<TouchProbe>();
+            }
+            else if (!want && touches != null) { UnityEngine.Object.Destroy(touches); touches = null; }
+        }
+
+        // Spike "tune touches on|off": the touch log (TouchLog). Spike "tune <vehicle> [key=value ...]": that vehicle's
+        // settings changed and tuned again from MSC's values (only a WhilePlaying one, whose Pause puts MSC's back first).
+        // Keys: mass, drop, spring, travel, lift, power, grip, side, rearbrake, bump, rebound, front, from, cushion, clear
+        // (0 or 1). Without keys: its settings as they are.
+        public static void Command(string args)
+        {
+            var words = args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 2 && words[0].Equals("touches", StringComparison.OrdinalIgnoreCase))
+            {
+                TouchLog = words[1].Equals("on", StringComparison.OrdinalIgnoreCase) || words[1] == "1";
+                Debug.Log($"PerkeleRim: vehicle tune: touch log {(TouchLog ? "on" : "off")}");
+                return;
+            }
+            var t = words.Length > 0 ? all.FindLast(v => string.Equals(v.name, words[0], StringComparison.OrdinalIgnoreCase)) : null;
+            if (t == null) { Debug.Log("PerkeleRim: tune: which vehicle? tune <name> [key=value ...]"); return; }
+            var s = t.settings;
+            for (int i = 1; i < words.Length; i++)
+            {
+                int eq = words[i].IndexOf('=');
+                float v;
+                if (eq < 1 || !float.TryParse(words[i].Substring(eq + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
+                { t.log($"vehicle tune: {t.name}: not key=value: {words[i]}"); return; }
+                switch (words[i].Substring(0, eq).ToLowerInvariant())
+                {
+                    case "mass": s.Mass = v; break;
+                    case "drop": s.CenterDrop = v; break;
+                    case "spring": s.Spring = v; break;
+                    case "travel": s.Travel = v; break;
+                    case "lift": s.BottomLift = v; break;
+                    case "power": s.Power = v; break;
+                    case "grip": s.Grip = v; break;
+                    case "side": s.SideGrip = v; break;
+                    case "rearbrake": s.RearBrake = v; break;
+                    case "bump": s.Bump = v; break;
+                    case "rebound": s.Rebound = v; break;
+                    case "front": s.FrontSpring = v; break;
+                    case "from": s.CushionFrom = v; break;
+                    case "cushion": s.Cushion = v; break;
+                    case "clear": s.ClearParts = v != 0f; break;
+                    default: t.log($"vehicle tune: {t.name}: no setting {words[i]}"); return;
+                }
+            }
+            if (words.Length > 1 && !s.WhilePlaying) { t.log($"vehicle tune: {t.name} is tuned once for good, not again"); return; }
+            if (words.Length > 1 && (s.Mass != t.settings.Mass || s.CenterDrop != t.settings.CenterDrop || s.Power != t.settings.Power))
+            { t.log($"vehicle tune: {t.name}: mass, drop and power aren't put back by Pause, so they can't change here"); return; }
+            bool was = t.tuned;
+            if (words.Length > 1) t.Pause("to be tuned again");
+            t.settings = s;
+            t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}");
         }
 
         void SetCenter(CarDynamics dynamics)
@@ -445,6 +813,17 @@ namespace PerkeleRim.Game
         void Watch()
         {
             if (!tuned) return;
+            if (settings.ClearParts && !float.IsNaN(liftedFloor))
+            {
+                int before = low.Count;
+                int fitted = FindLow();
+                if (fitted > 0)
+                {
+                    var names = new System.Text.StringBuilder();
+                    for (int i = before; i < low.Count; i++) names.Append(names.Length == 0 ? "" : ", ").Append(low[i].name);
+                    log($"vehicle tune: {name} {fitted} more colliders under its lifted bottom pass through the island ({low.Count} now): {names}");
+                }
+            }
             bool mass = Mathf.Abs(body.mass - tunedMass) > 0.5f && Mathf.Abs(body.mass - mass0) < 0.5f;
             var drivetrain = tunedPower > 0f ? car.GetComponent<Drivetrain>() : null;
             bool power = drivetrain != null && Mathf.Abs(drivetrain.powerMultiplier - tunedPower) > 1e-3f;
@@ -475,5 +854,48 @@ namespace PerkeleRim.Game
         }
 
         public string Recent(float within) => Time.time - at <= within ? last : null;
+    }
+
+    // Counts, per collider of the vehicle, the physics steps it stayed in contact with something outside it, and where
+    // it reached lowest (in the vehicle's space), for VehicleTune's touch log. Only the colliders on the vehicle's own
+    // body: a part hung on it by a joint has a body of its own, whose contacts go to that body. Take hands the counts over and clears them.
+    public class TouchProbe : MonoBehaviour
+    {
+        sealed class Touch
+        {
+            public int Steps;
+            public Vector3 Lowest;
+            public string On;
+        }
+        readonly System.Collections.Generic.Dictionary<string, Touch> touched = new System.Collections.Generic.Dictionary<string, Touch>();
+        int step, counted = -1;
+        readonly System.Collections.Generic.HashSet<string> thisStep = new System.Collections.Generic.HashSet<string>();
+
+        void FixedUpdate() => step++;
+
+        void OnCollisionStay(Collision collision)
+        {
+            if (step != counted) { counted = step; thisStep.Clear(); }
+            foreach (var c in collision.contacts)
+            {
+                if (c.thisCollider == null) continue;
+                var key = c.thisCollider.name;
+                var p = transform.InverseTransformPoint(c.point);
+                Touch t;
+                if (!touched.TryGetValue(key, out t)) touched[key] = t = new Touch { Lowest = p, On = collision.collider.name };
+                if (thisStep.Add(key)) t.Steps++;
+                if (p.y < t.Lowest.y) { t.Lowest = p; t.On = collision.collider.name; }
+            }
+        }
+
+        public string Take()
+        {
+            if (touched.Count == 0) return null;
+            var sb = new System.Text.StringBuilder();
+            foreach (var pair in touched)
+                sb.Append(sb.Length == 0 ? "" : "; ").Append($"{pair.Key} {pair.Value.Steps} steps, lowest ({pair.Value.Lowest.x:0.00}, {pair.Value.Lowest.y:0.00}, {pair.Value.Lowest.z:0.00}) on {pair.Value.On}");
+            touched.Clear();
+            return sb.ToString();
+        }
     }
 }

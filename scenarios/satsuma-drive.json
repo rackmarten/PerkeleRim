@@ -3,18 +3,23 @@
 // gets in, turns the key in its ignition (gaze at it from the seat, a left click) and holds it to crank until MSC's
 // engine runs; then the kit's driver (spike autodrive, MSC's own driving keys) creeps it out of the garage in first gear,
 // down the Satsuma's ramp onto the road, then drives it along the road toward Whiterun (east to the signpost, then
-// north-north-west, about 90 m) and back to the ramp's foot, about 300 m in all (scripts/satsuma-drive-test.ps1 runs it
-// and checks the creep's wheels in MSC's log). Probes: the engine running, its speed, the parts on it before and after
+// north-north-west, about 90 m, over the hump that stopped stiffer tunes before its low parts passed through the
+// island), about 150 m in all, then hands Kumpo back to Skyrim, which puts the car back as MSC has it
+// (scripts/satsuma-drive-test.ps1 runs it, checks the creep's wheels in MSC's log, fails a stop on the road and wants the
+// tune undone at the hand-back). The way back and to Riverwood are satsuma-riverwood.json, which doesn't pass every
+// time yet. Probes: the engine running, its speed, the parts on it before and after
 // (none shaken off), the fuel it burned. Pictures from both games at the garage door, on the ramp and on the road.
 // Then the "won't start" step: the battery taken off, the key cranks nothing and the engine stays off.
 // The waypoints are Skyrim world units: the Satsuma's lane line through the ramp (msc/src/Link/SatsumaBay.cs's frame
 // at the bay marker, tools/esp-gen prints the ramp's top and foot) and Skyrim.esm's road pieces from its foot to the
 // signpost and north (RoadStraight01End, RoadCurve90R01, RoadStraight02, RoadCurveLong45R01).
-// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 20 min, most of it the build.
+// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 15 min, most of it the build.
 {
   "name": "satsuma-drive",
   "steps": [
     { "cmd": "wait", "seconds": 15 },
+    // The touch log (what of the car touches the ground, once a second while ridden; satsuma-drive-test.ps1 prints it).
+    { "cmd": "pr.send", "line": "tune touches on" },
     { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
     // Over its pit: SatsumaBay's BodyX, BodyY from the bay marker (14505, -15920) at 46.7 degrees.
     { "label": "the Satsuma is over its pit", "cmd": "pr.vehicle", "vehicle": "satsuma",
@@ -131,44 +136,40 @@
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
     // 17550 -13300): a point on rocks shows here.
     { "label": "the curve from above", "cmd": "screenshot", "name": "curve-above", "camera": "free 17450,-13600,-3900 yaw=0 pitch=85 fov=90" },
-    { "cmd": "wait", "seconds": 20 },
+    // 12 s on: past the curve, before the far end (with the van's grip for the hills it was at the far end and stopping
+    // 20 s on).
+    { "cmd": "wait", "seconds": 12 },
     // The mixture, the cylinders and the engine's power on the road (past the curve, on the straight north of it), into MSC's PerkeleRim_fsm_GAME_detail.txt.
     { "cmd": "pr.send", "line": "dump Engine/Fuel Engine/Combustion Engine/Valves" },
     // Driving under power, not stalled or crawling (those read 5 to 17 units/s): over about 6 km/h. At 15 km/h asked for,
     // the climbs north of the signpost dip it to about 9.
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
-    { "cmd": "wait", "seconds": 30 },
+    { "cmd": "wait", "seconds": 38 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
 
-    // And back to the ramp's foot. Autodrive only drives forward: it stops about 8 m short of its last point
-    // (15800 -8550: on the road's west side, heading north-west), and the first point back lies on the open dirt
-    // east of the road (16729 -9175), behind it to the right, so it turns round to the right at a crawl, across the
-    // road and that dirt (a rock face beyond it; read off a shot from above), then down the road's middle.
-    { "cmd": "pr.send", "line": "autodrive 16729 -9175 16508 -9563 16798 -10144 17040 -10724 17331 -11305 17372 -12285 17550 -13300 17540 -13560 17480 -13760 17350 -13820 16700 -13820 16201 -13929 kmh=15 reach=3" },
-    { "cmd": "wait", "seconds": 60 },
-    { "cmd": "pr.send", "line": "autodrive off" },
-    // At the ramp's foot (autodrive stops 8 m short of 16201 -13929), still running; the fuel it burned is this fuel
-    // against the one before the drive.
-    { "label": "back at the ramp, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma",
-      "expect": ["engine == true", "fuel > 0", "allDrawn == true", "position.x ~ 16201 +- 800", "position.y ~ -13929 +- 800"] },
-    { "label": "back at the ramp", "cmd": "screenshot", "name": "back", "camera": "orbit pr.vehicle:satsuma yaw=180 distance=600 pitch=15" },
+    // The fuel it burned is this fuel against the one before the drive. The return leg, and the drive to Riverwood, are
+    // satsuma-riverwood.json: coming back the nose sometimes caught the bank at (17145,-10895) and stood there.
+    { "label": "at the far end, the fuel it burned", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["fuel > 0", "allDrawn == true"] },
     { "label": "the parts on it after the drive (none shaken off)", "cmd": "pr.part", "expect": ["installed > 85"] },
-    // The key off (a click on the running ignition is MSC's Motor OFF), then out.
+    // The key off while the drive still holds the brakes (a click on the running ignition is MSC's Motor OFF), then the
+    // drive off and out: let off with the engine running, first gear at idle crept the car along at 5 km/h, and MSC
+    // lets nobody out of a moving car.
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
     { "cmd": "pr.key", "key": 323, "seconds": 0.2 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "the key turned off", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
+    { "cmd": "pr.send", "line": "autodrive off" },
     { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo out", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == false"] },
-    // Left at the ramp's foot, the bay's stand (Skyrim asks for it at every new anchor near the bay) leaves it there: only
+    // Left on the road, the bay's stand (Skyrim asks for it at every new anchor near the bay) leaves it there: only
     // a body still where MSC's own save left it goes back over the pit.
     { "cmd": "pr.garage.ask", "what": "stand" },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "the stand left it at the ramp's foot", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["position.x > 15500"] },
+    { "label": "the stand left it on the road", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["position.x > 15500"] },
 
     // Won't start: the battery off, the key cranks nothing.
     { "cmd": "pr.send", "line": "satsuma remove battery" },
@@ -185,6 +186,16 @@
     { "label": "without a battery it doesn't run", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == false"] },
     { "cmd": "pr.key", "key": 13, "seconds": 0.3 },
     { "cmd": "wait", "frames": 60 },
+    // Handing Kumpo back to Skyrim (F10) puts the Satsuma back as MSC has it: scripts/satsuma-drive-test.ps1 fails the run
+    // without "vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them" in MSC's log.
+    // Then MSC has him again, as the other scenarios expect.
+    { "label": "Skyrim takes Kumpo: the Satsuma's tune undone", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    // The depenetration cap held 2 s, then the car watched a second with MSC's (the log line the script reads).
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "on": true, "expect": ["msc == true"], "timeout": 120 },
+    // Kumpo is about 100 m up the road from the bay here, so the bay's floor is often not on the island and MSC logs
+    // "garage: no ground at the bay after 20 s, vehicles home not done": the Satsuma stays on the road (start the next
+    // scenario in a fresh session; it is built anyway).
     { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
   ]

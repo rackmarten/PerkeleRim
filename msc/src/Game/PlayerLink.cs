@@ -87,8 +87,8 @@ namespace PerkeleRim.Game
         VehicleLink van, moped, kekmet, gifu;
         // The Satsuma: drawn from its parts (SatsumaParts) and driven like the others once MSC lets it run (its
         // key, fuel, calls with \, snapshots). It stays in MSC's garage with its parts (LeftAlone) until the
-        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. Grip, weight and
-        // suspension as MSC has them; its body collider's bottom lifted while Skyrim has handed it over (VehicleTune.Satsuma).
+        // Satsuma bay's move (GarageMover) brings it, "satsuma here" or a call. MSC's weight; while
+        // Skyrim has handed it over, the van's kind of tune and its low parts passing through the island (VehicleTune.Satsuma).
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;
@@ -127,6 +127,9 @@ namespace PerkeleRim.Game
 
         GameObject islandObject;
         readonly Dictionary<long, GameObject> chunks = new Dictionary<long, GameObject>();
+        // An island chunk's collider made or given a new mesh (VehicleTune's ClearParts makes a tuned car's low parts pass
+        // through it).
+        public static event Action<Collider> ChunkBuilt;
         // Draws the chunks, flat-shaded and colored by slope (green flat, red at 60 degrees and
         // steeper, ramps over lips blue, Skyrim's roads bluish green), to compare the island with
         // Skyrim's ground: while MSC has the player (DebugView), or spike "island show|hide".
@@ -905,6 +908,7 @@ namespace PerkeleRim.Game
             collider.sharedMesh = mesh;
             if (old != null) { filletFrom.Remove(old); roadsOf.Remove(old); Destroy(old); }
             CopyGround(go);
+            if (ChunkBuilt != null) ChunkBuilt(collider);
             DrawChunk(go);
             log($"player: chunk ({chunk.ChunkX},{chunk.ChunkY}) gen {chunk.Generation}: {vertices.Length} vertices, {chunk.Triangles.Length / 3} triangles ({fillets} ramp), {chunk.Roads.Length / 6} road triangles, ramps took {watch.Elapsed.TotalMilliseconds:0.0} ms, {(rebuilt ? "rebuilt" : "new")}");
         }
@@ -1017,6 +1021,7 @@ namespace PerkeleRim.Game
                 filletFrom[mesh] = sampled;
                 roadsOf[mesh] = roads;
                 collider.sharedMesh = mesh;
+                if (ChunkBuilt != null) ChunkBuilt(collider);
                 filletFrom.Remove(old);
                 roadsOf.Remove(old);
                 Destroy(old);
