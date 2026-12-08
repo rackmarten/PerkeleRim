@@ -402,7 +402,7 @@ namespace PerkeleRim.Spike
             {
                 // Under ITEMS, or under the spanner set itself once MSC's hand has carried it (it lies at the scene's root then).
                 var root = c.transform.root.name;
-                if (!c.enabled || c.gameObject.layer != 12 || (root != "ITEMS" && root != "spanner set(itemx)") || !c.name.StartsWith("spanner", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!c.enabled || c.gameObject.layer != 12 || (root != "ITEMS" && root != SatsumaBay.SpannerSet) || !c.name.StartsWith("spanner", StringComparison.OrdinalIgnoreCase)) continue;
                 var mesh = c.transform.Find("mesh");
                 if (mesh == null) continue;
                 float miss = Mathf.Abs(mesh.localScale.x - size);

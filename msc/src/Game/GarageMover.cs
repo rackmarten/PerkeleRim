@@ -566,7 +566,7 @@ namespace PerkeleRim.Game
             var home = Home();
             foreach (var tool in SatsumaBay.Tools)
             {
-                var go = FindTool(tool.Name);
+                var go = FindTool(tool.Name, log);
                 var body = go != null ? go.GetComponent<Rigidbody>() : null;
                 // Not under ITEMS nor at the scene's root: in Kumpo's hand (under its ItemPivot), switched off or gone.
                 if (body == null) { log($"garage: no {tool.Name} to put in the bay: {Whereabouts(tool.Name)}"); continue; }
@@ -594,15 +594,33 @@ namespace PerkeleRim.Game
         }
 
         // A bay tool where IsBayTool has it, active: under ITEMS, else at the scene's root (once MSC's hand dropped it).
-        // Null in Kumpo's hand (under its ItemPivot), switched off or destroyed: Whereabouts says which.
-        static GameObject FindTool(string name)
+        // Null in Kumpo's hand (under its ItemPivot), switched off or destroyed: Whereabouts says which. Should there be
+        // more than one, always the same pick: the first under ITEMS in its order there, else the one at the root MSC
+        // made first (the lowest instance id); said in log once for each new count of them.
+        public static GameObject FindTool(string name, Action<string> log = null)
         {
-            var go = GameObject.Find("ITEMS/" + name);
-            if (go != null) return go;
+            var found = new List<GameObject>();
+            var items = GameObject.Find("ITEMS");
+            if (items != null && items.transform.parent == null)
+                foreach (Transform c in items.transform)
+                    if (c.name == name && c.gameObject.activeInHierarchy) found.Add(c.gameObject);
+            var roots = new List<GameObject>();
             foreach (Rigidbody b in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
-                if (b.transform.parent == null && b.name == name) return b.gameObject;
-            return null;
+                if (b.transform.parent == null && b.name == name) roots.Add(b.gameObject);
+            roots.Sort((a, b) => a.GetInstanceID().CompareTo(b.GetInstanceID()));
+            found.AddRange(roots);
+            int was;
+            if (found.Count > 1 && log != null && (!duplicates.TryGetValue(name, out was) || was != found.Count))
+            {
+                var where = new List<string>();
+                foreach (var go in found) where.Add($"{Path(go.transform)} at {go.transform.position}");
+                log($"garage: {found.Count} objects named {name}, took the first: {string.Join("; ", where.ToArray())}");
+            }
+            if (log != null) duplicates[name] = found.Count;
+            return found.Count > 0 ? found[0] : null;
         }
+
+        static readonly Dictionary<string, int> duplicates = new Dictionary<string, int>();  // FindTool's last count by name
 
         // For the log when a bay tool isn't where the keeper looks (under ITEMS, at the scene's root): every object by
         // its name, inactive ones too, with its path, whether it's on and where it is.
@@ -725,7 +743,7 @@ namespace PerkeleRim.Game
             foreach (var tool in SatsumaBay.Tools)
             {
                 if (tool.Upright) continue;
-                var go = FindTool(tool.Name);
+                var go = FindTool(tool.Name, log);
                 if (go == null)
                 {
                     // Not on its spot either (in Kumpo's hand, gone): counted off, and said where it is.

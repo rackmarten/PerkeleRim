@@ -192,11 +192,13 @@ namespace PerkeleRim
         public const float JackX = -30f, JackY = LaneY + BodyHalfWidth + 35f, JackAlong = 0f;
         public const float HoistX = -20f, HoistY = LaneY - BodyHalfWidth - 15f - 95f, HoistAlong = -Quarter;
 
+        public const string SpannerSet = "spanner set(itemx)", FloorJack = "floor jack(itemx)", MotorHoist = "motor hoist(itemx)";
+
         public static readonly Tool[] Tools =
         {
-            new Tool("spanner set(itemx)", ToolX, ToolY, 0f, false, 0f),
-            new Tool("floor jack(itemx)", JackX, JackY, JackAlong, true, 0f),
-            new Tool("motor hoist(itemx)", HoistX, HoistY, HoistAlong, true, -90f),
+            new Tool(SpannerSet, ToolX, ToolY, 0f, false, 0f),
+            new Tool(FloorJack, JackX, JackY, JackAlong, true, 0f),
+            new Tool(MotorHoist, HoistX, HoistY, HoistAlong, true, -90f),
         };
 
         public static int ToolIndex(string name)
