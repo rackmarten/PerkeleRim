@@ -54,6 +54,22 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void AnObjectMovedInsideAPartIsToldFromOneThatStayed()
+        {
+            var at = new Vec3(0.1f, -0.2f, 0.3f);
+            var still = new Quat(0f, 0f, 0f, 1f);
+            Assert.That(SatsumaModel.Moved(at, still, at, still), Is.False, "never set again");
+            Assert.That(SatsumaModel.Moved(at, still, new Vec3(0.1f, -0.2f, 0.301f), still), Is.False, "a millimetre: float noise, not a move");
+            Assert.That(SatsumaModel.Moved(at, still, new Vec3(0.1f, -0.2f, 0.31f), still), "a knob pulled out a centimetre (the choke)");
+            float half = 10f * (float)System.Math.PI / 180f / 2f;
+            var turned = new Quat(0f, 0f, (float)System.Math.Sin(half), (float)System.Math.Cos(half));
+            Assert.That(SatsumaModel.Moved(at, still, at, turned), "a needle turned 10 degrees");
+            float tiny = 0.2f * (float)System.Math.PI / 180f / 2f;
+            Assert.That(SatsumaModel.Moved(at, still, at, new Quat(0f, (float)System.Math.Sin(tiny), 0f, (float)System.Math.Cos(tiny))), Is.False, "0.2 degrees");
+            Assert.That(SatsumaModel.Moved(at, still, at, new Quat(0f, 0f, 0f, -1f)), Is.False, "the same rotation, its quaternion negated");
+        }
+
+        [Test]
         public void APiecesMeshesAreItsOwnAndThePartKeepsTheRest()
         {
             var car = N("SATSUMA(557kg, 248)", null);

@@ -26,8 +26,9 @@ namespace PerkeleRim.Game
         public uint Id;
 
         // The van's rules for what isn't a light (glass blended, MSC's default material left out): also
-        // the Satsuma's parts, each a model of its own (SatsumaParts).
-        public static readonly ModelSender.Look Plain = new ModelSender.Look { Key = "van", Keep = KeepMaterial, Adjust = Blend };
+        // the Satsuma's parts, each a model of its own (SatsumaParts), whose skinned meshes (the fan belt, the struts, the
+        // halfshafts) are drawn too, baked as they are posed when read.
+        public static readonly ModelSender.Look Plain = new ModelSender.Look { Key = "van", Keep = KeepMaterial, Adjust = Blend, Skinned = true };
 
         // Yields what it is doing after each bit of work, the model last. exclude (optional) leaves
         // objects out that are drawn otherwise: the Satsuma's attached parts, each a model of its own.

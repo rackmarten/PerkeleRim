@@ -1,0 +1,105 @@
+// The built Satsuma's interior in Skyrim (msc/src/Game/SatsumaParts.cs, docs/PROTOCOL.md "The Satsuma", moving pieces):
+// over its pit after the handover, "satsuma ready" builds, wires and fills it and fits the headlights' bulbs; at night
+// Kumpo gets in, turns the key (the fuel and temperature needles come up), turns the light knob to the low beams (MSC's
+// beams on, Skyrim's lamps lit, the knob turned), pulls the handbrake lever up and lets it down, starts the engine (the
+// tachometer's needle, if fitted) and creeps out of the garage and onto the road (the speedometer's needle). Each of those
+// is something MSC moves inside a part without an FSM of its own, so MSC logs it becoming a moving piece ("satsuma: <path>
+// moves inside <part>: a moving piece from now on") and pr.pose counts it among the part's pieces. Pictures from Kumpo's
+// eyes at the dashboard and the lever, and of the lit headlights from in front; the engine bay with the fan belt drawn.
+// Needs a fresh session (the Satsuma stays built) and a car MSC lets run; about 15 min, most of it the build.
+{
+  "name": "satsuma-interior",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "built, bolted, filled, charged, wired, its bulbs in", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the dashboard's pieces before anything moved", "cmd": "pr.pose", "name": "dashboard meters" },
+    { "label": "the handbrake's before", "cmd": "pr.pose", "name": "handbrake" },
+    { "label": "the engine bay from above: the fan belt drawn on its pulleys", "cmd": "screenshot", "name": "belt",
+      "camera": "orbit pr.part:alternator belt yaw=90 distance=70 pitch=60" },
+    { "label": "a clear night", "cmd": "scene", "presets": "night clear" },
+
+    { "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
+
+    // The key on: MSC's electrics on, the fuel and temperature gauges' needles come up.
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "the key on, MSC's electrics on", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["electrics == true"] },
+
+    // The light knob, clicked to the low beams.
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/LightModes" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/LightModes" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the light knob", "cmd": "pr.lookat" },
+    { "label": "a click on it", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "which lamps MSC has on", "cmd": "pr.vehicle", "vehicle": "satsuma" },
+    { "label": "another click", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC's low beams on", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["lightRolesOn contains 1"] },
+    { "label": "Skyrim's headlamps lit", "cmd": "probe", "kind": "lights", "at": "pr.vehicle:satsuma", "radius": 800, "expect": ["on >= 1"] },
+    { "label": "the dashboard from Kumpo's eyes: the knob turned, the needles up", "cmd": "screenshot", "name": "dash-lights" },
+    { "label": "MSC's view the same moment", "cmd": "pr.mscshot", "name": "msc-dash-lights" },
+    "pause",
+    { "label": "the headlights lit, from in front", "cmd": "screenshot", "name": "headlights", "camera": "orbit pr.vehicle:satsuma yaw=225 distance=700 pitch=15" },
+    "resume",
+
+    // The handbrake lever: the left button held pulls it up (its Use FSM's INCREASE), the right lets it down.
+    { "cmd": "pr.send", "line": "gaze handbrake lever" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze handbrake lever" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the lever", "cmd": "pr.lookat" },
+    { "label": "pulled up", "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the lever up, from Kumpo's eyes", "cmd": "screenshot", "name": "lever-up" },
+    { "label": "the handbrake's lever is a moving piece now, marked", "cmd": "pr.pose", "name": "handbrake", "mark": true },
+    { "label": "let down", "cmd": "pr.key", "key": 324, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the lever down", "cmd": "screenshot", "name": "lever-down" },
+    { "label": "the lever turned in Skyrim with MSC's", "cmd": "pr.pose", "name": "handbrake", "expect": ["turnedMax > 5", "allMatch == true"] },
+
+    // The engine on, as satsuma-drive.json starts it: the choke a third out, the key held to crank, the choke back in.
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "the choke out", "cmd": "pr.key", "key": 323, "seconds": 0.4 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and part way back in", "cmd": "pr.key", "key": 324, "seconds": 0.25 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 20 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true"] },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "the choke all the way in", "cmd": "pr.key", "key": 324, "seconds": 0.8 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the dashboard's pieces now (the knobs and needles that moved), marked", "cmd": "pr.pose", "name": "dashboard meters", "mark": true },
+
+    // Out of the garage and along the road: the speedometer's needle.
+    { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 16201 -13929 16784 -13380 kmh=8 creep reach=3" },
+    { "cmd": "wait", "seconds": 45 },
+    { "cmd": "pr.send", "line": "autodrive 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 kmh=25 reach=3" },
+    { "cmd": "wait", "seconds": 25 },
+    { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
+    { "label": "the dashboard from Kumpo's eyes, driving", "cmd": "screenshot", "name": "dash-driving" },
+    { "label": "MSC's view the same moment", "cmd": "pr.mscshot", "name": "msc-dash-driving" },
+    { "label": "the speedometer's needle moved in Skyrim with MSC's", "cmd": "pr.pose", "name": "dashboard meters", "expect": ["turnedMax > 5", "allMatch == true"] },
+    { "cmd": "pr.send", "line": "autodrive off" },
+    { "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
