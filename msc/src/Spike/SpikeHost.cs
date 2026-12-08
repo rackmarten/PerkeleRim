@@ -869,12 +869,22 @@ namespace PerkeleRim.Spike
         // Pitches MSC's camera (its MouseLook's rotationY, degrees up) on the way from the camera up to PLAYER.
         // "gaze <words>": like look, but the player stays where he is (in a seat) and only his view turns: his yaw
         // (and any MouseLook's rotationX on him, relative to what he sits in) and the camera's pitch, held for 2 s,
-        // then MSC's prompt there in the log.
+        // then MSC's prompt there in the log. "up=<m>" aims that far above the collider's middle (a door's panel over the
+        // parking brake in the way of its middle).
         System.Collections.IEnumerator Gaze(string text)
         {
             var player = GameObject.Find("PLAYER");
             if (player == null || text.Length == 0) { SpikeLog.Write("cmd: gaze <words in an object's path>, in game"); yield break; }
-            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var all0 = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            float up = 0f;
+            var kept = new List<string>();
+            foreach (var w in all0)
+            {
+                float v;
+                if (w.StartsWith("up=", StringComparison.OrdinalIgnoreCase) && float.TryParse(w.Substring(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) up = v;
+                else kept.Add(w);
+            }
+            var words = kept.ToArray();
             // "door left(Clone)$": the path ends there, as with look.
             string ending = words.Length > 0 && words[words.Length - 1].EndsWith("$") ? words[words.Length - 1].TrimEnd('$') : null;
             Collider best = null;
@@ -897,7 +907,7 @@ namespace PerkeleRim.Spike
             {
                 var cam = Camera.main;
                 if (cam == null) { SpikeLog.Write("cmd: gaze: no Camera.main"); yield break; }
-                var look = best.bounds.center - cam.transform.position;
+                var look = best.bounds.center + Vector3.up * up - cam.transform.position;
                 float yaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
                 float pitch = Mathf.Atan2(look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg;
                 var p = player.transform;
