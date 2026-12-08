@@ -191,7 +191,8 @@ namespace PerkeleRim.Game
             Flash(Fuel.TowedLine(fee));
         }
 
-        void Flash(string line)
+        // Shows line on the fuel line for a few seconds (a refused call: SatsumaCall).
+        public void Flash(string line)
         {
             flash = line;
             flashUntil = Time.realtimeSinceStartup + FlashShown;

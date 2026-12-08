@@ -94,7 +94,7 @@ Loading a save hands the player to My Summer Car by itself; if MSC isn't running
 | H (driving) | horn: people in the way run off |
 | F8 (driving) | chase camera for filming, on / off (hides the HUD) |
 | F11 | screenshot of both games, to Screenshots next to Start PerkeleRim.bat |
-| [ / ] / ; / ' / `\` (on foot) | call the Jonnez moped / the Hayosiko van / the Kekmet tractor / the Gifu truck / the Satsuma: it's parked in front of you, wherever it was |
+| [ / ] / ; / ' / `\` (on foot) | call the Jonnez moped / the Hayosiko van / the Kekmet tractor / the Gifu truck / the Satsuma: it's parked in front of you on its wheels, wherever it was. A Satsuma stuck on its side (in the garage's pit, say) comes too, its parts still on; not while you sit in it, it's being built, raised on the floor jack or held on a stand, or the engine hoist works over it |
 | Y | puts what Kumpo carries (or looks at) into Skyrim's inventory |
 | 1 to 8 | Skyrim's favorites hotkeys: at first 1 hands, 2 tools, 3 an empty bottle to throw, 4 MSC Beer, 5 to 8 MSC's food; rebind them, or any Skyrim food and drink, in Skyrim's Favorites menu (R on foot) |
 

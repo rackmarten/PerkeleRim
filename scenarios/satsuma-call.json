@@ -1,0 +1,51 @@
+// Calling the Satsuma to get it unstuck (\ on foot; msc/src/Link/SatsumaCall.cs, VehicleLink.Summon): a playtest's load left it
+// on its side in the garage's pit. Here it is half built over the pit (the session's handover moved it there), tipped onto
+// its side to fall in, refused while held on a stand (MSC's "freeze", as a stand holds it), then called from the grass
+// south-east of the garage's ramps: it comes in front of Kumpo on its wheels, its parts still on.
+// scripts/skytest.ps1 run scenarios/satsuma-call.json, in a fresh session (a session's Satsuma stays half built); MSC is
+// closed without saving.
+{
+  "name": "satsuma-call",
+  "steps": [
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 60 },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "half its parts go on, over the pit", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true", "attached > 8", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "it stands over the pit", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.9", "attached > 8", "position.x ~ 14229 +- 300", "position.y ~ -15787 +- 300"] },
+
+    { "label": "tipped onto its side", "cmd": "pr.send", "line": "satsuma tip" },
+    { "cmd": "wait", "seconds": 6 },
+    { "label": "it lies on its side in the bay", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ < 0.5", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
+    "pause",
+    { "cmd": "screenshot", "name": "tipped", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=600 pitch=25" },
+    "resume",
+
+    // Held still as a stand holds it: the call is refused and it stays where it lies.
+    { "cmd": "pr.send", "line": "freeze SATSUMA on" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "held on a stand, the call is refused", "cmd": "pr.call", "vehicle": "satsuma", "expect": ["upZ < 0.5", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
+    { "cmd": "pr.send", "line": "freeze SATSUMA off" },
+    { "cmd": "wait", "seconds": 3 },
+
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+
+    // 5 m ahead of him (heading 135: south-east), or a few metres on where the ground there isn't flat.
+    { "label": "called, it comes in front of Kumpo on its wheels", "cmd": "pr.call", "vehicle": "satsuma",
+      "expect": ["drawn == true", "upZ > 0.95", "position.x ~ 16547 +- 450", "position.y ~ -15547 +- 450", "attached > 8"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "it stays upright with its parts on, at rest", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["upZ > 0.95", "speed < 30", "attached > 8", "allDrawn == true", "position.x ~ 16547 +- 450", "position.y ~ -15547 +- 450"] },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "Kumpo's view of it", "cmd": "screenshot", "name": "called-kumpo" },
+    "pause",
+    { "cmd": "screenshot", "name": "called-side", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=500 pitch=20" },
+    "resume"
+  ]
+}

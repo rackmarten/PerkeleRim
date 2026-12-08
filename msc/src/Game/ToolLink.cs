@@ -96,6 +96,31 @@ namespace PerkeleRim.Game
             }
         }
 
+        // Whether the jack lifts car and whether the hoist works over it (SatsumaCall), read now from MSC's own objects.
+        // half: the car's half width and half length (VehicleLink.ParkHalfSize).
+        public void At(Transform car, Vector2 half, out bool onJack, out bool underHoist)
+        {
+            onJack = underHoist = false;
+            if (car == null) return;
+            foreach (var e in entries)
+            {
+                if (e.Root == null || e.Point == null) Find(e);
+                if (e.Root == null || e.Point == null || !e.Root.activeInHierarchy) continue;
+                var local = car.InverseTransformPoint(e.Point.position);
+                bool atCar = SatsumaCall.AtCar(local.x, local.y, local.z, half.x, half.y);
+                if (e.Tool == Wire.ToolJack)
+                    onJack = SatsumaCall.OnJack(e.Point.localPosition.y, atCar);
+                else
+                {
+                    var block = e.Block != null ? e.Block.Value : null;
+                    var hook = e.Point.parent;
+                    underHoist = SatsumaCall.UnderHoist(atCar, block != null && hook != null && block.transform.IsChildOf(hook),
+                        e.Trigger1 != null && e.Trigger2 != null && e.Trigger1.Value && e.Trigger2.Value,
+                        e.HoistBolted != null && e.HoistBolted.Value);
+                }
+            }
+        }
+
         static string Name(uint tool) => tool == Wire.ToolJack ? "floor jack" : "engine hoist";
 
         static string Describe(ToolReport r)

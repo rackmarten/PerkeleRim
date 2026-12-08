@@ -280,6 +280,7 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
+        // "satsuma tip" rolls it onto its side to fall where it stands (for the call's test),
         // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
@@ -296,6 +297,16 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
+            if (what == "tip")
+            {
+                // Rolled onto its right side a metre above where it stands, to fall there (over the bay's pit: into it,
+                // as a playtest's load left it), for testing the call (SatsumaCall).
+                var car = satsuma.Car;
+                if (car == null) { log("satsuma: no Satsuma to tip"); return; }
+                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -90f));
+                log($"satsuma: tipped onto its side at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
+                return;
+            }
             if (satsumaParts.Busy && what != "here" && what != "")
             {
                 log($"satsuma: still building, \"satsuma {what}\" not started");  // two at once take the hand and the parts from each other
@@ -349,7 +360,30 @@ namespace PerkeleRim.Game
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
             var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
-            while (steps.MoveNext()) yield return steps.Current;
+            refitting = true;
+            try { while (steps.MoveNext()) yield return steps.Current; }
+            finally { refitting = false; }
+        }
+
+        bool refitting;  // a load's refit is putting parts on (RefitAfterLoad): no call meanwhile
+
+        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (FuelLink.Call, as the other vehicles), unless
+        // SatsumaCall refuses: Kumpo in it, a build or refit running, on the jack, under the hoist, held on a stand.
+        void CallSatsuma()
+        {
+            satsuma.Find();
+            var car = satsuma.Car;
+            if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return; }
+            bool onJack, underHoist;
+            tools.At(car, satsuma.ParkHalfSize, out onJack, out underHoist);
+            var refusal = SatsumaCall.Check(satsuma.Carries(player), satsumaParts.Busy || refitting, onJack, underHoist, satsuma.HeldByOther);
+            if (refusal != SatsumaCall.Refusal.None)
+            {
+                log($"vehicle: not calling the Satsuma: {refusal}");
+                fuel.Flash(SatsumaCall.Line(refusal));
+                return;
+            }
+            fuel.Call(satsuma, player, Feet());
         }
 
         static bool HandHolds()
@@ -542,7 +576,7 @@ namespace PerkeleRim.Game
                 if (InputShim.GetKeyDown(KeyCode.RightBracket)) fuel.Call(van, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Semicolon)) fuel.Call(kekmet, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Quote)) fuel.Call(gifu, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Backslash)) fuel.Call(satsuma, player, Feet());
+                if (InputShim.GetKeyDown(KeyCode.Backslash)) CallSatsuma();
             }
             fuel.Update(link, playing, player != null ? Feet() : Vector3.zero, playing ? Driven() : null, vehicles);
             if (playing) beer.Update(player, Feet());  // where the player is in Skyrim, not left behind

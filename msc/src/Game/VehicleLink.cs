@@ -730,6 +730,9 @@ namespace PerkeleRim.Game
                 (level != null && !float.IsNaN(b.Fuel) ? $", fuel {b.Fuel:0.#}" : ""));
         }
 
+        // Its body held still by something other than this link (a stand, a build's jack): not this link's own hold.
+        public bool HeldByOther => body != null && body.isKinematic && !held;
+
         // True when moving the vehicle also moves the player (sitting in it, parented to it).
         public bool Carries(Transform player) => car != null && PlayerDriving && player.IsChildOf(car);
 
