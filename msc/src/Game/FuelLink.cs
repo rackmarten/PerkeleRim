@@ -154,12 +154,14 @@ namespace PerkeleRim.Game
 
         // The call keys ([, ], ;): a vehicle with fuel comes as before; a dry one is towed onto the
         // pump Kumpo stands near, for the fee, or stays where it is.
-        public void Call(VehicleLink v, Transform player, Vector3 feet)
+        // summon: how one with fuel comes (the Satsuma's SummonClear); null: VehicleLink.Summon.
+        public void Call(VehicleLink v, Transform player, Vector3 feet, Action summon = null)
         {
             float level, capacity;
             if (v.EndlessFuel || !v.Tank(out level, out capacity) || !Fuel.Dry(level))
             {
-                v.Summon(player, feet);
+                if (summon != null) summon();
+                else v.Summon(player, feet);
                 return;
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
@@ -191,7 +193,8 @@ namespace PerkeleRim.Game
             Flash(Fuel.TowedLine(fee));
         }
 
-        void Flash(string line)
+        // Shows line on the fuel line for a few seconds (a refused call: SatsumaCall).
+        public void Flash(string line)
         {
             flash = line;
             flashUntil = Time.realtimeSinceStartup + FlashShown;

@@ -1127,7 +1127,7 @@ namespace PerkeleRim.Game
         // fallen through the island lifted the car that far when it was set down, and dropped it.
         const float CarBelow = 2f;
 
-        static bool CarBottom(Transform car, out float bottom)
+        public static bool CarBottom(Transform car, out float bottom)
         {
             bottom = float.MaxValue;
             var own = car.GetComponent<Rigidbody>();

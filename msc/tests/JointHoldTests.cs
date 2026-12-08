@@ -144,5 +144,105 @@ namespace PerkeleRim.Tests
             Assert.That(hold.Count, Is.EqualTo(0));
             Assert.That(hold.Release((j, force, torque) => Assert.Fail("forgotten")), Is.EqualTo(0));
         }
+
+        static bool Settle(JointHold<Joint> hold, Joint j)
+        {
+            float f = j.Force, t = j.Torque;
+            bool held = hold.Settle(j, ref f, ref t);
+            j.Force = f;
+            j.Torque = t;
+            return held;
+        }
+
+        static void PutBack(JointHold<Joint> hold) =>
+            hold.Release((j, force, torque) => { j.Force = JointHold<Joint>.Back(j.Force, force); j.Torque = JointHold<Joint>.Back(j.Torque, torque); });
+
+        [Test]
+        public void ALoosePartIsHeldWhileItsCarSettlesThenBreaksAsInMsc()
+        {
+            // Every bolt out: MSC breaks it at 0, so waking the car shook it off.
+            var hold = new JointHold<Joint>();
+            var fender = new Joint { Name = "fender", Force = 0f, Torque = Inf };
+            Assert.That(Settle(hold, fender), Is.True);
+            Assert.That(fender.Force, Is.EqualTo(Inf));
+            Assert.That(hold.IsSettling(fender), Is.True);
+            Assert.That(Keep(hold, fender, false), Is.EqualTo(JointHold<Joint>.Change.None), "still settling");
+            Assert.That(fender.Force, Is.EqualTo(Inf));
+
+            hold.Settled();
+            Assert.That(Keep(hold, fender, false), Is.EqualTo(JointHold<Joint>.Change.LetGo));
+            Assert.That(fender.Force, Is.EqualTo(0f));
+            Assert.That(fender.Torque, Is.EqualTo(Inf));
+            Assert.That(Keep(hold, fender, false), Is.EqualTo(JointHold<Joint>.Change.None));
+        }
+
+        [Test]
+        public void BoltedWhileSettlingItGoesBackAsMscLastSetIt()
+        {
+            var hold = new JointHold<Joint>();
+            var door = new Joint { Name = "door", Force = 0f, Torque = Inf };
+            var fender = new Joint { Name = "fender", Force = 0f, Torque = Inf };
+            Settle(hold, door);
+            Settle(hold, fender);
+
+            // The player bolts the door all the way in and the fender half way: MSC sets their break forces.
+            door.Force = 32000f;
+            fender.Force = 8000f;
+            Assert.That(Keep(hold, door, true), Is.EqualTo(JointHold<Joint>.Change.HeldAgain));
+            Assert.That(Keep(hold, fender, false), Is.EqualTo(JointHold<Joint>.Change.HeldAgain));
+            Assert.That(door.Force, Is.EqualTo(Inf));
+            Assert.That(fender.Force, Is.EqualTo(Inf));
+
+            // Settled again (a second call meanwhile records nothing older).
+            Settle(hold, fender);
+            hold.Settled();
+            Assert.That(Keep(hold, door, true), Is.EqualTo(JointHold<Joint>.Change.None), "tight: still held");
+            Assert.That(door.Force, Is.EqualTo(Inf));
+            Assert.That(Keep(hold, fender, false), Is.EqualTo(JointHold<Joint>.Change.LetGo));
+            Assert.That(fender.Force, Is.EqualTo(8000f), "MSC's latest, not the 0 seen when it was called");
+
+            // The hand-back: the door gets MSC's 32000, not the 0 it had when the car was called.
+            PutBack(hold);
+            Assert.That(door.Force, Is.EqualTo(32000f));
+            Assert.That(fender.Force, Is.EqualTo(8000f));
+        }
+
+        [Test]
+        public void ASaveOrTheHandBackWhileSettlingPutsMscsValuesBack()
+        {
+            foreach (var bolted in new[] { false, true })
+            {
+                var hold = new JointHold<Joint>();
+                var door = new Joint { Name = "door", Force = 32000f, Torque = Inf };
+                var bumper = new Joint { Name = "bumper", Force = 0f, Torque = Inf };
+                if (bolted) Keep(hold, door, true);
+                Settle(hold, door);
+                Settle(hold, bumper);
+                Assert.That(door.Force, Is.EqualTo(Inf));
+
+                // MSC saves (SatsumaHold.Saving) or Skyrim takes the player back: the same Release.
+                PutBack(hold);
+                Assert.That(door.Force, Is.EqualTo(32000f));
+                Assert.That(bumper.Force, Is.EqualTo(0f));
+                Assert.That(hold.IsSettling(bumper), Is.False);
+                Assert.That(hold.Count, Is.EqualTo(0));
+
+                // Settled after it: nothing left to let go of, nothing held again.
+                hold.Settled();
+                Assert.That(Keep(hold, bumper, false), Is.EqualTo(JointHold<Joint>.Change.None));
+                Assert.That(bumper.Force, Is.EqualTo(0f));
+            }
+        }
+
+        [Test]
+        public void SomeoneElsesUnbreakableJointIsLeftAlone()
+        {
+            // DeathGuard's driver seat: unbreakable, not known here.
+            var hold = new JointHold<Joint>();
+            var seat = new Joint { Name = "seat", Force = Inf, Torque = Inf };
+            Assert.That(Settle(hold, seat), Is.False);
+            Assert.That(hold.Knows(seat), Is.False);
+            Assert.That(hold.Release((j, force, torque) => Assert.Fail("not ours")), Is.EqualTo(0));
+        }
     }
 }

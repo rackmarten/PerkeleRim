@@ -283,6 +283,7 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
+        // "satsuma tip [degrees]" rolls it onto its side (90) or roof (180) to fall where it stands (for the call's test),
         // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
@@ -299,6 +300,19 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
+            if (what == "tip" || what.StartsWith("tip "))
+            {
+                // Rolled about its length (90 degrees by default: onto its right side; 180 onto its roof) a metre above
+                // where it stands, to fall there (over the bay's pit: into it, as a playtest's load left it), for testing
+                // the call (SatsumaCall). On its side it can roll back onto its wheels as it lands; on its roof it stays.
+                var car = satsuma.Car;
+                if (car == null) { log("satsuma: no Satsuma to tip"); return; }
+                float degrees = 90f;
+                if (what.Length > 4) float.TryParse(what.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out degrees);
+                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -degrees));
+                log($"satsuma: tipped {degrees:0} degrees at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
+                return;
+            }
             if (satsumaParts.Busy && what != "here" && what != "")
             {
                 log($"satsuma: still building, \"satsuma {what}\" not started");  // two at once take the hand and the parts from each other
@@ -353,6 +367,37 @@ namespace PerkeleRim.Game
             satsumaParts.Attach(satsuma.Car);
             var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
             while (steps.MoveNext()) yield return steps.Current;
+        }
+
+        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.SummonClear), unless SatsumaCall
+        // refuses: a build or a load's refit running (both SatsumaParts.Building), on the jack, under the hoist, held on a
+        // stand. Lying on its side it can't be on the jack or under the hoist: those aren't asked. Dry, it comes as long
+        // as it is near (an unstick); further off the fuel rules call it (FuelLink.Call: towed to a pump or refused).
+        void CallSatsuma()
+        {
+            satsuma.Find();
+            var car = satsuma.Car;
+            if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return; }
+            bool onJack = false, underHoist = false;
+            if (!Upright.Rolled(car.up.y)) tools.At(car, satsuma.ParkHalfSize, out onJack, out underHoist);
+            var refusal = SatsumaCall.Check(seated: satsuma.Carries(player), building: satsumaParts.Busy, onJack: onJack,
+                underHoist: underHoist, onStand: satsuma.HeldByOther);
+            if (refusal != SatsumaCall.Refusal.None)
+            {
+                log($"vehicle: not calling the Satsuma: {refusal}");
+                fuel.Flash(SatsumaCall.Line(refusal));
+                return;
+            }
+            var feet = Feet();
+            var who = player;
+            Action come = () =>
+            {
+                if (satsuma.SummonClear(who, feet)) return;
+                log($"vehicle: not calling the Satsuma: {SatsumaCall.Refusal.NoRoom}");
+                fuel.Flash(SatsumaCall.Line(SatsumaCall.Refusal.NoRoom));
+            };
+            if (SatsumaCall.Unstick((car.position - feet).magnitude)) come();
+            else fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
         }
 
         static bool HandHolds()
@@ -552,7 +597,7 @@ namespace PerkeleRim.Game
                 if (InputShim.GetKeyDown(KeyCode.RightBracket)) fuel.Call(van, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Semicolon)) fuel.Call(kekmet, player, Feet());
                 if (InputShim.GetKeyDown(KeyCode.Quote)) fuel.Call(gifu, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Backslash)) fuel.Call(satsuma, player, Feet());
+                if (InputShim.GetKeyDown(KeyCode.Backslash)) CallSatsuma();
             }
             fuel.Update(link, playing, player != null ? Feet() : Vector3.zero, playing ? Driven() : null, vehicles);
             if (playing) beer.Update(player, Feet());  // where the player is in Skyrim, not left behind

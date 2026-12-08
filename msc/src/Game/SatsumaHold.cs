@@ -87,6 +87,47 @@ namespace PerkeleRim.Game
             parts.Add(part);
         }
 
+        // The car was moved or let go and settles (VehicleLink: its call, its ground hold letting go): every joint MSC can
+        // break that hangs a part on it is held unbreakable until Settled (JointHold.Settle), tight or not. MSC breaks a
+        // part with every bolt out at 0, and waking the car shook those off. Keep lets them go once it has settled, and
+        // Saving and the hand-back put MSC's values back as for the bolted ones. Not while MSC's values are back for its
+        // save (saved), nor outside a handover. Returns how many joints are held for it.
+        public static int Settle(Transform car)
+        {
+            if (saved || !DeathGuard.Active || car == null) return 0;
+            int n = 0;
+            foreach (var joint in car.GetComponentsInChildren<Joint>())
+            {
+                var other = joint.connectedBody;
+                if (joint.transform == car || other == null || !other.transform.IsChildOf(car)) continue;  // a tow, the world
+                if (!(joint is HingeJoint) && joint.GetComponent<HingeJoint>() != null) continue;  // a latch (Seen): MSC's
+                bool player = false;
+                for (var t = joint.transform; t != null && t != car && !player; t = t.parent)
+                    player = t.name == "DriverHeadPivot" || t.name == "PLAYER";
+                if (player) continue;
+                Seen(joint);  // a part with bolts: watched from now on
+                if (parts.Find(p => p.Joint == joint) == null)
+                {
+                    known.Add(joint);
+                    parts.Add(new Part { Joint = joint, Name = joint.name });  // no BoltCheck: never tight, held only to settle
+                }
+                float force = joint.breakForce, torque = joint.breakTorque;
+                if (!hold.Settle(joint, ref force, ref torque)) continue;
+                joint.breakForce = force;
+                joint.breakTorque = torque;
+                n++;
+            }
+            return n;
+        }
+
+        // The car has settled (or is held still again): what was held only for that breaks as MSC has it again, at once
+        // (the car has just been put to sleep: let go a frame later, something could have woken it meanwhile).
+        public static void Settled()
+        {
+            hold.Settled();
+            if (DeathGuard.Active) Keep();
+        }
+
         // Every frame while handed over, after MSC's scripts and before the next physics step: MSC sets a part's break
         // force again whenever one of its bolts turns, so the hold goes back on each time.
         public static void Keep()
@@ -124,7 +165,7 @@ namespace PerkeleRim.Game
             if (held.Count > 0)
                 log($"death: the Satsuma's bolted parts held on unbreakable ({held.Count}; MSC's break force/torque, put back later): {string.Join(", ", held.ToArray())}");
             if (letGo.Count > 0)
-                log($"death: the Satsuma's parts with a bolt out break as MSC has them again ({letGo.Count}): {string.Join(", ", letGo.ToArray())}");
+                log($"death: the Satsuma's parts with a bolt out (or held only while it settled) break as MSC has them again ({letGo.Count}): {string.Join(", ", letGo.ToArray())}");
             held.Clear();
             letGo.Clear();
         }

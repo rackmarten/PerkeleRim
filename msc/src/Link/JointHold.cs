@@ -11,6 +11,10 @@ namespace PerkeleRim
     // x 1000 at BoltedYES: a door at 32 breaks at 32000). Skyrim's roads are rougher than MSC's, and a built Satsuma shook its parts off on every
     // bump: a part with every bolt all the way in is held, one with a bolt even partly out keeps MSC's break force
     // and still comes off on a hard hit, as in MSC.
+    //
+    // A second reason to hold one: its car settling after it was moved or let go (Settle, Settled). MSC breaks a part
+    // with every bolt out at 0, so it stays on only while the car sleeps, and waking the car shook it off. One record per
+    // joint whatever the reason, so what goes back is MSC's latest value, once, however the hold ends.
     public sealed class JointHold<T> where T : class
     {
         public const float Unbreakable = 1e30f;  // PhysX keeps Mathf.Infinity as float.MaxValue: a value this high is the hold's
@@ -28,6 +32,7 @@ namespace PerkeleRim
         {
             public float Force, Torque;  // what MSC wants
             public bool Held;
+            public bool Settling;  // held while its car settles (Settle), tight or not
         }
 
         readonly Dictionary<T, Entry> entries = new Dictionary<T, Entry>();
@@ -68,8 +73,37 @@ namespace PerkeleRim
             return true;
         }
 
+        public bool IsSettling(T joint) => joint != null && entries.TryGetValue(joint, out var e) && e.Settling;
+
+        // Holds the joint while its car settles, with force and torque as the joint has them now; sets them to
+        // unbreakable. False, leaving them as they are, for one already unbreakable that isn't known here (someone
+        // else's hold: DeathGuard's driver seat).
+        public bool Settle(T joint, ref float force, ref float torque)
+        {
+            if (joint == null) throw new ArgumentNullException(nameof(joint));
+            if (!entries.TryGetValue(joint, out var e))
+            {
+                if (force >= Unbreakable && torque >= Unbreakable) return false;
+                e = new Entry { Force = force, Torque = torque };
+                entries.Add(joint, e);
+            }
+            if (force < Unbreakable) e.Force = force;
+            if (torque < Unbreakable) e.Torque = torque;
+            e.Settling = true;
+            e.Held = true;
+            force = torque = float.PositiveInfinity;
+            return true;
+        }
+
+        // The car has settled: Keep lets go of each joint held only for that (LetGo, MSC's value back) at its next call.
+        public void Settled()
+        {
+            foreach (var e in entries.Values) e.Settling = false;
+        }
+
         // Once a frame for each joint, with force and torque as the joint has them now; sets them to what the joint
-        // gets. A value under Unbreakable is MSC's (first seen, or set again since): that is what goes back later.
+        // gets: held while tight or settling. A value under Unbreakable is MSC's (first seen, or set again since): that
+        // is what goes back later.
         public Change Keep(T joint, bool tight, ref float force, ref float torque)
         {
             if (joint == null) throw new ArgumentNullException(nameof(joint));
@@ -81,7 +115,7 @@ namespace PerkeleRim
             bool mscSet = force < Unbreakable || torque < Unbreakable;
             if (force < Unbreakable) e.Force = force;
             if (torque < Unbreakable) e.Torque = torque;
-            if (tight)
+            if (tight || e.Settling)
             {
                 var change = !e.Held ? Change.Held : mscSet ? Change.HeldAgain : Change.None;
                 e.Held = true;
