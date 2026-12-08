@@ -151,13 +151,16 @@ namespace PerkeleRim.Game
                 rig = TeimoMoves.Rig.Build(root, nodes, log);
                 yield return "baking Teimo";
                 if (low == float.MaxValue) low = 0f;
-                // Each node at the bone's pose, his feet raised to 0.
-                foreach (var bone in nodes)
+                // Each node at the bone's pose in his skeleton's copy (as baked, his neck and head straightened:
+                // TeimoMoves.Rig), his feet raised to 0. Its piece stays where it was baked on the bone.
+                for (int i = 0; i < nodes.Count; i++)
                 {
-                    var pose = poses[bone];
+                    var bone = nodes[i];
+                    var copy = rig.Bones[i];
+                    var pose = copy != null ? BonePose(rig.Root, copy) : poses[bone];
                     var at = Coords.UnityToSkyrim(Unity(pose.GetColumn(3)));
-                    var q = turns[bone];
-                    model.Nodes.Add(new ModelNodeData { Name = ModelSender.PathBelow(root, bone), Translation = new[] { at.x, at.y, at.z - low }, Rotation = new[] { q.x, q.y, q.z, q.w } });
+                    var q = copy != null ? BoneRotation(rig.Root, copy) : turns[bone];
+                    model.Nodes.Add(new ModelNodeData { Name = RigidSkin.NodeName(ModelSender.PathBelow(root, bone)), Translation = new[] { at.x, at.y, at.z - low }, Rotation = new[] { q.x, q.y, q.z, q.w } });
                 }
                 foreach (var part in parts)
                 {
@@ -230,27 +233,49 @@ namespace PerkeleRim.Game
                 index[v * 4] = w.boneIndex0; index[v * 4 + 1] = w.boneIndex1; index[v * 4 + 2] = w.boneIndex2; index[v * 4 + 3] = w.boneIndex3;
                 weight[v * 4] = w.weight0; weight[v * 4 + 1] = w.weight1; weight[v * 4 + 2] = w.weight2; weight[v * 4 + 3] = w.weight3;
             }
+            var boneIndex = new Dictionary<Transform, int>();
+            for (int i = 0; i < bones.Length; i++)
+                if (bones[i] != null) boneIndex[bones[i]] = i;
+            var parents = new int[bones.Length];  // each bone's nearest bone above it the mesh is bound to
+            for (int i = 0; i < bones.Length; i++)
+            {
+                parents[i] = -1;
+                for (var t = bones[i] != null ? bones[i].parent : null; t != null; t = t.parent)
+                {
+                    int p;
+                    if (boneIndex.TryGetValue(t, out p)) { parents[i] = p; break; }
+                }
+            }
             var perBone = new Dictionary<int, List<int>[]>();
+            int seams = 0, lost = 0;
             for (int sub = 0; sub < mesh.subMeshCount; sub++)
             {
                 var triangles = mesh.GetTriangles(sub);
-                var owner = RigidSkin.TriangleBones(triangles, index, weight, bones.Length);
-                for (int t = 0; t < owner.Length; t++)
+                var owners = RigidSkin.TrianglePieces(triangles, index, weight, bones.Length, parents);
+                for (int t = 0; t < owners.Length; t++)
                 {
-                    int b = owner[t];
-                    if (b < 0 || bones[b] == null) continue;
-                    List<int>[] lists;
-                    if (!perBone.TryGetValue(b, out lists))
+                    bool placed = false;
+                    foreach (int b in owners[t])
                     {
-                        lists = new List<int>[mesh.subMeshCount];
-                        for (int k = 0; k < lists.Length; k++) lists[k] = new List<int>();
-                        perBone[b] = lists;
+                        if (bones[b] == null) continue;
+                        List<int>[] lists;
+                        if (!perBone.TryGetValue(b, out lists))
+                        {
+                            lists = new List<int>[mesh.subMeshCount];
+                            for (int k = 0; k < lists.Length; k++) lists[k] = new List<int>();
+                            perBone[b] = lists;
+                        }
+                        lists[sub].Add(triangles[t * 3]);
+                        lists[sub].Add(triangles[t * 3 + 1]);
+                        lists[sub].Add(triangles[t * 3 + 2]);
+                        if (placed) seams++;
+                        placed = true;
                     }
-                    lists[sub].Add(triangles[t * 3]);
-                    lists[sub].Add(triangles[t * 3 + 1]);
-                    lists[sub].Add(triangles[t * 3 + 2]);
+                    if (!placed) lost++;
                 }
             }
+            if (lost > 0 || seams > 0)
+                log($"teimo: {r.name} cut in pieces: {seams} seam triangles in a second piece, {lost} with no bone left out");
             var vertices = mesh.vertices;
             var normals = mesh.normals;
             var uv = mesh.uv;

@@ -450,7 +450,9 @@ namespace PerkeleRim::TestKit
                 { "bounty", static_cast<double>(s.bounty) }, { "shorts", static_cast<double>(s.shorts) }, { "money", s.money },
                 { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) },
                 { "hits", static_cast<double>(s.hits) }, { "fighting", s.fighting }, { "faceNpc", static_cast<double>(s.faceNpc) },
-                { "poses", static_cast<double>(s.poses) }, { "moved", static_cast<double>(s.moved) } };
+                { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
+                { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
+                { "lookBones", static_cast<double>(s.lookBones) } };
         }
 
         // A line for MSC's spike commands (msc/src/Spike/SpikeHost.cs: drunk 2, lightson 1, time 6, ...) over the link.
