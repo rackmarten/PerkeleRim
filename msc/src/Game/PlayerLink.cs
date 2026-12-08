@@ -901,6 +901,7 @@ namespace PerkeleRim.Game
                 go = new GameObject(mesh.name);
                 go.transform.parent = IslandRoot();
                 chunks[chunk.Key] = go;
+                chunkChanges++;
             }
             var collider = go.GetComponent<MeshCollider>();
             if (collider == null) collider = go.AddComponent<MeshCollider>();
@@ -940,6 +941,7 @@ namespace PerkeleRim.Game
         {
             foreach (var go in chunks.Values) DestroyChunk(go);
             chunks.Clear();
+            chunkChanges++;
         }
 
         // Destroy only happens at the end of the frame, so take the chunk out of the island (and
@@ -1186,6 +1188,7 @@ namespace PerkeleRim.Game
             {
                 DestroyChunk(chunks[key]);
                 chunks.Remove(key);
+                chunkChanges++;
             }
             if (drop.Count == 0) return;
             log($"player: dropped {drop.Count} far chunks, {chunks.Count} left around ({cx},{cy})");
@@ -1251,21 +1254,47 @@ namespace PerkeleRim.Game
         }
 
         // Heights of every upward-facing island surface within GroundSearch above or below p, top
-        // first. A chunk holds the land and the statics in one collider, and RaycastAll reports one
-        // hit per collider, so this casts again from just below each hit.
+        // first. Cast at the island's own chunks only (Collider.Raycast, each chunk whose bounds hold p:
+        // a static's triangle goes to the chunk of its middle and can reach chunks away, a bridge's deck or
+        // a cliff), again from just below each hit, since a chunk holds the land and the statics in one
+        // collider. A cast through the whole scene went on from just below whatever it met first: a tool
+        // stood a few centimetres into the garage's floor, or the Satsuma's collider over it, left the next
+        // cast starting under the floor, and the garage board set the floor jack on the terrain 1.5 m below.
         readonly List<float> surfaces = new List<float>();
+        readonly List<MeshCollider> chunkColliders = new List<MeshCollider>();
+        int chunkCollidersFor = -1;  // chunkChanges when chunkColliders was filled
+        int chunkChanges;
         List<float> IslandSurfaces(Vector3 p)
         {
             surfaces.Clear();
             if (islandObject == null) return surfaces;
-            var from = p + Vector3.up * GroundSearch;
-            float bottom = p.y - GroundSearch;
-            RaycastHit hit;
-            for (int i = 0; i < 32 && from.y > bottom && Physics.Raycast(from, Vector3.down, out hit, from.y - bottom); i++)
+            if (chunkCollidersFor != chunkChanges)
             {
-                if (hit.collider.transform.parent == islandObject.transform) surfaces.Add(hit.point.y);
-                from = hit.point + Vector3.down * 0.01f;
+                chunkColliders.Clear();
+                foreach (var kv in chunks)
+                {
+                    var c = kv.Value != null ? kv.Value.GetComponent<MeshCollider>() : null;
+                    if (c != null) chunkColliders.Add(c);
+                }
+                chunkCollidersFor = chunkChanges;
             }
+            float top = p.y + GroundSearch, bottom = p.y - GroundSearch;
+            for (int n = 0; n < chunkColliders.Count; n++)
+            {
+                var collider = chunkColliders[n];
+                if (collider == null || !collider.enabled) continue;
+                var b = collider.bounds;
+                if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z) continue;
+                var from = new Vector3(p.x, top, p.z);
+                RaycastHit hit;
+                for (int i = 0; i < 32 && from.y > bottom && collider.Raycast(new Ray(from, Vector3.down), out hit, from.y - bottom); i++)
+                {
+                    surfaces.Add(hit.point.y);
+                    from = hit.point + Vector3.down * 0.01f;
+                }
+            }
+            surfaces.Sort();
+            surfaces.Reverse();  // top first
             return surfaces;
         }
 

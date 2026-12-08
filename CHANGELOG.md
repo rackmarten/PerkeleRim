@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The garage board no longer sometimes puts the floor jack (or another tool) on the ground under the garage's floor, out of reach. Looking for the floor under it, My Summer Car's side could take the floor jack itself, or the Satsuma over it, for the floor and find only the ground 1.5 m below.
 - Inside the Satsuma, what My Summer Car moves now moves in Skyrim too: the dashboard's knobs turn, the handbrake lever comes up when you pull it, and the needles of the speedometer and the fuel and temperature gauges move. Each starts moving in Skyrim the first time it moves in My Summer Car. The fan belt (and the struts and halfshafts), which My Summer Car draws bending, is drawn too instead of missing. The headlights light in Skyrim as soon as My Summer Car's do: like there, they need a bulb in each (Teimo sells them).
 - The Satsuma's doors open and close again while Kumpo drives in Skyrim. Holding the bolted parts on the car (so a hit doesn't knock them off) also held the joints My Summer Car uses to latch a door shut or wide open, so a door once opened never closed.
 - Turning the Satsuma's key no longer leaves Kumpo stuck at the ignition, cranking with its prompt up, when My Summer Car missed the mouse button being let go (after a hit, or with Skyrim out of focus). When My Summer Car waits for the button to be let go and misses it, it now carries on as if it had seen it.

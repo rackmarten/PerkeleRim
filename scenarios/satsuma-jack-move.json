@@ -4,8 +4,8 @@
 // with Kumpo until a click lets go of it. Here: Kumpo lies down at the jack where the bay stands it, a left click on its
 // body (`look floor jack(itemx)$`, MSC naming it "floor jack" under the crosshair) takes it (`pr.tool` held, its lift
 // still down), he crawls 2 s with it and lets go with a left click at the sky, where nothing has a prompt (PerkeleRim's
-// punch used to take that click: a held tool didn't count as busy hands). Then the jack, rolled under the front left
-// corner (`jack fl 0.1`), lifts the car with 26 pumps on its handle, a right click lets it down, and it counts as all
+// punch used to take that click: a held tool didn't count as busy hands). Then the car is set down over its pit again
+// and the jack, rolled under the front left corner (`jack fl 0.1`), lifts the car with 26 pumps on its handle, a right click lets it down, and it counts as all
 // the way down (`raised` false and its lift at 0: MSC's last few millimetres on the way down now reach Skyrim), so it is
 // taken again, lying down, and moved away from the car. Each grab and let-go checks the lift stayed down (no pump).
 // Starts as satsuma-jack-hoist.json does (Kumpo by the bed, the car stripped and set over its pit, then built by
@@ -61,14 +61,18 @@
     {"cmd": "wait", "seconds": 1.2},
     {"label": "a left click lets go of it (MSC's, not a punch)", "cmd": "pr.key", "key": 323},
     {"cmd": "wait", "seconds": 0.8},
-    {"label": "let go, its lift still down", "cmd": "pr.tool", "name": "jack", "expect": ["held == false", "raised == false", "lift < 0.002"]},
+    {"label": "let go, its lift still down; where it lies remembered", "cmd": "pr.tool", "name": "jack", "mark": 1, "expect": ["held == false", "raised == false", "lift < 0.002"]},
     {"cmd": "pr.send", "line": "aim stop"},
     {"label": "standing again (Ctrl: from prone, up)", "cmd": "pr.key", "key": 306},
     {"cmd": "wait", "seconds": 0.6},
 
-    // Under the car, a corner lifted and let all the way down.
+    // Under the car, a corner lifted and let all the way down. The car set down over its pit again first: the crawl with
+    // the jack can leave it pushed off its spot, and `jack fl` then refuses (its lift pad would stand over the pit).
+    {"label": "the vehicles home: the Satsuma set down over its pit again", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
     {"label": "the floor jack rolled under the front left corner, its handle out to the side (a test can't steer the hand's drag)", "cmd": "pr.send", "line": "jack fl 0.1"},
     {"cmd": "wait", "seconds": 1.5},
+    {"label": "under the car now, away from where it was let go (cmd: jack: in MSC's spike log says why not)", "cmd": "pr.tool", "name": "jack", "expect": ["moved > 70", "raised == false"]},
     {"label": "Kumpo at its handle", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger"},
     {"cmd": "wait", "seconds": 1.5},
     {"label": "MSC's hand over the handle", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4},
