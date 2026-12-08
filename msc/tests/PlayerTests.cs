@@ -117,6 +117,59 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void AStateSkyrimStoppedSendingHoldsNothing()
+        {
+            var f = new InputFrame();
+            var s = State(0, 0);
+            s.frame = 7;
+            s.SetKey(323, true);  // the left button, turning the Satsuma's key
+            s.vertical = 1f;
+            f.Update(ref s, 10f);
+            Assert.That(f.Keys, Does.Contain(323));
+            f.Update(ref s, 10f + InputFrame.StaleAfter * 0.9f);  // a slow Skyrim frame: still held
+            Assert.That(f.Keys, Does.Contain(323));
+            Assert.That(f.Stale, Is.False);
+            f.Update(ref s, 10f + InputFrame.StaleAfter + 0.1f);  // Skyrim out of focus: the same state on and on
+            Assert.That(f.Stale, Is.True);
+            Assert.That(f.Keys, Is.Empty);
+            Assert.That(f.Vertical, Is.EqualTo(0f));
+            Assert.That(f.OwnsPlayer, Is.True);  // MSC keeps the player
+            s.frame = 8;  // Skyrim runs again, the button still down (the click on its window): not a new press
+            s.SetKey(87, true);  // W, pressed at the same time
+            f.Update(ref s, 70f);
+            Assert.That(f.Stale, Is.False);
+            Assert.That(f.Keys, Does.Not.Contain(323));
+            Assert.That(f.Keys, Does.Not.Contain(87));
+            Assert.That(f.Vertical, Is.EqualTo(1f));
+            s.frame = 9;  // the button let go, W still down: W stays let go too
+            s.SetKey(323, false);
+            f.Update(ref s, 70.02f);
+            Assert.That(f.Keys, Is.Empty);
+            s.frame = 10;  // pressed again: held
+            s.SetKey(323, true);
+            s.SetKey(87, false);
+            f.Update(ref s, 70.04f);
+            Assert.That(f.Keys, Is.EquivalentTo(new[] { 323 }));
+        }
+
+        [Test]
+        public void ResetForgetsAStaleState()
+        {
+            var f = new InputFrame();
+            var s = State(0, 0);
+            s.frame = 3;
+            s.SetKey(323, true);
+            f.Update(ref s, 1f);
+            f.Update(ref s, 1f + InputFrame.StaleAfter + 0.1f);
+            Assert.That(f.Stale, Is.True);
+            f.Reset();
+            Assert.That(f.Stale, Is.False);
+            f.Update(ref s, 5f);  // seeds again: the same frame isn't stale on its first sight
+            Assert.That(f.Stale, Is.False);
+            Assert.That(f.Keys, Does.Contain(323));
+        }
+
+        [Test]
         public void ResetSeedsAgain()
         {
             var f = new InputFrame();

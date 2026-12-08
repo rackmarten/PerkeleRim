@@ -1,0 +1,130 @@
+// The built Satsuma's driver door, its key and the bay's tools while Skyrim has handed Kumpo to MSC. In a playtest the
+// driver's door stopped closing, then MSC's IGNITION prompt stayed up whatever Kumpo looked at (the key still cranking),
+// and nothing else answered a click.
+// The door: MSC's Use FSM on it adds a FixedJoint to keep it shut or wide open, and closing it pushes it (torque -150)
+// until the open one (break torque 140) breaks. SatsumaHold held every joint of a bolted part unbreakable, the door's
+// locks too, so the push never broke the open lock and the door stayed open (MSC's log: "held on unbreakable ... door
+// left(Clone) inf/140"). Its locks are MSC's now. Here it is opened and closed from the driver's seat three times, once
+// more after the car is dropped 0.4 m (a hit), each time measured by how far the door turned from where it was shut
+// (pr.pose Door_Left).
+// The key: MSC's IgnitionSatsuma :: UseNew cranks in "Motor starting" until the left button is let go, with no look at
+// the key, and its prompt stays up meanwhile; a missed release left it there for good. Skyrim out of focus sends no
+// input, and MSC kept the last state's held keys (InputFrame now lets go after 0.5 s; its unit tests cover that), and a
+// state that misses its release gets it (ReleaseGuard). Here the key is turned and held, then held again with its FSM
+// switched off while the button is let go (`fsmoff`: it misses the release), and the prompt has to go when Kumpo looks
+// at the door (MSC's log: "input: ... still in Motor starting after its button was let go").
+// Then out of the car: the floor jack pumped up and let down, and the engine hoist's handle shows MSC's prompt.
+// Needs a fresh session (the Satsuma stays built); about 12 min, most of it the build.
+{
+  "name": "satsuma-door-input",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "the driver's door bolted on", "cmd": "pr.part", "name": "Door_Left", "expect": ["installed == true", "bolted == true"] },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "the door shut, marked", "cmd": "pr.pose", "name": "Door_Left", "mark": true, "expect": ["attached == true"] },
+    { "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true"] },
+
+    // Three times open and shut from the seat: the button held on the door swings it (MSC pushes while it is down).
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "1: MSC's hand on the door", "cmd": "pr.lookat", "expect": ["hand == true"] },
+    { "label": "1: held, it swings open", "cmd": "pr.key", "key": 323, "seconds": 1 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "1: open", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned > 40"] },
+    { "label": "1: the door open", "cmd": "screenshot", "name": "door-open", "hud": true },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "1: held again, it swings shut", "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "1: shut", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned < 10"] },
+    { "label": "1: the door shut", "cmd": "screenshot", "name": "door-shut", "hud": true },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "2: open", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned > 40"] },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "2: shut", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned < 10"] },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "3: open", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned > 40"] },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "3: shut", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned < 10"] },
+
+    // The key: a click turns it on, a hold cranks; looking away after, the prompt goes.
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the key", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "looking at the door, the key's prompt is gone", "cmd": "pr.lookat", "expect": ["text != IGNITION", "hand == true"] },
+
+    // The release missed: the key held to crank, its FSM switched off while the button is let go.
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "fsmoff 1 1.5 IgnitionSatsuma UseNew" },
+    { "label": "held to crank, the key's FSM off from 1 s to 2.5 s (it misses the release at 1.5 s)", "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "the missed release made up for: the key's prompt is gone", "cmd": "pr.lookat", "expect": ["text != IGNITION", "hand == true"] },
+    { "label": "the prompt after the missed release", "cmd": "screenshot", "name": "after-missed-release", "hud": true },
+
+    // A hit: the car lifted 0.4 m and dropped, Kumpo in it. Then the door once more, and the key's prompt.
+    { "cmd": "pr.send", "line": "freeze SATSUMA 0.4" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "dropped 0.4 m", "cmd": "pr.send", "line": "freeze SATSUMA off" },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "after the hit, still at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true"] },
+    { "cmd": "pr.pose", "name": "Door_Left", "mark": true },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "after the hit: open", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned > 40"] },
+    { "cmd": "pr.send", "line": "gaze door left(Clone)$" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.key", "key": 323, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "after the hit: shut", "cmd": "pr.pose", "name": "Door_Left", "expect": ["partTurned < 10"] },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "after the hit: MSC's prompt on the key", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+
+    // Out of the car (Return), to the bay's tools.
+    { "label": "Return gets him out", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "out of the car", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == false"] },
+    { "label": "Kumpo at the floor jack's handle", "cmd": "pr.send", "line": "look floor jack(itemx) Trigger" },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "MSC's hand on it", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4 },
+    { "label": "a left click pumps it up", "cmd": "pr.key", "key": 323 },
+    { "label": "the jack up", "cmd": "wait", "until": "raised == true", "for": "pr.tool jack", "timeout": 5 },
+    { "label": "a right click lets it down", "cmd": "pr.key", "key": 324 },
+    { "label": "the jack down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6 },
+    { "label": "Kumpo at the engine hoist's handle", "cmd": "pr.send", "line": "look motor hoist(itemx) Pump Trigger" },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "MSC's prompt on it", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4 },
+    { "cmd": "pr.lookat", "expect": ["text contains HOIST"] },
+    { "label": "the hoist's handle", "cmd": "screenshot", "name": "hoist-handle", "hud": true },
+    { "cmd": "pr.send", "line": "aim stop" }
+  ]
+}

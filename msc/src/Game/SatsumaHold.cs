@@ -9,7 +9,8 @@ namespace PerkeleRim.Game
     // seats). Skyrim's roads are rougher than MSC's, and a built Satsuma shook its parts off on every bump: a part
     // whose bolts are all the way in has its joint held unbreakable (JointHold, which also decides "all the way in"),
     // one with a bolt even partly out keeps the break force MSC set from its bolts and still comes off on a hard hit.
-    // Crashes no longer knock a bolted part off. MSC's break forces go back on as Skyrim takes the player back, and
+    // Crashes no longer knock a bolted part off. A hinged part's locks (the FixedJoints its Use FSM adds to keep a door
+    // shut or open) are MSC's own and never held: its hinge is what hangs it on the car. MSC's break forces go back on as Skyrim takes the player back, and
     // before MSC saves (its SAVEGAME event), so its save is as MSC would have it.
     public static class SatsumaHold
     {
@@ -57,6 +58,10 @@ namespace PerkeleRim.Game
             if (saved || joint == null || known.Contains(joint)) return;
             var root = joint.transform.root;
             if (root.name != SatsumaModel.ObjectName || joint.transform == root) return;
+            // A lock, not a mount: a hinged part (a door, the bootlid) hangs on its HingeJoint, and its Use FSM adds a
+            // FixedJoint to hold it shut or wide open. Closing a door pushes it until the open lock (torque 140) breaks,
+            // so a held one kept the door from closing for good; opening destroys the shut one. They stay MSC's.
+            if (!(joint is HingeJoint) && joint.GetComponent<HingeJoint>() != null) return;
             known.Add(joint);
             // The part the joint hangs: the nearest object at or above it with a BoltCheck, unless an object with a
             // Removal FSM (a part with no bolts of its own) comes first. Not the driver's seat, DeathGuard's own
