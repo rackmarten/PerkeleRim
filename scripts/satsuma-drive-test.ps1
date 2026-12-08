@@ -18,7 +18,7 @@
     save it plays. The session is stopped at the end (-Keep leaves it up).
     Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
     creep's wheels are missing or one left the ground, it stopped on the road with the throttle on, or the hand-back
-    didn't undo the tune; 2 Skyrim crashed, exited or hung.
+    didn't put the axles, the low colliders and the body collider back as MSC had them or the car moved after it; 2 Skyrim crashed, exited or hung.
 .EXAMPLE
     scripts/satsuma-drive-test.ps1
     scripts/satsuma-drive-test.ps1 -Build -Keep
@@ -83,9 +83,33 @@ try {
     $touches | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" }
     $stops = @($road | Select-String -Pattern 'autodrive: stopped on the way')
     foreach ($s in $stops) { $failed += "On the road it stopped with the throttle on: $($s.Line)" }
-    $restored = $ran | Select-String -Pattern 'vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them' | Select-Object -First 1
-    if ($restored) { Write-Host $restored.Line }
-    else { $failed += "MSC logged no Satsuma put back as it has it when Skyrim took Kumpo (vehicle tune: Satsuma Skyrim has the player: ...)." }
+    # The hand-back (Skyrim takes Kumpo): every axle back as MSC had it before the tune (the tune's "was" values), the
+    # low colliders meeting the island again, the body collider's bottom back, and the depenetration cap held 2 s with
+    # the car standing still before MSC's comes back.
+    $back = $ran | Select-String -Pattern 'vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them[^:]*:( axle .*)$' | Select-Object -First 1
+    # The tune before it, in the whole log: the first comes a second after the session's own handover, before this run's
+    # lines (and MSC tunes it again once it has Kumpo back). Its "was" lists the front and rear axles, as the Satsuma
+    # has; a value MSC changed while handed over (the back line then says so) would differ, and the scenario changes none.
+    $was = @(Get-Content $mscLog -ErrorAction SilentlyContinue) | Select-String -Pattern 'vehicle tune: Satsuma mass .* was( axle .*)$' |
+        Where-Object { $back -and $_.LineNumber -lt $from + $back.LineNumber } | Select-Object -Last 1
+    if (-not $back) { $failed += "MSC logged no Satsuma put back as it has it when Skyrim took Kumpo (vehicle tune: Satsuma Skyrim has the player: suspension, ...)." }
+    elseif (-not $was) { $failed += "MSC logged no Satsuma axles from before its tune (vehicle tune: Satsuma mass ... was axle ...)." }
+    else {
+        Write-Host $back.Line
+        $before = $was.Matches[0].Groups[1].Value.Trim(); $after = $back.Matches[0].Groups[1].Value.Trim()
+        if ($before -ne $after) { $failed += "The hand-back left the axles otherwise than MSC had them: before the tune '$before', back '$after'." }
+    }
+    foreach ($want in @('Skyrim has the player: its \d+ low colliders meet the island again', 'Skyrim has the player: \d+ collider bottoms back as MSC has them')) {
+        $line = $ran | Select-String -Pattern "vehicle tune: Satsuma $want" | Select-Object -First 1
+        if ($line) { Write-Host $line.Line } else { $failed += "MSC logged no 'vehicle tune: Satsuma $want' at the hand-back." }
+    }
+    $held = $ran | Select-String -Pattern 'vehicle tune: Satsuma depenetration back as MSC has it .* went ([\d.]+) m/s at most .* and ([\d.]+) m/s in the' | Select-Object -First 1
+    if (-not $held) { $failed += "MSC logged no Satsuma depenetration back after the hand-back's hold (vehicle tune: Satsuma depenetration back as MSC has it ...)." }
+    else {
+        Write-Host $held.Line
+        $speeds = $held.Matches[0].Groups[1..2] | ForEach-Object { [double]::Parse($_.Value, [cultureinfo]::InvariantCulture) }
+        if (($speeds | Measure-Object -Maximum).Maximum -gt 2) { $failed += "After the hand-back the Satsuma moved: $($held.Line)" }
+    }
     foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
     if ($failed -and $code -eq 0) { $code = 1 }
     $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$Scenario" -ErrorAction SilentlyContinue |

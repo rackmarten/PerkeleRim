@@ -21,6 +21,8 @@
   "name": "satsuma-riverwood",
   "steps": [
     { "cmd": "wait", "seconds": 15 },
+    // The touch log (what of the car touches the ground, once a second while ridden; satsuma-drive-test.ps1 prints it).
+    { "cmd": "pr.send", "line": "tune touches on" },
     { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
     // Over its pit: SatsumaBay's BodyX, BodyY from the bay marker (14505, -15920) at 46.7 degrees.
     { "label": "the Satsuma is over its pit", "cmd": "pr.vehicle", "vehicle": "satsuma",
@@ -230,7 +232,8 @@
     // without "vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them" in MSC's log.
     // Then MSC has him again, as the other scenarios expect.
     { "label": "Skyrim takes Kumpo: the Satsuma's tune undone", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "wait", "seconds": 3 },
+    // The depenetration cap held 2 s, then the car watched a second with MSC's (the log line the script reads).
+    { "cmd": "wait", "seconds": 5 },
     { "label": "MSC has Kumpo again", "cmd": "pr.msc", "on": true, "expect": ["msc == true"], "timeout": 120 },
     { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
     { "cmd": "scene", "presets": "restore" }
