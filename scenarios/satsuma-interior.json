@@ -62,11 +62,11 @@
     { "label": "MSC's prompt on the lever", "cmd": "pr.lookat" },
     { "label": "pulled up", "cmd": "pr.key", "key": 323, "seconds": 1.5 },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "the lever up between the seats, from above", "cmd": "screenshot", "name": "lever-up", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=20 pitch=70 height=25" },
+    { "label": "the lever up between the seats, side on from low on the passenger's side", "cmd": "screenshot", "name": "lever-up", "camera": "orbit pr.vehicle:satsuma yaw=270 distance=12 pitch=5 height=-10 near=1" },
     { "label": "the handbrake's lever is a moving piece now, marked", "cmd": "pr.pose", "name": "Handbrake", "mark": true },
     { "label": "let down", "cmd": "pr.key", "key": 324, "seconds": 1.5 },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "the lever down", "cmd": "screenshot", "name": "lever-down", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=20 pitch=70 height=25" },
+    { "label": "the lever down", "cmd": "screenshot", "name": "lever-down", "camera": "orbit pr.vehicle:satsuma yaw=270 distance=12 pitch=5 height=-10 near=1" },
     { "label": "the lever turned in Skyrim with MSC's", "cmd": "pr.pose", "name": "Handbrake", "expect": ["turnedMax > 5", "allMatch == true"] },
 
     // The engine on, as satsuma-drive.json starts it: the choke a third out, the key held to crank, the choke back in.
@@ -89,8 +89,9 @@
     { "cmd": "wait", "seconds": 3 },
     // The speedometer's needle: a few metres of the creep out of the garage make it a moving piece, stopped (the needle
     // back at 0) the dashboard is marked, then on again at a creep it has to turn in Skyrim with MSC's.
+    // Stopped short of the first waypoint, inside the hall: past it, the second start turns back for it.
     { "cmd": "pr.send", "line": "autodrive 14891 -15163 15550 -14543 16201 -13929 16784 -13380 kmh=8 creep reach=3" },
-    { "cmd": "wait", "seconds": 8 },
+    { "cmd": "wait", "seconds": 4 },
     { "cmd": "pr.send", "line": "autodrive off" },
     { "cmd": "wait", "seconds": 4 },
     { "label": "stopped, the dashboard's pieces marked (the knobs and needles that moved so far)", "cmd": "pr.pose", "name": "DashboardMeters", "mark": true },
