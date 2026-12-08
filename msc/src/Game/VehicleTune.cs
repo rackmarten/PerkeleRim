@@ -75,7 +75,7 @@ namespace PerkeleRim.Game
         // so a hump meets the wheels first. MSC's suspension, grip and weight stay: a stiffer, longer suspension (1.15x
         // to 1.4x the spring, 1.3x to 1.5x the travel, with the progressive springs) had it bouncing with a front wheel
         // in the air and stuck on a hump of the road north of Whiterun's signpost that MSC's own suspension drives over.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.5f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true };
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.3f, Travel = 1.5f, BottomLift = 0.25f, Grip = 1.5f, SideGrip = 1.2f, Cushion = 1f, WhilePlaying = true, ClearParts = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
