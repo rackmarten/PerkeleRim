@@ -9,7 +9,7 @@
 // (pr.pose Door_Left).
 // The key: MSC's IgnitionSatsuma :: UseNew cranks in "Motor starting" until the left button is let go, with no look at
 // the key, and its prompt stays up meanwhile; a missed release left it there for good. Skyrim out of focus sends no
-// input, and MSC kept the last state's held keys (InputFrame now lets go after 0.5 s; its unit tests cover that), and a
+// input, and MSC kept the last state's held keys (InputFrame now lets go after 1.5 s, not while Skyrim is paused; its unit tests cover that), and a
 // state that misses its release gets it (ReleaseGuard). Here the key is turned and held, then held again with its FSM
 // switched off while the button is let go (`fsmoff`, which keeps it in its state: it misses the release; spike log
 // "fsmoff: ... off in Motor starting"), and the prompt has to go when Kumpo looks at the door (MSC's log: "input: ...

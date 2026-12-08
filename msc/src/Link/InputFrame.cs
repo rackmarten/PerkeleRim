@@ -9,19 +9,22 @@ namespace PerkeleRim
     // Skyrim publishes a new state every frame it runs. Out of focus it stops running, and the last
     // state stays in the link with whatever was held then (the left button turning the Satsuma's key
     // kept the starter cranking and MSC's prompt up for good): a state that hasn't changed for
-    // StaleAfter seconds counts as nothing held until Skyrim sends again. A key still down when it does
-    // (the click that brings Skyrim's window back) stays let go until it comes up: MSC saw it released,
-    // and a new press it never made would punch or use what's under the crosshair.
+    // StaleAfter seconds counts as nothing held until Skyrim sends again. Not while it says it's paused:
+    // a menu (Escape, the map, MSC's options on F1) stops its frames too, and publishes only on input.
+    // A mouse button still down when Skyrim sends again (the click that brings its window back) stays
+    // let go until it comes up: MSC saw it released, and a new press it never made would punch or use
+    // what's under the crosshair. Keys come back at once (W held through a long hitch drives on).
     public sealed class InputFrame
     {
-        public const float StaleAfter = 0.5f;
+        public const float StaleAfter = 1.5f;
 
         bool seeded;
         double lastMouseX, lastMouseY, lastMouseWheel;
         bool haveFrame;
         uint lastFrame;
         float frameAt;
-        readonly List<int> heldOver = new List<int>();  // down when the stale state ended: ignored until up
+        readonly List<int> heldOver = new List<int>();  // mouse buttons down when the stale state ended: ignored until up
+        const int FirstMouse = 323, LastMouse = 329;     // Unity's KeyCode.Mouse0..Mouse6
 
         public bool OwnsPlayer { get; private set; }
         public bool Paused { get; private set; }  // a Skyrim menu pauses the game (only while OwnsPlayer)
@@ -67,7 +70,7 @@ namespace PerkeleRim
             lastMouseWheel = s.mouseWheel;
             seeded = true;
             bool wasStale = Stale;
-            Stale = OwnsPlayer && now - frameAt > StaleAfter;
+            Stale = OwnsPlayer && !Paused && now - frameAt > StaleAfter;
             Horizontal = Stale ? 0f : s.horizontal;
             Vertical = Stale ? 0f : s.vertical;
             ScreenWidth = s.screenWidth;
@@ -76,7 +79,7 @@ namespace PerkeleRim
             Keys.Clear();
             if (Stale) { heldOver.Clear(); return; }
             if (wasStale)
-                for (int i = 0; i < 512; i++)
+                for (int i = FirstMouse; i <= LastMouse; i++)
                     if (s.IsKeyDown(i)) heldOver.Add(i);
             for (int i = heldOver.Count - 1; i >= 0; i--)
                 if (!s.IsKeyDown(heldOver[i])) heldOver.RemoveAt(i);
