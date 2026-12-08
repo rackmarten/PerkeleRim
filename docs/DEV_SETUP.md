@@ -111,7 +111,7 @@ scripts/hit-test.ps1               # unattended combat check in a test session, 
 scripts/hitbox-test.ps1            # the van's hitbox with nobody at the keys, in a test session
 scripts/model-read-test.ps1        # MSC's worst frame while it reads and sends its models, and the vehicles pictured, in a test session
 scripts/satsuma-test.ps1           # the Satsuma bare and half built, pictured in both games, in a test session
-scripts/satsuma-drive-test.ps1     # the built Satsuma crept out of the garage and driven along the road and to Riverwood, in a test session
+scripts/satsuma-drive-test.ps1     # the built Satsuma crept out of the garage and driven along the road, in a test session (-Scenario satsuma-riverwood: on to Riverwood and back)
 scripts/voice-picker.ps1           # page for listening to MSC's voice lines by group and copying which one you mean (offline); see section 5
 ```
 

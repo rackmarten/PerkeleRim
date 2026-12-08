@@ -8,17 +8,24 @@
     and its peak roadTorqueImpulse) and prints them. On a flat floor and ramp no wheel leaves the ground at a creep; one
     dropping into a crack between floor tiles (MSC's collision island had one about 1 wide at every seam) or off a lip
     does. The torque peaks are for reading only: at full throttle they are mostly the wheel's own drive (12 and more
-    setting off in first on a flat floor). Results in out/<time>-satsuma-drive/, with MSC's log of the run (msc.log).
+    setting off in first on a flat floor). On the road it fails a stop with the throttle on ("autodrive: stopped on the
+    way"), and at the end it wants the tune undone when Skyrim takes Kumpo back ("Skyrim has the player: suspension, grip
+    and brakes back as MSC has them"). -Scenario satsuma-riverwood drives on to Riverwood and back instead
+    (scenarios/satsuma-riverwood.json), which doesn't pass every time yet. Results in out/<time>-<scenario>/, with MSC's
+    log of the run (msc.log).
     The session plays a copy of the starter My Summer Car save (launcher/saves/MSC, PERKELERIM_MSC_SAVE unless already
     set), never your own: a test session of yours already up is stopped first, since a running one is reused whatever
     save it plays. The session is stopped at the end (-Keep leaves it up).
     Exit code: 0 passed, the scenario and no wheel off the ground creeping out (-MaxOffFrames); 1 a step failed, the
-    creep's wheels are missing or one left the ground; 2 Skyrim crashed, exited or hung.
+    creep's wheels are missing or one left the ground, it stopped on the road with the throttle on, or the hand-back
+    didn't undo the tune; 2 Skyrim crashed, exited or hung.
 .EXAMPLE
     scripts/satsuma-drive-test.ps1
     scripts/satsuma-drive-test.ps1 -Build -Keep
+    scripts/satsuma-drive-test.ps1 -Scenario satsuma-riverwood -TimeoutSeconds 2700
 #>
 param(
+    [ValidateSet('satsuma-drive', 'satsuma-riverwood')] [string] $Scenario = 'satsuma-drive',
     [switch] $Build,
     [int] $MaxOffFrames = 0,  # frames a wheel may be off the ground creeping out
     [int] $TimeoutSeconds = 1800,  # building the Satsuma whole takes most of it
@@ -29,7 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/common.ps1"
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
-$file = Join-Path $RepoRoot 'scenarios/satsuma-drive.json'
+$file = Join-Path $RepoRoot "scenarios/$Scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 
 $ownSave = -not $env:PERKELERIM_MSC_SAVE
@@ -76,9 +83,12 @@ try {
     $touches | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" }
     $stops = @($road | Select-String -Pattern 'autodrive: stopped on the way')
     foreach ($s in $stops) { $failed += "On the road it stopped with the throttle on: $($s.Line)" }
+    $restored = $ran | Select-String -Pattern 'vehicle tune: Satsuma Skyrim has the player: suspension, grip and brakes back as MSC has them' | Select-Object -First 1
+    if ($restored) { Write-Host $restored.Line }
+    else { $failed += "MSC logged no Satsuma put back as it has it when Skyrim took Kumpo (vehicle tune: Satsuma Skyrim has the player: ...)." }
     foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
     if ($failed -and $code -eq 0) { $code = 1 }
-    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma-drive' -ErrorAction SilentlyContinue |
+    $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$Scenario" -ErrorAction SilentlyContinue |
         Where-Object CreationTime -GE $ranAt.AddSeconds(-1) | Sort-Object CreationTime | Select-Object -Last 1
     if ($run -and (Test-Path $mscLog)) { Copy-Item -Force $mscLog (Join-Path $run.FullName 'msc.log') }  # MSC rewrites it at its next start
     if ($run) { Write-Host "Results and pictures: $($run.FullName)" }
