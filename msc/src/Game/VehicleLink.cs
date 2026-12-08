@@ -581,7 +581,7 @@ namespace PerkeleRim.Game
             }
             Hold(false);
             away = false;
-            HoldParts("called");
+            Settle("called");
             MoveTo(found.Value, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it, so its drawn bottom can be measured
             float bottom;
             var at = found.Value;
@@ -596,83 +596,51 @@ namespace PerkeleRim.Game
             return true;
         }
 
-        // What hangs on the car held on through a call (SummonClear) and as Hold lets it go, until it is at rest again.
-        // MSC breaks a part's joint at its bolts' Tightness x 1000 (JointHold), so one with every bolt out breaks at 0: it
-        // stays on only while the car sleeps, and the call, which wakes it and sets it down to settle on its wheels, shook
-        // every such part off, as did letting it go once the island's ground was under it again.
-        // Each joint MSC can break that hangs a part on the car (not a tow, nor anything of the player's; SatsumaHold's,
-        // already held, aren't touched) is held unbreakable until the car has stood still for CallStillFor, then the car
-        // and what hangs on it are put to sleep and MSC's break forces go back on (one MSC set again meanwhile, a bolt
-        // turned, keeps MSC's): such a part stays on until something moves the car, as in MSC. Never at rest within
-        // CallHoldMax (rolling down a slope, or held still by a stand): let go anyway. Hold's own hold ends it at once
-        // (what hangs on the car is held still with it) and its letting go starts it again.
-        readonly List<Joint> callJoints = new List<Joint>();
-        readonly List<Vector2> callBreaks = new List<Vector2>();  // MSC's break force, torque
-        float callSince, callStillSince = -1f;
-        const float CallHoldMax = 10f, CallStillFor = 1f, CallStillSpeed = 0.05f;
+        // The Satsuma settling after its call (SummonClear) or after Hold let it go: SatsumaHold holds every joint MSC
+        // can break that hangs a part on it (a part with every bolt out breaks at 0 and stays on only while the car
+        // sleeps: the call's wake-up shook those off) until it has stood still for SettleStillFor; then the car and
+        // what hangs on it are put to sleep and SatsumaHold puts MSC's values back, so such a part stays on until
+        // something moves the car, as in MSC. Never at rest within SettleMax (rolling down a slope, a stand holding it):
+        // let go anyway. Hold's own hold ends it at once (what hangs on the car is held still with it). Not while the
+        // player sits in it, nor for the other vehicles (their parts aren't bolted on by MSC's BoltChecks).
+        bool settling;
+        float settleSince, settleStillSince = -1f;
+        const float SettleMax = 10f, SettleStillFor = 1f, SettleStillSpeed = 0.05f;
 
-        // Holding again while held (called while it settles): a joint already held keeps its entry, with the value MSC
-        // set since if it did.
-        void HoldParts(string why)
+        void Settle(string why)
         {
-            if (car == null || body == null) return;
-            int added = 0;
-            foreach (var j in car.GetComponentsInChildren<Joint>())
-            {
-                if (j.breakForce >= JointHold<Joint>.Unbreakable && j.breakTorque >= JointHold<Joint>.Unbreakable) continue;
-                if (OnPlayer(j.transform) || j.connectedBody == null || !j.connectedBody.transform.IsChildOf(car)) continue;
-                int i = callJoints.IndexOf(j);
-                if (i < 0)
-                {
-                    added++;
-                    callJoints.Add(j);
-                    callBreaks.Add(new Vector2(j.breakForce, j.breakTorque));
-                }
-                else
-                {
-                    var was = callBreaks[i];
-                    callBreaks[i] = new Vector2(j.breakForce < JointHold<Joint>.Unbreakable ? j.breakForce : was.x,
-                        j.breakTorque < JointHold<Joint>.Unbreakable ? j.breakTorque : was.y);
-                }
-                j.breakForce = Mathf.Infinity;
-                j.breakTorque = Mathf.Infinity;
-            }
-            callSince = Time.time;
-            callStillSince = -1f;
-            if (added > 0) log($"vehicle: {added} joints on the {driverName} held on until it is at rest ({why})");
+            if (car == null || body == null || car.name != SatsumaModel.ObjectName || lastDriven) return;
+            int n = SatsumaHold.Settle(car);
+            if (n == 0) return;
+            settling = true;
+            settleSince = Time.time;
+            settleStillSince = -1f;
+            log($"vehicle: {n} joints on the {driverName} held on while it settles ({why})");
         }
 
         // Every frame.
-        void KeepCallHold()
+        void KeepSettling()
         {
-            if (callJoints.Count == 0) return;
+            if (!settling) return;
             bool still = car != null && body != null && !body.isKinematic
-                && body.velocity.magnitude < CallStillSpeed && body.angularVelocity.magnitude < CallStillSpeed;
-            if (!still) callStillSince = -1f;
-            else if (callStillSince < 0f) callStillSince = Time.time;
-            bool atRest = callStillSince >= 0f && Time.time - callStillSince >= CallStillFor;
-            if (atRest || car == null || Time.time - callSince > CallHoldMax) ReleaseCallHold(atRest);
+                && body.velocity.magnitude < SettleStillSpeed && body.angularVelocity.magnitude < SettleStillSpeed;
+            if (!still) settleStillSince = -1f;
+            else if (settleStillSince < 0f) settleStillSince = Time.time;
+            bool atRest = settleStillSince >= 0f && Time.time - settleStillSince >= SettleStillFor;
+            if (atRest) Settled(true, "at rest, put to sleep");
+            else if (car == null || Time.time - settleSince > SettleMax) Settled(false, "not at rest in time");
         }
 
-        void ReleaseCallHold(bool atRest, string why = null)
+        void Settled(bool sleep, string why)
         {
-            if (callJoints.Count == 0) return;
-            if (atRest && car != null)
+            if (!settling) return;
+            settling = false;
+            settleStillSince = -1f;
+            if (sleep && car != null)
                 foreach (var b in car.GetComponentsInChildren<Rigidbody>())
                     if (!b.isKinematic && !OnPlayer(b.transform)) b.Sleep();
-            int back = 0;
-            for (int i = 0; i < callJoints.Count; i++)
-            {
-                var j = callJoints[i];
-                if (j == null) continue;  // taken off meanwhile
-                j.breakForce = JointHold<Joint>.Back(j.breakForce, callBreaks[i].x);
-                j.breakTorque = JointHold<Joint>.Back(j.breakTorque, callBreaks[i].y);
-                back++;
-            }
-            log($"vehicle: the {driverName}'s {back} held joints break as MSC has them again ({why ?? (atRest ? "at rest, put to sleep" : "not at rest in time")})");
-            callJoints.Clear();
-            callBreaks.Clear();
-            callStillSince = -1f;
+            SatsumaHold.Settled();
+            log($"vehicle: the {driverName} settled ({why}): its parts break as MSC has them again");
         }
 
         // Whether the ground is there and flat (ClearSpot.Flat) under the whole footprint at center: 3 points across by 5
@@ -1065,7 +1033,7 @@ namespace PerkeleRim.Game
             // fuel NaN until a tank is read (PROTOCOL: NaN without one), as the state goes out away or not playing too.
             var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
-            KeepCallHold();
+            KeepSettling();
             // A new anchor has cleared the island under a vehicle it placed: held where it is until the player is put down
             // on the new island and it is placed for it (PutHome). Left free it fell for those frames, a second at times,
             // and the parts hung on it with it.
@@ -1311,12 +1279,12 @@ namespace PerkeleRim.Game
                     b.isKinematic = true;
                     heldHung.Add(b);
                 }
-                ReleaseCallHold(false, "held still");  // held still with it: nothing hangs on its joints until it is let go
+                Settled(false, "held still");  // held still with it: nothing hangs on its joints until it is let go
                 log($"vehicle: {why ?? "no ground under the " + driverName}, holding it{(heldHung.Count > 0 ? $" and {heldHung.Count} bodies on it" : "")}");
             }
             else
             {
-                HoldParts("let go");
+                Settle("let go");
                 body.isKinematic = false;
                 body.velocity = heldVelocity;
                 body.angularVelocity = heldAngular;
