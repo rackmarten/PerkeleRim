@@ -1,7 +1,9 @@
 // Calling the Satsuma to get it unstuck (\ on foot; msc/src/Link/SatsumaCall.cs, VehicleLink.Summon): a playtest's load left it
-// on its side in the garage's pit. Here it is half built over the pit (the session's handover moved it there), tipped onto
-// its side to fall in, refused while held on a stand (MSC's "freeze", as a stand holds it), then called from the grass
-// south-east of the garage's ramps: it comes in front of Kumpo on its wheels, its parts still on.
+// on its side in the garage's pit. Here it is half built over the pit (the session's handover moved it there), its parts
+// bolted (held on while handed over, so the fall doesn't knock them off), rolled onto its roof to fall in (rolled 90 degrees
+// onto its side it sometimes rolled back onto its wheels as it landed), refused while held on a stand (MSC's "freeze", as a
+// stand holds it), then called from the grass south-east of the garage's ramps: it comes in front of Kumpo on its wheels,
+// its parts still on.
 // scripts/skytest.ps1 run scenarios/satsuma-call.json, in a fresh session (a session's Satsuma stays half built); MSC is
 // closed without saving.
 {
@@ -14,11 +16,13 @@
     { "cmd": "wait", "seconds": 3 },
     { "label": "it stands over the pit", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.9", "attached > 8", "position.x ~ 14229 +- 300", "position.y ~ -15787 +- 300"] },
 
-    { "label": "tipped onto its side", "cmd": "pr.send", "line": "satsuma tip" },
-    { "cmd": "wait", "seconds": 6 },
-    { "label": "it lies on its side in the bay", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ < 0.5", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
+    { "label": "every bolt on the car turned in by MSC's own TIGHTEN", "cmd": "pr.send", "line": "tighten SATSUMA" },
+    { "label": "...and held on (a scan every few seconds)", "cmd": "wait", "seconds": 8 },
+    { "label": "rolled onto its roof", "cmd": "pr.send", "line": "satsuma tip 180" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "it lies upside down in the bay, its parts still on", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ < 0.5", "attached > 8", "position.x ~ 14229 +- 400", "position.y ~ -15787 +- 400"] },
     "pause",
-    { "cmd": "screenshot", "name": "tipped", "camera": "orbit pr.vehicle:satsuma yaw=120 distance=600 pitch=25" },
+    { "cmd": "screenshot", "name": "tipped", "camera": "top pr.vehicle:satsuma distance=900 near=720" },
     "resume",
 
     // Held still as a stand holds it: the call is refused and it stays where it lies.

@@ -280,7 +280,7 @@ namespace PerkeleRim.Game
         // ("satsuma full loose": its bolts turned out again at the end; "satsuma full probe": with the watch and probe
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
-        // "satsuma tip" rolls it onto its side to fall where it stands (for the call's test),
+        // "satsuma tip [degrees]" rolls it onto its side (90) or roof (180) to fall where it stands (for the call's test),
         // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
@@ -297,14 +297,17 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what == "tank") { log($"satsuma: tank:{satsuma.TankFloats()}"); return; }
-            if (what == "tip")
+            if (what == "tip" || what.StartsWith("tip "))
             {
-                // Rolled onto its right side a metre above where it stands, to fall there (over the bay's pit: into it,
-                // as a playtest's load left it), for testing the call (SatsumaCall).
+                // Rolled about its length (90 degrees by default: onto its right side; 180 onto its roof) a metre above
+                // where it stands, to fall there (over the bay's pit: into it, as a playtest's load left it), for testing
+                // the call (SatsumaCall). On its side it can roll back onto its wheels as it lands; on its roof it stays.
                 var car = satsuma.Car;
                 if (car == null) { log("satsuma: no Satsuma to tip"); return; }
-                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -90f));
-                log($"satsuma: tipped onto its side at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
+                float degrees = 90f;
+                if (what.Length > 4) float.TryParse(what.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out degrees);
+                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -degrees));
+                log($"satsuma: tipped {degrees:0} degrees at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
                 return;
             }
             if (satsumaParts.Busy && what != "here" && what != "")
