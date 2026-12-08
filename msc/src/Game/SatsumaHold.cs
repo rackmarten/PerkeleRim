@@ -120,9 +120,13 @@ namespace PerkeleRim.Game
             return n;
         }
 
-        // The car has settled (or is held still again): what was held only for that breaks as MSC has it again at the
-        // next Keep.
-        public static void Settled() => hold.Settled();
+        // The car has settled (or is held still again): what was held only for that breaks as MSC has it again, at once
+        // (the car has just been put to sleep: let go a frame later, something could have woken it meanwhile).
+        public static void Settled()
+        {
+            hold.Settled();
+            if (DeathGuard.Active) Keep();
+        }
 
         // Every frame while handed over, after MSC's scripts and before the next physics step: MSC sets a part's break
         // force again whenever one of its bolts turns, so the hold goes back on each time.
