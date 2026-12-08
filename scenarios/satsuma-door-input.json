@@ -15,7 +15,7 @@
 // "fsmoff: ... off in Motor starting"), and the prompt has to go when Kumpo looks at the door (MSC's log: "input: ...
 // IgnitionSatsuma :: UseNew still in Motor starting after its button was let go, sent FINISHED").
 // Then out of the car: the floor jack pumped up and let down, and the engine hoist's handle shows MSC's prompt.
-// Needs a fresh session (the Satsuma stays built); about 12 min, most of it the build.
+// Needs a fresh session (the Satsuma stays built); about 5 min, half of it the build.
 {
   "name": "satsuma-door-input",
   "steps": [
