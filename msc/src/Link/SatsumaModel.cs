@@ -44,6 +44,25 @@ namespace PerkeleRim
             return hasMesh && (Has(fsmNames, "Screw") || Has(parentFsmNames, "Screw"));
         }
 
+        // Most of what MSC moves inside a part has no such FSM of its own: a gauge's needle (`Gauges/Speedometer/needle_large`),
+        // a dashboard knob's mesh turned or pulled by the knob's trigger (`Knobs/KnobLights/knob`), the handbrake
+        // lever's mesh below its Use FSM. So an object below a part that is seen moving relative to its parent (its local
+        // pose changed since it was first seen) becomes a piece from then on (Game/SatsumaParts watches them).
+        public const float MoveMeters = 0.002f;
+        public const float TurnDegrees = 0.5f;
+
+        // Whether a local pose (position, rotation) has moved from the one first seen, past the bits a pose never set
+        // again keeps (an unmoved one compares equal).
+        public static bool Moved(Vec3 restPosition, Quat restRotation, Vec3 position, Quat rotation)
+        {
+            float dx = position.x - restPosition.x, dy = position.y - restPosition.y, dz = position.z - restPosition.z;
+            if (dx * dx + dy * dy + dz * dz > MoveMeters * MoveMeters) return true;
+            double dot = Math.Abs((double)restRotation.x * rotation.x + (double)restRotation.y * rotation.y +
+                (double)restRotation.z * rotation.z + (double)restRotation.w * rotation.w);
+            double degrees = 2.0 * Math.Acos(Math.Min(1.0, dot)) * 180.0 / Math.PI;
+            return degrees > TurnDegrees;
+        }
+
         static bool Has(IEnumerable<string> names, string name)
         {
             if (names == null) return false;
