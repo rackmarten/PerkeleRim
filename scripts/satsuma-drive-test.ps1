@@ -66,6 +66,16 @@ try {
             elseif ([int]$m.Groups[2].Value -gt $MaxOffFrames) { $failed += "Creeping out, the $($m.Groups[1].Value) left the ground: a crack or a step in its way." }
         }
     }
+    # On the road (after the creep out): stops with the throttle on (a hump or a rut it couldn't climb), and what of
+    # the car touched the ground or a static each second it did (VehicleTune's touch log), with its tune.
+    $creepEnd = $ran | Select-String -Pattern 'autodrive: wheels creeping: ' | Select-Object -First 1
+    $road = if ($creepEnd) { @($ran | Select-Object -Skip $creepEnd.LineNumber) } else { @() }
+    $ran | Select-String -Pattern 'vehicle tune: Satsuma (tuned while handed over|\d+ colliders under its lifted bottom)' | Select-Object -First 2 | ForEach-Object { Write-Host $_.Line }
+    $touches = @($road | Select-String -Pattern 'vehicle tune: Satsuma touching')
+    Write-Host "On the road, $($touches.Count) seconds with some of the Satsuma touching something (MSC's log, 'vehicle tune: Satsuma touching')."
+    $touches | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.Line)" }
+    $stops = @($road | Select-String -Pattern 'autodrive: (crawling with the throttle on|on the spot)')
+    foreach ($s in $stops) { $failed += "On the road it stopped with the throttle on: $($s.Line)" }
     foreach ($f in $failed) { Write-Host $f -ForegroundColor Yellow }
     if ($failed -and $code -eq 0) { $code = 1 }
     $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma-drive' -ErrorAction SilentlyContinue |

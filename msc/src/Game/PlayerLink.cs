@@ -125,6 +125,9 @@ namespace PerkeleRim.Game
 
         GameObject islandObject;
         readonly Dictionary<long, GameObject> chunks = new Dictionary<long, GameObject>();
+        // An island chunk's collider made or given a new mesh (VehicleTune's ClearParts makes a tuned car's low parts pass
+        // through it).
+        public static event Action<Collider> ChunkBuilt;
         // Draws the chunks, flat-shaded and colored by slope (green flat, red at 60 degrees and
         // steeper, ramps over lips blue, Skyrim's roads bluish green), to compare the island with
         // Skyrim's ground: while MSC has the player (DebugView), or spike "island show|hide".
@@ -850,6 +853,7 @@ namespace PerkeleRim.Game
             collider.sharedMesh = mesh;
             if (old != null) { filletFrom.Remove(old); roadsOf.Remove(old); Destroy(old); }
             CopyGround(go);
+            if (ChunkBuilt != null) ChunkBuilt(collider);
             DrawChunk(go);
             log($"player: chunk ({chunk.ChunkX},{chunk.ChunkY}) gen {chunk.Generation}: {vertices.Length} vertices, {chunk.Triangles.Length / 3} triangles ({fillets} ramp), {chunk.Roads.Length / 6} road triangles, ramps took {watch.Elapsed.TotalMilliseconds:0.0} ms, {(rebuilt ? "rebuilt" : "new")}");
         }
@@ -962,6 +966,7 @@ namespace PerkeleRim.Game
                 filletFrom[mesh] = sampled;
                 roadsOf[mesh] = roads;
                 collider.sharedMesh = mesh;
+                if (ChunkBuilt != null) ChunkBuilt(collider);
                 filletFrom.Remove(old);
                 roadsOf.Remove(old);
                 Destroy(old);
