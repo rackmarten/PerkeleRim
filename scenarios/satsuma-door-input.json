@@ -11,8 +11,9 @@
 // the key, and its prompt stays up meanwhile; a missed release left it there for good. Skyrim out of focus sends no
 // input, and MSC kept the last state's held keys (InputFrame now lets go after 0.5 s; its unit tests cover that), and a
 // state that misses its release gets it (ReleaseGuard). Here the key is turned and held, then held again with its FSM
-// switched off while the button is let go (`fsmoff`: it misses the release), and the prompt has to go when Kumpo looks
-// at the door (MSC's log: "input: ... still in Motor starting after its button was let go").
+// switched off while the button is let go (`fsmoff`, which keeps it in its state: it misses the release; spike log
+// "fsmoff: ... off in Motor starting"), and the prompt has to go when Kumpo looks at the door (MSC's log: "input: ...
+// IgnitionSatsuma :: UseNew still in Motor starting after its button was let go, sent FINISHED").
 // Then out of the car: the floor jack pumped up and let down, and the engine hoist's handle shows MSC's prompt.
 // Needs a fresh session (the Satsuma stays built); about 12 min, most of it the build.
 {
@@ -80,6 +81,10 @@
     // The release missed: the key held to crank, its FSM switched off while the button is let go.
     { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
     { "cmd": "wait", "seconds": 2.5 },
+    { "label": "a click turns it off (the key on and cranked: UseNew's Motor OFF)", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "a click turns it on again (ACC)", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 1 },
     { "cmd": "pr.send", "line": "fsmoff 1 1.5 IgnitionSatsuma UseNew" },
     { "label": "held to crank, the key's FSM off from 1 s to 2.5 s (it misses the release at 1.5 s)", "cmd": "pr.key", "key": 323, "seconds": 1.5 },
     { "cmd": "wait", "seconds": 2.5 },
@@ -118,6 +123,7 @@
     { "label": "MSC's hand on it", "cmd": "wait", "until": "hand == true", "for": "pr.lookat", "timeout": 4 },
     { "label": "a left click pumps it up", "cmd": "pr.key", "key": 323 },
     { "label": "the jack up", "cmd": "wait", "until": "raised == true", "for": "pr.tool jack", "timeout": 5 },
+    { "label": "its pump done", "cmd": "wait", "seconds": 1.5 },
     { "label": "a right click lets it down", "cmd": "pr.key", "key": 324 },
     { "label": "the jack down", "cmd": "wait", "until": "raised == false", "for": "pr.tool jack", "timeout": 6 },
     { "label": "Kumpo at the engine hoist's handle", "cmd": "pr.send", "line": "look motor hoist(itemx) Pump Trigger" },

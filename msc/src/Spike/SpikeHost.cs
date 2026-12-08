@@ -389,18 +389,32 @@ namespace PerkeleRim.Spike
         IEnumerator FsmOff(float after, float seconds, string[] words)
         {
             yield return new WaitForSeconds(after);
+            // Kept in its state while off (RestartOnEnable would start it over when on again), so it comes back
+            // where it was and has missed what happened meanwhile: a button let go, say.
             var off = new List<PlayMakerFSM>();
+            var restarts = new List<bool>();
             foreach (var f in FindObjectsOfType<PlayMakerFSM>())
             {
                 var head = FullPath(f.transform) + " :: " + f.FsmName;
                 bool all = true;
                 foreach (var w in words) all &= head.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
-                if (all && f.enabled) { f.enabled = false; off.Add(f); SpikeLog.Write($"cmd: fsmoff: {head} off in {f.ActiveStateName}"); }
+                if (!all || !f.enabled) continue;
+                restarts.Add(f.Fsm.RestartOnEnable);
+                f.Fsm.RestartOnEnable = false;
+                f.enabled = false;
+                off.Add(f);
+                SpikeLog.Write($"cmd: fsmoff: {head} off in {f.ActiveStateName}");
             }
             if (off.Count == 0) { SpikeLog.Write("cmd: fsmoff: no FSM with " + string.Join(" ", words)); yield break; }
             yield return new WaitForSeconds(seconds);
-            foreach (var f in off)
-                if (f != null) { f.enabled = true; SpikeLog.Write($"cmd: fsmoff: {FullPath(f.transform)} :: {f.FsmName} on again in {f.ActiveStateName}"); }
+            for (int i = 0; i < off.Count; i++)
+            {
+                var f = off[i];
+                if (f == null) continue;
+                f.enabled = true;
+                f.Fsm.RestartOnEnable = restarts[i];
+                SpikeLog.Write($"cmd: fsmoff: {FullPath(f.transform)} :: {f.FsmName} on again in {f.ActiveStateName}");
+            }
         }
 
         // The FSM's first state named "<prefix> ..." ("Open hood", "Close door"), or null.

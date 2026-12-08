@@ -10,7 +10,8 @@ namespace PerkeleRim.Game
     // player to MSC: one that was entered with the button down and still waits after it was let go missed the
     // release (MissedRelease), and gets the event the release would have sent. The playtest's key cranked on with
     // MSC's IGNITION prompt up wherever the player looked. Found once a scene, when first handed over
-    // (an FSM that comes later, a spawned item's, isn't watched).
+    // (an FSM that comes later, a spawned item's, isn't watched); one not started yet (its object off, or a
+    // prefab's) can't have its actions read, so it is looked at again every RetryEvery seconds until it can.
     sealed class ReleaseGuard
     {
         sealed class Waiting
@@ -22,8 +23,12 @@ namespace PerkeleRim.Game
             public readonly MissedRelease Release = new MissedRelease();
         }
 
+        const float RetryEvery = 2f;
+
         readonly System.Action<string> log;
         readonly List<Waiting> waiting = new List<Waiting>();
+        readonly List<PlayMakerFSM> notStarted = new List<PlayMakerFSM>();
+        float retryAt;
         GameObject marker;  // made with the scene's list, gone with the scene: a load (the same GAME scene again too) finds them afresh
 
         public ReleaseGuard(System.Action<string> log) { this.log = log; }
@@ -32,6 +37,7 @@ namespace PerkeleRim.Game
         {
             if (!handedOver || !InputShim.Active) return;
             if (marker == null) Find();
+            else if (notStarted.Count > 0 && Time.realtimeSinceStartup >= retryAt) Retry();
             for (int i = waiting.Count - 1; i >= 0; i--)
             {
                 var w = waiting[i];
@@ -49,13 +55,39 @@ namespace PerkeleRim.Game
         {
             marker = new GameObject("PerkeleRim.ReleaseGuard") { hideFlags = HideFlags.HideInHierarchy };
             waiting.Clear();
+            notStarted.Clear();
             float start = Time.realtimeSinceStartup;
+            int fsms = 0;
             foreach (PlayMakerFSM fsm in Resources.FindObjectsOfTypeAll(typeof(PlayMakerFSM)))
             {
-                if (fsm == null || fsm.gameObject == null || fsm.Fsm == null || fsm.FsmStates == null) continue;
+                fsms++;
+                Read(fsm);
+            }
+            retryAt = Time.realtimeSinceStartup + RetryEvery;
+            log($"input: {waiting.Count} of MSC's states wait for a mouse button to be let go, in {fsms} FSMs ({notStarted.Count} not started yet), found in {(Time.realtimeSinceStartup - start) * 1000f:0} ms");
+        }
+
+        void Retry()
+        {
+            retryAt = Time.realtimeSinceStartup + RetryEvery;
+            var again = notStarted.ToArray();
+            notStarted.Clear();
+            int before = waiting.Count;
+            foreach (var fsm in again) Read(fsm);
+            if (waiting.Count > before) log($"input: {waiting.Count - before} more states wait for a mouse button to be let go, in FSMs started since");
+        }
+
+        // A state's actions are read on first use, which needs its FSM started (initialized): before, it throws.
+        void Read(PlayMakerFSM fsm)
+        {
+            if (fsm == null || fsm.gameObject == null || fsm.Fsm == null) return;
+            if (!fsm.Fsm.Initialized) { notStarted.Add(fsm); return; }
+            if (fsm.FsmStates == null) return;
+            try
+            {
                 foreach (var state in fsm.FsmStates)
                 {
-                    if (state.Actions == null) continue;
+                    if (state == null || state.Fsm == null || state.Actions == null) continue;
                     foreach (var action in state.Actions)
                     {
                         // MSC's GetMouseButtonUp checks every frame (OnUpdate, no everyFrame switch), so the state
@@ -66,7 +98,10 @@ namespace PerkeleRim.Game
                     }
                 }
             }
-            log($"input: {waiting.Count} of MSC's states wait for a mouse button to be let go, found in {(Time.realtimeSinceStartup - start) * 1000f:0} ms");
+            catch (System.Exception e)
+            {
+                log($"input: {fsm.name} :: {fsm.FsmName} couldn't be read ({e.GetType().Name}), not watched");
+            }
         }
 
         static string Path(Transform t)
