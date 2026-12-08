@@ -30,17 +30,24 @@ namespace PerkeleRim.Game
     // by the body's nose), the floor jack and the engine hoist (SatsumaBay.Tools).
     public unsafe class GarageMover
     {
-        // A bay tool: one of SatsumaBay.Tools, a direct child of MSC's ITEMS.
-        public static bool IsBayTool(Transform t) => t.parent != null && t.parent == t.root && t.root.name == "ITEMS" && SatsumaBay.ToolIndex(t.name) >= 0;
-        // The jack and the hoist: their moving parts drawn piece by piece (ItemLink).
-        // Anything that is part of a bay tool: the tool itself or a body below it (the hoist's hook, a block hung on it).
-        public static bool UnderBayTool(Transform t)
+        // A bay tool: one of SatsumaBay.Tools, a direct child of MSC's ITEMS as its scene has them, or at the scene's root,
+        // where MSC's hand leaves an item it carried (Drop part unparents it, docs/FSM_MAP.md). In a playtest the spanner
+        // set, once carried, lay there out of the keeper's sight, and the move after a load found no spanner set.
+        public static bool IsBayTool(Transform t) =>
+            SatsumaBay.IsToolPlace(t.name, t.parent != null ? t.parent.name : null, t.parent != null && t.parent.parent == null);
+
+        // The bay tool t is part of: the tool itself or the one a body below it belongs to (the hoist's hook, a block
+        // hung on it); null for anything else.
+        public static Transform BayToolOf(Transform t)
         {
-            var top = t;
-            while (top.parent != null && top.parent != top.root) top = top.parent;
-            return IsBayTool(top);
+            for (var a = t; a != null; a = a.parent)
+                if (IsBayTool(a)) return a;
+            return null;
         }
 
+        public static bool UnderBayTool(Transform t) => BayToolOf(t) != null;
+
+        // The jack and the hoist: their moving parts drawn piece by piece (ItemLink).
         public static bool IsArticulatedTool(Transform t) => IsBayTool(t) && SatsumaBay.Tools[SatsumaBay.ToolIndex(t.name)].Upright;
         const float GroundWait = 20f;
         const float Clearance = 0.02f;   // meters between a part's bottom and the surface it's set on
@@ -84,6 +91,16 @@ namespace PerkeleRim.Game
             public readonly GroundWait Ground = new GroundWait();  // ground under it while held at this pose (HeldGround)
             public bool Away;           // waiting below, in another space than the island's
             public bool Stale;          // on the island from MSC's own save (restarted): away until laid out
+            public string Tool;         // a bay tool's name (said when it drops out of sight), null for a part
+        }
+
+        static string ToolName(Rigidbody body) => IsBayTool(body.transform) ? body.name : null;
+
+        static string Path(Transform t)
+        {
+            string path = t.name;
+            for (var a = t.parent; a != null; a = a.parent) path = a.name + "/" + path;
+            return path;
         }
         readonly Dictionary<Rigidbody, Kept> kept = new Dictionary<Rigidbody, Kept>();
         float nextKeepScan;
@@ -546,19 +563,23 @@ namespace PerkeleRim.Game
         // The bay's tools, each at home or (fromIsland) on the island, onto its spot (SatsumaBay.Tools).
         void PutTools(GarageMessages.Request r, bool fromIsland)
         {
-            var p = player();
             var home = Home();
             foreach (var tool in SatsumaBay.Tools)
             {
-                var go = GameObject.Find("ITEMS/" + tool.Name);
+                var go = FindTool(tool.Name);
                 var body = go != null ? go.GetComponent<Rigidbody>() : null;
-                if (body == null || (p != null && go.transform.IsChildOf(p))) { log($"garage: no {tool.Name} to put in the bay"); continue; }
+                // Not under ITEMS nor at the scene's root: in Kumpo's hand (under its ItemPivot), switched off or gone.
+                if (body == null) { log($"garage: no {tool.Name} to put in the bay: {Whereabouts(tool.Name)}"); continue; }
                 var t = go.transform;
                 bool onIsland = t.position.y > IslandBelow || t.position.y < LostBelow;
                 bool atHome = !onIsland && home.HasValue && Flat(t.position - home.Value) < HomeRadius;
                 Kept k;
                 bool stale = kept.TryGetValue(body, out k) && k.Stale;  // a restarted MSC's, put away below
-                if (!atHome && !stale && !(fromIsland && onIsland)) { log($"garage: the {tool.Name} is elsewhere ({t.position}), left there"); continue; }
+                if (!atHome && !stale && !(fromIsland && onIsland))
+                {
+                    log($"garage: the {tool.Name} is elsewhere ({t.position}{(t.parent == null ? ", at the scene's root" : "")}{(k != null ? ", kept there" : "")}), left there");
+                    continue;
+                }
                 // A raised jack on the island may be holding the car up: left there. One put away below (a restarted
                 // MSC's, or waiting for its space) holds nothing up and goes to its spot as it is.
                 var lift = t.Find("Lifter/lift");
@@ -570,6 +591,36 @@ namespace PerkeleRim.Game
                 Forget(body);
                 log($"garage: the {tool.Name} put on its spot in the bay");
             }
+        }
+
+        // A bay tool where IsBayTool has it, active: under ITEMS, else at the scene's root (once MSC's hand dropped it).
+        // Null in Kumpo's hand (under its ItemPivot), switched off or destroyed: Whereabouts says which.
+        static GameObject FindTool(string name)
+        {
+            var go = GameObject.Find("ITEMS/" + name);
+            if (go != null) return go;
+            foreach (Rigidbody b in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
+                if (b.transform.parent == null && b.name == name) return b.gameObject;
+            return null;
+        }
+
+        // For the log when a bay tool isn't where the keeper looks (under ITEMS, at the scene's root): every object by
+        // its name, inactive ones too, with its path, whether it's on and where it is.
+        string Whereabouts(string name)
+        {
+            var p = player();
+            var found = new List<string>();
+            foreach (GameObject go in Resources.FindObjectsOfTypeAll(typeof(GameObject)))
+            {
+                if (go.name != name || go.hideFlags != HideFlags.None) continue;
+                var t = go.transform;
+                string state = go.activeInHierarchy ? "on" : go.activeSelf ? "off with its parent" : "switched off";
+                if (p != null && t.IsChildOf(p)) state += ", in Kumpo's hand";
+                found.Add($"{Path(t)} ({state}, at {t.position})");
+                if (found.Count >= 4) break;
+            }
+            return "looked under ITEMS and at the scene's root; by its name " +
+                   (found.Count == 0 ? "nothing (destroyed)" : string.Join("; ", found.ToArray()));
         }
 
         // A tool on its wheels or feet at spot: upright (its root turned tiltX degrees about X, as MSC's
@@ -674,9 +725,14 @@ namespace PerkeleRim.Game
             foreach (var tool in SatsumaBay.Tools)
             {
                 if (tool.Upright) continue;
-                var go = GameObject.Find("ITEMS/" + tool.Name);
-                var p = player();
-                if (go == null || (p != null && go.transform.IsChildOf(p))) continue;
+                var go = FindTool(tool.Name);
+                if (go == null)
+                {
+                    // Not on its spot either (in Kumpo's hand, gone): counted off, and said where it is.
+                    off++;
+                    log($"garage: the {tool.Name} isn't in the bay: {Whereabouts(tool.Name)}");
+                    continue;
+                }
                 // On the island (or lost), as the parts: one at MSC's home isn't the bay's yet.
                 if (go.transform.position.y <= IslandBelow && go.transform.position.y >= LostBelow) continue;
                 var spot = BayPoint(r, tool.X, tool.Y, 0f);
@@ -731,7 +787,7 @@ namespace PerkeleRim.Game
                         if (playing && t.position.y > LostBelow) fresh.Add(body);
                         continue;
                     }
-                    var added = new Kept { Body = body, Stale = !laidOut && !fresh.Contains(body) };
+                    var added = new Kept { Body = body, Tool = ToolName(body), Stale = !laidOut && !fresh.Contains(body) };
                     // Ours held when Kumpo took it: if it's still kinematic, it's let go on its ground.
                     if (heldWhenTaken.Remove(body) && body.isKinematic) added.Held = true;
                     kept[body] = added;
@@ -749,12 +805,19 @@ namespace PerkeleRim.Game
             {
                 n++;
                 var body = k.Body;
-                if (body == null || !body.gameObject.activeInHierarchy) { gone.Add(body); continue; }
+                if (body == null || !body.gameObject.activeInHierarchy)
+                {
+                    // A bay tool doesn't go like a fitted part does (switched off, swapped for the car's own): said.
+                    if (k.Tool != null) log($"garage: the {k.Tool} kept no more: {(body == null ? "destroyed" : "switched off")}; {Whereabouts(k.Tool)}");
+                    gone.Add(body);
+                    continue;
+                }
                 var t = body.transform;
                 // In Kumpo's hands, or on the car: not ours until it lies loose again.
                 if ((p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car)) || (!IsSatsumaPart(t) && !IsBayTool(t)))
                 {
                     bool mscHas = (p != null && t.IsChildOf(p)) || (car != null && t.IsChildOf(car));
+                    if (k.Tool != null && !mscHas) log($"garage: the {k.Tool} kept no more: under {Path(t)} now, at {t.position}");
                     if (k.Held)
                     {
                         // MSC's hand (or the car) sets isKinematic itself now: left to it, and let go on the
@@ -844,9 +907,8 @@ namespace PerkeleRim.Game
         // and said. Returns whether t is GarageMover's.
         public bool Carry(Transform t, Vector3 delta)
         {
-            if (!UnderBayTool(t)) return false;
-            var top = t;
-            while (top.parent != null && top.parent != top.root) top = top.parent;
+            var top = BayToolOf(t);
+            if (top == null) return false;
             var body = top.GetComponent<Rigidbody>();
             if (top != t || body == null || placed.Contains(body)) return true;
             if (keptGeneration != island.Generation) { log($"garage: the {t.name} not carried: Keep hasn't seen the gen {island.Generation} anchor yet"); return true; }
@@ -854,7 +916,7 @@ namespace PerkeleRim.Game
             string state = kept.TryGetValue(body, out k) ? (k.Held ? "held, not noted yet" : "not noted yet") : "not kept";
             if (k == null)
             {
-                k = new Kept { Body = body };
+                k = new Kept { Body = body, Tool = ToolName(body) };
                 kept[body] = k;
             }
             top.position += delta;
@@ -905,7 +967,7 @@ namespace PerkeleRim.Game
             if (!IsBayTool(body.transform) && !IsLoosePart(body)) return false;
             Kept old;
             bool wasHeld = kept.TryGetValue(body, out old) && old.Held;
-            var k = new Kept { Body = body };
+            var k = new Kept { Body = body, Tool = ToolName(body) };
             kept[body] = k;
             fresh.Add(body);
             // Its ground may not be there yet (the bay's chunks after a load): held where the save had it

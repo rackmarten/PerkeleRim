@@ -1,0 +1,73 @@
+// The spanner set stays on its spot in the bay after Kumpo carried it and a save without an MSC snapshot is loaded. In a
+// playtest (a load, some play, then a quickload of an old save) the move that load asked for logged "no spanner set". MSC's
+// hand leaves an item it carried at the scene's root, not under ITEMS where its scene has the bay's tools, and the keeper
+// and the move looked for the spanner set only there (msc/src/Game/GarageMover.cs, IsBayTool and FindTool). Here: a save
+// and its load (the snapshot puts the items back), then Kumpo picks the spanner set up and puts it down again with MSC's
+// own hand, the board's parts request lays it on its spot, and the starter save (no snapshot, from before the move) is
+// loaded: its move sets the Satsuma down over the pit again and leaves the spanner set where the keeper holds it, on its
+// spot. MSC's PerkeleRim_spike.log has `cmd: inspect` lines with the set's path in hand and after the drop; output_log.txt
+// has the `garage:` lines (`the spanner set(itemx) is elsewhere (..., at the scene's root, kept there), left there` at the
+// move, and the keeper's search if it misses it). Runs in any order in a session: its start strips the Satsuma and sends
+// every part home. Writes the save PerkeleRimSpannerLoadTest; leaves Kumpo on the starter save.
+{
+  "name": "load-keeps-spanner-set",
+  "steps": [
+    // Kumpo where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left.
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and again: right after a strip the doors can still be moving and slip off their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the vehicles home: the Satsuma set down over its pit again", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "every part on its slot and the spanner set on its spot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
+
+    // A load with a snapshot, as the playtest's first one: the items back where the save had them.
+    {"label": "saved", "cmd": "console", "command": "save PerkeleRimSpannerLoadTest"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimSpannerLoadTest"},
+    {"label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"]},
+    {"label": "the items back, the island's chunks in", "cmd": "wait", "seconds": 20},
+    {"label": "1: the spanner set on its spot after that load", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+
+    // Some play: Kumpo carries the spanner set with MSC's own hand and puts it down again.
+    {"label": "his hand (1)", "cmd": "pr.key", "key": 49},
+    {"label": "lying down (Ctrl twice: crouch, prone), within MSC's 1 m reach of the set on the floor", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "Kumpo looks at the spanner set itself", "cmd": "pr.send", "line": "look spanner set(itemx)$"},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "a left click picks it up (MSC's hand)", "cmd": "pr.key", "key": 323},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "where MSC has it in hand", "cmd": "pr.send", "line": "inspect spanner set(itemx)"},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "a left click puts it down (MSC's Drop part)", "cmd": "pr.key", "key": 323},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "where MSC left it", "cmd": "pr.send", "line": "inspect spanner set(itemx)"},
+    {"label": "standing again (Ctrl: from prone, up)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "the board's parts request: the spanner set where MSC left it back on its spot", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "2: the spanner set on its spot after it was carried", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "the spanner set before the load", "cmd": "screenshot", "name": "spanner-before-load", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=300 pitch=35"},
+
+    // The load of a save without a snapshot: the starter save, from before the move, asks for the move again.
+    {"label": "the starter save loaded (no MSC snapshot)", "cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"]},
+    {"label": "MSC's wake-up, the move, the island's chunks in", "cmd": "wait", "seconds": 30},
+    {"label": "the Satsuma over the pit again", "cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "3: the spanner set on its spot after the load without a snapshot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "the spanner set after the load", "cmd": "screenshot", "name": "spanner-after-load", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=300 pitch=35"},
+    {"label": "MSC's view after", "cmd": "pr.mscshot", "name": "load-keeps-spanner-set-after"}
+  ]
+}
