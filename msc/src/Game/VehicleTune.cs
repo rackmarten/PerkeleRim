@@ -31,6 +31,7 @@ namespace PerkeleRim.Game
             public float LeaveTipUpY; // the rider may get off while its up axis y is under this, or at a walking pace (Leaving), 0 = MSC's rule
             public bool WhilePlaying; // its collider bottom, depenetration, suspension and grip go back to MSC's while Skyrim has the player (Pause)
             public bool ClearParts;   // its solid colliders whose bottom is under the lifted body collider's pass through the island (ClearLowParts)
+            public bool OnRims;       // a WhilePlaying one is tuned only while every wheel has a rim on (OnItsRims): a shell being built keeps MSC's
         }
 
         // A vehicle sunk into the island is pushed out by the physics at whatever speed it takes: the
@@ -84,8 +85,10 @@ namespace PerkeleRim.Game
         // cushioned, and the van's forward grip for the hills. Stiffer and longer still (1.3x the spring, 1.5x the travel,
         // cushion 1) bounced: its rear wheels spun on the steep climb south of the Whiterun stables road (from 34148
         // -16954 down to the river) at 7000 rpm in first and it stalled where this tune climbs at 20 km/h. Only while
-        // handed over: Pause puts MSC's back.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true };
+        // handed over: Pause puts MSC's back. And only on its wheels: a bare shell being built in the garage, tuned, sank its
+        // lifted bottom 20 cm into the garage floor (its floor colliders passed through it), and a bolt was then aimed at so
+        // steeply that the part's own collider took the click.
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true, OnRims = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
@@ -106,6 +109,8 @@ namespace PerkeleRim.Game
         int guardLogs;
         PlayMakerFSM starter, driveTrigger;
         float tuneAt, nextWatch;
+        float nextRims;  // OnRims: when the rims are looked at again
+        bool onRims;
         float depenetration0;  // the body's maxDepenetrationVelocity as MSC had it
         // Pause's hold on the cap: when MSC's comes back, when the watch after it ends, the fastest the body went in each.
         float depenetrationBackAt = float.NaN, watchedUntil = float.NaN, heldPeak, afterPeak;
@@ -129,6 +134,10 @@ namespace PerkeleRim.Game
         readonly System.Collections.Generic.List<Collider> low = new System.Collections.Generic.List<Collider>();
         readonly System.Collections.Generic.List<Collider> islandChunks = new System.Collections.Generic.List<Collider>();
         bool chunkHooked;
+        // Its joints held unbreakable around each of those Physics.IgnoreCollision batches (Brace).
+        readonly JointBrace<Joint> brace = new JointBrace<Joint>();
+        readonly System.Collections.Generic.List<Joint> braceKeep = new System.Collections.Generic.List<Joint>();
+        int braceLogs;
         int touchLogs;
         float nextTouchLog;
         TouchProbe touches;
@@ -180,6 +189,8 @@ namespace PerkeleRim.Game
             low.Clear();
             islandChunks.Clear();
             liftedFloor = float.NaN;
+            onRims = false;
+            nextRims = 0f;
             springs = car.GetComponent<ProgressiveSprings>();
             if (springs == null) springs = car.gameObject.AddComponent<ProgressiveSprings>();
             springs.From = settings.CushionFrom > 0f ? settings.CushionFrom : 0.6f;
@@ -201,12 +212,17 @@ namespace PerkeleRim.Game
         // Every frame the vehicle is on the island; riding: the player sits in it.
         public void Update(bool riding)
         {
-            if (air != null) air.Riding = riding;
-            if (springs != null) springs.Riding = riding;
+            // The tune's cushion and air assist: not on a car the rims gate leaves as MSC has it (not tuned yet, or
+            // Paused off its rims and waiting out TuneDelay).
+            bool cushion = riding && (tuned || !settings.OnRims || !settings.WhilePlaying);
+            if (air != null) air.Riding = cushion;
+            if (springs != null) springs.Riding = cushion;
             if (settings.SoftBumps) KeepEngine(riding);
             if (settings.LeaveTipUpY > 0f) FreeLeave(riding);
             ReleaseDepenetration();  // the player handed over again within the hold, before it is tuned again
+            KeepBrace();
             if (car == null || body == null || Time.realtimeSinceStartup < tuneAt) return;
+            if (settings.OnRims && settings.WhilePlaying && !OnItsRims()) return;
             if (!tuned) Tune();
             FollowCenter();
             if (settings.ClearParts) { KeepLow(); KeepTouchProbe(riding); }
@@ -280,6 +296,39 @@ namespace PerkeleRim.Game
             return starter;
         }
 
+        // OnRims: every wheel has a rim on, looked at once a second. Off its rims (a shell being built, a wheel taken off) it
+        // is left as MSC has it, a tuned one put back as Pause does, and tuned again a second after its rims are all on.
+        bool OnItsRims()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < nextRims) return onRims;
+            bool first = nextRims == 0f;  // said once even when off its rims from the start (a shell being built)
+            nextRims = now + 1f;
+            var axles = car.GetComponent<Axles>();
+            var wheels = axles != null ? axles.allWheels : null;
+            int rims = 0, all = wheels != null ? wheels.Length : 0;
+            for (int i = 0; i < all; i++)
+                if (wheels[i] != null && HasRim(wheels[i].transform)) rims++;
+            bool was = onRims;
+            onRims = all > 0 && rims == all;
+            if (onRims == was && !first) return onRims;
+            log($"vehicle tune: {name} {(onRims ? "on its rims: tuned" : $"off its rims ({rims}/{all} on): left as MSC has it")}");
+            if (!onRims && tuned)
+            {
+                Pause("off its rims");
+                tuneAt = now + TuneDelay;
+            }
+            return onRims;
+        }
+
+        // A rim on the wheel: MSC's stock one ("wheel_regula") or any other ("wheel_offset"), under the wheel (SatsumaParts).
+        static bool HasRim(Transform wheel)
+        {
+            foreach (var t in wheel.GetComponentsInChildren<Transform>())
+                if (t.name.StartsWith("wheel_regula", StringComparison.Ordinal) || t.name.StartsWith("wheel_offset", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         // All wheels off the ground, for a vehicle without AirAssist.
         bool WheelsOff()
         {
@@ -331,6 +380,9 @@ namespace PerkeleRim.Game
             body.mass = tunedMass;
             if (settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;
             depenetrationBackAt = watchedUntil = float.NaN;  // tuned again within Pause's hold: the cap stays
+            // LiftBottom's new mesh and ClearLowParts' ignores both have PhysX filter the car's shapes again: its parts'
+            // joints braced first, whatever either finds.
+            if (settings.BottomLift > 0 || settings.ClearParts) Brace("its colliders are lifted");
             if (settings.BottomLift > 0) LiftBottom();
             if (settings.ClearParts) ClearLowParts();
             var center0 = body.centerOfMass;
@@ -431,12 +483,14 @@ namespace PerkeleRim.Game
         void Pause(string why)
         {
             ReleaseDepenetration();
+            KeepBrace();  // the brace below ends while Skyrim has the player
             if (!settings.WhilePlaying || !tuned) return;
             tuned = false;
             tuneAt = float.MaxValue;
             if (springs != null) springs.Riding = false;
             if (air != null) air.Riding = false;
             if (touches != null) { UnityEngine.Object.Destroy(touches); touches = null; }
+            if (lifted.Count > 0 || low.Count > 0) Brace(why);  // the bottoms going back below are filtered again too
             RestoreLowParts(why);
             if (axlesWere.Count > 0 && car != null)
             {
@@ -631,6 +685,7 @@ namespace PerkeleRim.Game
                     bottom = Mathf.Min(bottom, car.InverseTransformPoint(t.TransformPoint(corner)).y);
                 }
                 if (bottom >= liftedFloor) continue;
+                if (added == 0) Brace("its low colliders pass through the island");
                 low.Add(c);
                 added++;
                 foreach (var chunk in islandChunks)
@@ -673,6 +728,7 @@ namespace PerkeleRim.Game
             if (!tuned || !settings.ClearParts || chunk == null) return;
             islandChunks.RemoveAll(x => x == null);  // chunks the island destroyed
             if (!islandChunks.Contains(chunk)) islandChunks.Add(chunk);
+            if (low.Count > 0) Brace("a new island chunk");
             foreach (var c in low)
                 if (c != null && c.enabled) Physics.IgnoreCollision(c, chunk, true);
         }
@@ -682,6 +738,7 @@ namespace PerkeleRim.Game
         // switched off one loses its ignores anyway, and the next FindLow takes it again if it comes back on under the car).
         void KeepLow()
         {
+            bool braced = false;
             for (int i = low.Count - 1; i >= 0; i--)
             {
                 var c = low[i];
@@ -689,8 +746,12 @@ namespace PerkeleRim.Game
                 if (c != null)
                 {
                     if (Live(c))  // a switched off one has lost its ignores already (and Unity logs an error for it)
+                    {
+                        if (!braced) Brace($"{c.name} meets the island again");
+                        braced = true;
                         foreach (var chunk in islandChunks)
                             if (Live(chunk)) Physics.IgnoreCollision(c, chunk, false);
+                    }
                     log($"vehicle tune: {name} {c.name} left the car: it meets the island again");
                 }
                 low.RemoveAt(i);
@@ -701,6 +762,7 @@ namespace PerkeleRim.Game
         {
             if (chunkHooked) { PlayerLink.ChunkBuilt -= OnChunk; chunkHooked = false; }
             if (low.Count == 0) return;
+            Brace(why);
             foreach (var c in low)
             {
                 if (!Live(c)) continue;
@@ -710,6 +772,93 @@ namespace PerkeleRim.Game
             log($"vehicle tune: {name} {why}: its {low.Count} low colliders meet the island again");
             low.Clear();
             islandChunks.Clear();
+        }
+
+        // Before a Physics.IgnoreCollision batch on the car's colliders: PhysX filters its shapes again, and the next step
+        // or two put a spike through the joints hanging parts on it (a fitted battery, MSC's break at 400, broke at 1.1e9
+        // with nothing hitting it and fell through the floor; a door with its bolts out swung off its bolts' reach). Each
+        // of those joints MSC can break is held unbreakable for JointBrace.Seconds of physics time from the last batch,
+        // then breaks as before (KeepBrace). Not a tow or the world (another body), nor the player's own.
+        void Brace(string why)
+        {
+            if (car == null) return;
+            int n = 0;
+            bool started = !brace.Active;  // logged as it starts, not for each chunk built while it lasts
+            float now = Time.fixedTime;
+            foreach (var joint in car.GetComponentsInChildren<Joint>())
+            {
+                var other = joint.connectedBody;
+                if (joint.transform == car || other == null || !other.transform.IsChildOf(car)) continue;
+                bool player = false;
+                for (var t = joint.transform; t != null && t != car && !player; t = t.parent)
+                    player = t.name == "DriverHeadPivot" || t.name == "PLAYER";
+                if (player) continue;
+                // A door's latch (a joint beside its hinge, SatsumaHold.Seen): MSC's, or a door closed while braced
+                // wouldn't close (MSC breaks an open latch at once to let the door swing).
+                if (!(joint is HingeJoint) && joint.GetComponent<HingeJoint>() != null) continue;
+                float force = joint.breakForce, torque = joint.breakTorque;
+                if (!brace.Brace(joint, now, ref force, ref torque)) continue;
+                joint.breakForce = force;
+                joint.breakTorque = torque;
+                n++;
+            }
+            if (n > 0 && started && braceLogs < 40)
+            {
+                braceLogs++;
+                log($"vehicle tune: {name} {why}: {n} joints of its parts held unbreakable for {JointBrace<Joint>.Seconds:0.0} s while its colliders are filtered again");
+            }
+        }
+
+        // A joint braced on any vehicle, handed over to SatsumaHold (holding it from now on, or settling its car): what it
+        // had before the brace (false: not braced), and nothing put back for it when the brace ends.
+        public static bool Unbrace(Joint joint, out float force, out float torque)
+        {
+            foreach (var tune in all)
+                if (tune.brace.Forget(joint, out force, out torque)) return true;
+            force = torque = 0f;
+            return false;
+        }
+
+        // Every frame (Update, Pause while Skyrim has the player, and VehicleLink while the vehicle is put away): once the
+        // brace is over, each joint breaks as before (a value set meanwhile, a bolt turned, stays); while it lasts, one MSC
+        // or SatsumaHold set again is held again.
+        public void KeepBrace() => KeepBrace(Time.fixedTime);
+
+        // MSC saving its game (DeathGuard: SAVEGAME, after SatsumaHold.Saving): every brace ends at once, so the save
+        // has each joint's own break force and nothing SatsumaHold has just let go of is held again. MSC saves as it
+        // quits, its cars made kinematic: no step left for a spike.
+        public static void EndBraces()
+        {
+            foreach (var tune in all) tune.KeepBrace(float.PositiveInfinity);
+        }
+
+        void KeepBrace(float now)
+        {
+            if (!brace.Active) return;
+            int n = brace.Tick(now, (joint, force, torque) =>
+            {
+                if (joint == null) return;  // broke anyway, or its part was taken off
+                joint.breakForce = JointHold<Joint>.Back(joint.breakForce, force);
+                joint.breakTorque = JointHold<Joint>.Back(joint.breakTorque, torque);
+            });
+            if (n > 0)
+            {
+                if (braceLogs < 40) log($"vehicle tune: {name} {n} joints of its parts break as before again");
+                return;
+            }
+            if (brace.Active)
+            {
+                braceKeep.Clear();
+                braceKeep.AddRange(brace.Joints);
+                foreach (var joint in braceKeep)
+                {
+                    if (joint == null) continue;
+                    float force = joint.breakForce, torque = joint.breakTorque;
+                    if (!brace.Keep(joint, ref force, ref torque)) continue;
+                    joint.breakForce = force;
+                    joint.breakTorque = torque;
+                }
+            }
         }
 
         // While ridden, once a second at most: which of its colliders touched something (the island, a static) in the
@@ -777,6 +926,7 @@ namespace PerkeleRim.Game
                     case "from": s.CushionFrom = v; break;
                     case "cushion": s.Cushion = v; break;
                     case "clear": s.ClearParts = v != 0f; break;
+                    case "rims": s.OnRims = v != 0f; break;
                     default: t.log($"vehicle tune: {t.name}: no setting {words[i]}"); return;
                 }
             }
@@ -786,7 +936,7 @@ namespace PerkeleRim.Game
             bool was = t.tuned;
             if (words.Length > 1) t.Pause("to be tuned again");
             t.settings = s;
-            t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}");
+            t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}, on rims only {s.OnRims}");
         }
 
         void SetCenter(CarDynamics dynamics)

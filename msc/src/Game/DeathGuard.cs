@@ -147,7 +147,11 @@ namespace PerkeleRim.Game
 
         static bool Prefix(Fsm __instance, FsmEvent fsmEvent)
         {
-            if (fsmEvent != null && fsmEvent.Name == "SAVEGAME") SatsumaHold.Saving();  // MSC saving its game (SaveSync never sends it), handed over or not
+            if (fsmEvent != null && fsmEvent.Name == "SAVEGAME")  // MSC saving its game (SaveSync never sends it), handed over or not
+            {
+                SatsumaHold.Saving();
+                VehicleTune.EndBraces();
+            }
             if (!Active || fsmEvent == null || fsmEvent.Name != "DEATH") return true;
             Hit(Wire.DamageCrash, $"DEATH to {__instance.GameObjectName} :: {__instance.Name}");
             // Which of MSC's FSMs take part in a death, for when one of them leaves something half done.

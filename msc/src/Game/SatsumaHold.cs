@@ -111,6 +111,9 @@ namespace PerkeleRim.Game
                     known.Add(joint);
                     parts.Add(new Part { Joint = joint, Name = joint.name });  // no BoltCheck: never tight, held only to settle
                 }
+                // Held unbreakable for a moment by VehicleTune's brace (its colliders filtered again): taken over here, or
+                // the brace would put MSC's value back while the car still settles.
+                TakeOverBrace(joint);
                 float force = joint.breakForce, torque = joint.breakTorque;
                 if (!hold.Settle(joint, ref force, ref torque)) continue;
                 joint.breakForce = force;
@@ -151,6 +154,10 @@ namespace PerkeleRim.Game
                 float force = p.Joint.breakForce, torque = p.Joint.breakTorque;
                 var change = hold.Keep(p.Joint, tight, ref force, ref torque);
                 if (change == JointHold<Joint>.Change.None) continue;
+                // Held from now on, or again: one VehicleTune's brace holds too is this hold's alone from now on, or the
+                // brace ending would put back what the part had before it (a bolt tightened meanwhile) or, for one this
+                // hold first saw braced, leave it breakable for a step.
+                if (change != JointHold<Joint>.Change.LetGo) TakeOverBrace(p.Joint);
                 p.Joint.breakForce = force;
                 p.Joint.breakTorque = torque;
                 hold.Wanted(p.Joint, out force, out torque);
@@ -168,6 +175,14 @@ namespace PerkeleRim.Game
                 log($"death: the Satsuma's parts with a bolt out (or held only while it settled) break as MSC has them again ({letGo.Count}): {string.Join(", ", letGo.ToArray())}");
             held.Clear();
             letGo.Clear();
+        }
+
+        // A joint VehicleTune's brace holds unbreakable, handed over to this hold (JointHold.TakeOver): the brace puts
+        // nothing back for it when it ends.
+        static void TakeOverBrace(Joint joint)
+        {
+            float force, torque;
+            if (VehicleTune.Unbrace(joint, out force, out torque)) hold.TakeOver(joint, force, torque);
         }
 
         static void Release(string why)

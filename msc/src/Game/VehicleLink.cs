@@ -1073,7 +1073,9 @@ namespace PerkeleRim.Game
 
             if (away)
             {
-                // Left in another worldspace or interior: Skyrim hides it until the player is back there.
+                // Left in another worldspace or interior: Skyrim hides it until the player is back there. A brace begun
+                // as an island chunk was built still ends.
+                if (tune != null) tune.KeepBrace();
                 if (link != null && wireId != 0)
                 {
                     link.WriteVehicle(ref state);

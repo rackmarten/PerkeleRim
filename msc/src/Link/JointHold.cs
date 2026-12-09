@@ -95,6 +95,24 @@ namespace PerkeleRim
             return true;
         }
 
+        // A joint another hold had unbreakable for a moment (VehicleTune's brace; force and torque what it had before
+        // that), taken over by this one, which then holds it (Keep, Settle): for each half this hold has no value of
+        // MSC's for (not known, or first seen while the other held it), the other's is what goes back later. The caller
+        // drops the joint from the other hold, so nothing older is put back over this one's. One unknown here and
+        // unbreakable in the other too stays as it is (someone else's hold: DeathGuard's driver seat).
+        public void TakeOver(T joint, float force, float torque)
+        {
+            if (joint == null) throw new ArgumentNullException(nameof(joint));
+            if (!entries.TryGetValue(joint, out var e))
+            {
+                if (force >= Unbreakable && torque >= Unbreakable) return;
+                entries.Add(joint, new Entry { Force = force, Torque = torque });
+                return;
+            }
+            if (e.Force >= Unbreakable) e.Force = force;
+            if (e.Torque >= Unbreakable) e.Torque = torque;
+        }
+
         // The car has settled: Keep lets go of each joint held only for that (LetGo, MSC's value back) at its next call.
         public void Settled()
         {
