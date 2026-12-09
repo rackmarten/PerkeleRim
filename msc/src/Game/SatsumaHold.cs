@@ -112,6 +112,18 @@ namespace PerkeleRim.Game
                     parts.Add(new Part { Joint = joint, Name = joint.name });  // no BoltCheck: never tight, held only to settle
                 }
                 float force = joint.breakForce, torque = joint.breakTorque;
+                // Held unbreakable for a moment by VehicleTune's brace (its colliders filtered again): taken over here, or
+                // the brace would put MSC's value back while the car still settles. What the hold has for it is MSC's,
+                // unless the hold first saw it braced (unbreakable): that half gets what it had before the brace.
+                float braceForce, braceTorque;
+                if (VehicleTune.Unbrace(joint, out braceForce, out braceTorque))
+                {
+                    float wantedForce, wantedTorque;
+                    if (!hold.Wanted(joint, out wantedForce, out wantedTorque))
+                        wantedForce = wantedTorque = float.PositiveInfinity;
+                    if (wantedForce >= JointHold<Joint>.Unbreakable) force = braceForce;
+                    if (wantedTorque >= JointHold<Joint>.Unbreakable) torque = braceTorque;
+                }
                 if (!hold.Settle(joint, ref force, ref torque)) continue;
                 joint.breakForce = force;
                 joint.breakTorque = torque;
