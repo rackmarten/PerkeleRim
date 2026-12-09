@@ -334,7 +334,7 @@
     {"cmd": "wait", "seconds": 0.8},
     {"label": "Skyrim's view: hoist-up", "cmd": "screenshot", "name": "hoist-up", "hud": true, "camera": "orbit pr.tool:hoist yaw=90 distance=260 pitch=15"},
     {"label": "MSC's view: hoist-up", "cmd": "pr.mscshot", "name": "jack-hoist-hoist-up"},
-    {"label": "the hoist rolled so the block hangs over its place in the car (once it hangs still, within 4 s, rolled over once more: the handle moves with it, so Kumpo goes to it after that)", "cmd": "pr.send", "line": "hoist CarMotorPivot"},
+    {"label": "the hoist rolled so the block hangs over its place in the car (once it hangs still, within 4 s, rolled over again, up to 3 times: the handle moves with it, so Kumpo goes to it after that)", "cmd": "pr.send", "line": "hoist CarMotorPivot"},
     {"cmd": "wait", "seconds": 4.5},
     {"label": "at the hoist's handle", "cmd": "pr.send", "line": "look motor hoist(itemx) Pump Trigger"},
     {"cmd": "wait", "seconds": 1.5},

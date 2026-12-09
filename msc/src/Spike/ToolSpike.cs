@@ -58,7 +58,7 @@ namespace PerkeleRim.Spike
         // hook swings back as the arm comes down, so a block lined up under the raised hook is missed), one in the car (the
         // Satsuma's) left where it is and the hoist rolled and turned over it instead. With the block on its hook, the hoist
         // is rolled and turned so the block hangs right above the object with those words in its path (CarMotorPivot: where
-        // the block sits in the car, rolled over once more after it stops swinging), turned as that one is, its height kept.
+        // the block sits in the car, rolled over again after it stops swinging, up to 3 times), turned as that one is, its height kept.
         // A loose block with no room under the hook (the car's nose there, the pit) has the hoist rolled clear first.
         public static void Hoist(string text, MonoBehaviour host)
         {
@@ -385,30 +385,40 @@ namespace PerkeleRim.Spike
         }
 
         // The block rolled over its place can still swing on the hook from pumping it up: it is left alone until it hangs
-        // still (10 physics steps under 2 cm/s, 200 steps at most), then the hoist is rolled over once more should its
-        // mount points have drifted off the car's (1 cm, 1 degree). Once it was let down still swinging and landed 13 cm
-        // and 10 degrees off its place; nudged that far onto it ("hoist seat"), MSC's snap lost the hook's bolts. Rolling it
-        // over again every step instead kept it swinging, and moved the pump handle out from under the crosshair.
+        // still (10 physics steps under 2 cm/s, counted from half a second after each roll, since a roll stops it dead
+        // before it swings back), then the hoist is rolled over again should its mount points have drifted
+        // off the car's (1 cm, 1 degree), up to 3 times, and 200 physics steps (4 s) in all, so the scenario's wait covers
+        // it. Once it was let down still swinging and landed 13 cm and 10 degrees off its place; nudged that far onto it
+        // ("hoist seat"), MSC's snap lost the hook's bolts. One roll after it hung still left it 5 cm off again, swinging
+        // back to where it hung before. Rolling it over every step instead kept it swinging, and moved the pump handle out
+        // from under the crosshair.
         static System.Collections.IEnumerator SettleOver(Transform root, Transform load, Transform[] mounts, Transform[] points)
         {
             var body = load.GetComponent<Rigidbody>();
             var hookAt = load.parent;
             var hook = hookAt != null ? hookAt.GetComponent<Rigidbody>() : null;
-            int calm = 0, step = 0;
-            for (; step < 200 && calm < 10; step++)
+            int step = 0;
+            for (int rolls = 0; ; rolls++)
             {
-                yield return new WaitForFixedUpdate();
-                if (root == null || load == null || points[0] == null || mounts[0] == null) yield break;
-                if (load.parent != hookAt) { SpikeLog.Write("cmd: hoist: the block left the hook, not rolled over again"); yield break; }
-                float speed = (body != null ? body.velocity.magnitude : 0f) + (hook != null ? hook.velocity.magnitude : 0f);
-                calm = speed < 0.02f ? calm + 1 : 0;
+                int calm = 0, rolledAt = step;
+                for (; step < 200 && calm < 10; step++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    if (root == null || load == null || points[0] == null || mounts[0] == null) yield break;
+                    if (load.parent != hookAt) { SpikeLog.Write("cmd: hoist: the block left the hook, not rolled over again"); yield break; }
+                    if (step - rolledAt < 25) continue;
+                    float speed = (body != null ? body.velocity.magnitude : 0f) + (hook != null ? hook.velocity.magnitude : 0f);
+                    calm = speed < 0.02f ? calm + 1 : 0;
+                }
+                var d = Middle(mounts) - Middle(points);
+                d.y = 0f;
+                float twist = Vector3.Angle(Flat(points[1].position - points[0].position), Flat(mounts[1].position - mounts[0].position));
+                bool off = d.magnitude > 0.01f || twist > 1f;
+                bool again = off && rolls < 3 && step < 200;
+                if (again) RollOver(root, mounts, points);
+                SpikeLog.Write($"cmd: hoist: {(calm < 10 ? "still swinging" : "hangs still")} after {step} physics steps, {(again ? $"rolled over again ({d.magnitude:0.000} m, {twist:0.0} degrees off)" : off ? $"left {d.magnitude:0.000} m, {twist:0.0} degrees off after {rolls} more rolls" : "still over its place")}: {MountGaps(mounts, points)}");
+                if (!again) yield break;
             }
-            var d = Middle(mounts) - Middle(points);
-            d.y = 0f;
-            float twist = Vector3.Angle(Flat(points[1].position - points[0].position), Flat(mounts[1].position - mounts[0].position));
-            bool again = d.magnitude > 0.01f || twist > 1f;
-            if (again) RollOver(root, mounts, points);
-            SpikeLog.Write($"cmd: hoist: {(calm < 10 ? "still swinging" : "hangs still")} after {step} physics steps, {(again ? $"rolled over again ({d.magnitude:0.000} m, {twist:0.0} degrees off)" : "still over its place")}: {MountGaps(mounts, points)}");
         }
 
         // "hoist check": what the hook sees, for tuning: its Hook FSM's bools, each hook trigger's nearest hoist point
