@@ -212,8 +212,11 @@ namespace PerkeleRim.Game
         // Every frame the vehicle is on the island; riding: the player sits in it.
         public void Update(bool riding)
         {
-            if (air != null) air.Riding = riding;
-            if (springs != null) springs.Riding = riding;
+            // The tune's cushion and air assist: not on a car the rims gate leaves as MSC has it (not tuned yet, or
+            // Paused off its rims and waiting out TuneDelay).
+            bool cushion = riding && (tuned || !settings.OnRims || !settings.WhilePlaying);
+            if (air != null) air.Riding = cushion;
+            if (springs != null) springs.Riding = cushion;
             if (settings.SoftBumps) KeepEngine(riding);
             if (settings.LeaveTipUpY > 0f) FreeLeave(riding);
             ReleaseDepenetration();  // the player handed over again within the hold, before it is tuned again
@@ -377,6 +380,9 @@ namespace PerkeleRim.Game
             body.mass = tunedMass;
             if (settings.WhilePlaying) body.maxDepenetrationVelocity = MaxDepenetration;
             depenetrationBackAt = watchedUntil = float.NaN;  // tuned again within Pause's hold: the cap stays
+            // LiftBottom's new mesh and ClearLowParts' ignores both have PhysX filter the car's shapes again: its parts'
+            // joints braced first, whatever either finds.
+            if (settings.BottomLift > 0 || settings.ClearParts) Brace("its colliders are lifted");
             if (settings.BottomLift > 0) LiftBottom();
             if (settings.ClearParts) ClearLowParts();
             var center0 = body.centerOfMass;
@@ -477,13 +483,14 @@ namespace PerkeleRim.Game
         void Pause(string why)
         {
             ReleaseDepenetration();
-            KeepBrace();  // RestoreLowParts' brace, below, ends while Skyrim has the player
+            KeepBrace();  // the brace below ends while Skyrim has the player
             if (!settings.WhilePlaying || !tuned) return;
             tuned = false;
             tuneAt = float.MaxValue;
             if (springs != null) springs.Riding = false;
             if (air != null) air.Riding = false;
             if (touches != null) { UnityEngine.Object.Destroy(touches); touches = null; }
+            if (lifted.Count > 0 || low.Count > 0) Brace(why);  // the bottoms going back below are filtered again too
             RestoreLowParts(why);
             if (axlesWere.Count > 0 && car != null)
             {
@@ -802,8 +809,8 @@ namespace PerkeleRim.Game
             }
         }
 
-        // A joint braced on any vehicle, handed over to SatsumaHold settling its car: what it had before the brace (false:
-        // not braced), and nothing put back for it when the brace ends.
+        // A joint braced on any vehicle, handed over to SatsumaHold (holding it from now on, or settling its car): what it
+        // had before the brace (false: not braced), and nothing put back for it when the brace ends.
         public static bool Unbrace(Joint joint, out float force, out float torque)
         {
             foreach (var tune in all)
@@ -815,10 +822,20 @@ namespace PerkeleRim.Game
         // Every frame (Update, Pause while Skyrim has the player, and VehicleLink while the vehicle is put away): once the
         // brace is over, each joint breaks as before (a value set meanwhile, a bolt turned, stays); while it lasts, one MSC
         // or SatsumaHold set again is held again.
-        public void KeepBrace()
+        public void KeepBrace() => KeepBrace(Time.fixedTime);
+
+        // MSC saving its game (DeathGuard: SAVEGAME, after SatsumaHold.Saving): every brace ends at once, so the save
+        // has each joint's own break force and nothing SatsumaHold has just let go of is held again. MSC saves as it
+        // quits, its cars made kinematic: no step left for a spike.
+        public static void EndBraces()
+        {
+            foreach (var tune in all) tune.KeepBrace(float.PositiveInfinity);
+        }
+
+        void KeepBrace(float now)
         {
             if (!brace.Active) return;
-            int n = brace.Tick(Time.fixedTime, (joint, force, torque) =>
+            int n = brace.Tick(now, (joint, force, torque) =>
             {
                 if (joint == null) return;  // broke anyway, or its part was taken off
                 joint.breakForce = JointHold<Joint>.Back(joint.breakForce, force);

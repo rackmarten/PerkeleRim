@@ -48,8 +48,10 @@ namespace PerkeleRim
             return true;
         }
 
-        // Hands a braced joint over to another hold (SatsumaHold settling its car): what it had before the brace, and
-        // nothing put back for it when the brace ends. False for a joint not braced here.
+        // Hands a braced joint over to another hold (SatsumaHold holding it from now on, or settling its car): what it
+        // had before the brace, and nothing put back for it when the brace ends. Not held again here if that hold lets
+        // go before the brace would have ended (a bolt out again): that is at least a step after the batch, the spike's
+        // over by then. False for a joint not braced here.
         public bool Forget(T joint, out float force, out float torque)
         {
             force = torque = 0f;
