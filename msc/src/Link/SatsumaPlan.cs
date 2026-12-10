@@ -105,6 +105,22 @@ namespace PerkeleRim
             return list;
         }
 
+        // Parts by their path on the car, grouped under the highest of them: each with how many of the others are below it
+        // (for the log: "sub frame(xxxxx) and 41 on it"), in the order the tops come. under(child, parent) as in Removal
+        // (a Numbered path's number is at its end, so a part below "X#2" doesn't start with "X#2/": the car decides).
+        public static List<KeyValuePair<string, int>> Tops(List<string> paths, Func<string, string, bool> under)
+        {
+            var tops = new List<KeyValuePair<string, int>>();
+            foreach (var p in paths)
+            {
+                if (paths.Exists(q => q != p && under(p, q))) continue;
+                int below = 0;
+                foreach (var q in paths) if (q != p && under(q, p)) below++;
+                tops.Add(new KeyValuePair<string, int>(p, below));
+            }
+            return tops;
+        }
+
         // The loose part each fitted part's place takes, from the places on the car (fitted copy's name, the place's
         // wanted part): "rearlight(leftx)" -> "rear light left(Clone)", which no rule on the name gives. A fitted name whose
         // places want different parts maps to null (LooseName decides then).

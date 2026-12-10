@@ -766,18 +766,19 @@ namespace PerkeleRim.Game
         // came); false leaves the rest for the next run (RestoreUnfinished). keepOn: no newer load came, checked before each
         // part taken off and each round of bolt turns (neither needs Kumpo's hand), so a restore that stops putting parts on
         // still turns the bolts of what's on to their saved stage and never leaves an extra part on with its bolts out.
-        public IEnumerator Restore(Snapshot saved, Func<bool> goOn, Func<bool> keepOn)
+        // last: no pass comes after this one, so a stop doesn't hold back the bolts that turn out (see RestoreSteps).
+        public IEnumerator Restore(Snapshot saved, Func<bool> goOn, Func<bool> keepOn, bool last = false)
         {
             probing = false;
             RestoreUnfinished = false;
-            return Building(Guarded(RestoreSteps(saved, goOn, keepOn)));
+            return Building(Guarded(RestoreSteps(saved, goOn, keepOn, last)));
         }
 
         // The last Restore stopped putting parts on (goOn false) with a newer load not the reason: run it again once Kumpo
         // is free (PlayerLink.AfterLoad), and it carries on from the car as it is.
         public bool RestoreUnfinished { get; private set; }
 
-        IEnumerator RestoreSteps(Snapshot saved, Func<bool> goOn, Func<bool> keepOn)
+        IEnumerator RestoreSteps(Snapshot saved, Func<bool> goOn, Func<bool> keepOn, bool last)
         {
             if (car == null || !car.gameObject.activeInHierarchy) { log("satsuma: restore: no Satsuma (or not active)"); yield break; }
             if (saved.Parts.Count == 0)
@@ -805,8 +806,10 @@ namespace PerkeleRim.Game
                 // A part that can't come off (the block: held by _Motor's bolts, no Removal of its own) keeps what's on it
                 // too: stripping it would leave a bare block in the car and its parts loose (SatsumaPlan.Removal).
                 var staying = new List<string>();
+                Func<string, string, bool> under = (child, parent) =>
+                    byPath[child] != null && byPath[parent] != null && byPath[child].IsChildOf(byPath[parent]);
                 var removal = SatsumaPlan.Removal(plan.Remove.FindAll(p => byPath[p] != null), p => RemovePart(byPath[p]) != null,
-                    (child, parent) => byPath[child] != null && byPath[parent] != null && byPath[child].IsChildOf(byPath[parent]), staying);
+                    under, staying);
                 foreach (var p in staying) left.Add($"{SatsumaPlan.LastName(p)} and what's on it (stays on: no Remove part)");
                 var removing = new List<Transform>();
                 var bolts = new List<Bolt>();
@@ -829,12 +832,32 @@ namespace PerkeleRim.Game
                     SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
                     string loose;
                     taken.Add(looseOf.TryGetValue(t.name, out loose) && loose != null ? loose : LooseName(t.name));
-                    off++;
                     yield return null;
                     yield return null;
                 }
                 foreach (var step in ASecond()) yield return step;
                 if (car == null) yield break;
+                // What did come off, and what is still on besides the parts named as staying with what's on them: one
+                // below a part that couldn't come off, or whose Remove part didn't take it off, by the highest still on.
+                var stillOn = new List<string>();
+                int stayed = 0;
+                foreach (var p in plan.Remove)
+                {
+                    var t = byPath[p];
+                    if (t == null || !t.IsChildOf(car) || !t.gameObject.activeInHierarchy) continue;
+                    if (staying.Exists(st => p == st || under(p, st))) stayed++;
+                    else stillOn.Add(p);
+                }
+                off = plan.Remove.Count - stayed - stillOn.Count;
+                if (stayed > staying.Count) left.Add($"those {staying.Count} stay on with {stayed - staying.Count} more on them");
+                if (stillOn.Count > 0)
+                {
+                    var tops = SatsumaPlan.Tops(stillOn, under);
+                    var named = new List<string>();
+                    foreach (var top in tops)
+                        if (named.Count < 12) named.Add(SatsumaPlan.LastName(top.Key) + (top.Value > 0 ? $" and {top.Value} on it" : ""));
+                    left.Add($"{stillOn.Count} more extra parts still on: {string.Join(", ", named.ToArray())}{(tops.Count > named.Count ? $", {tops.Count - named.Count} more" : "")}");
+                }
                 Rehome(GameObject.Find("CARPARTS"), GarageMover.PlayersOwn(), taken);
             }
             int missing = plan.Missing.Count;
@@ -886,16 +909,18 @@ namespace PerkeleRim.Game
                 int kept = SatsumaPlan.KeepHanging(now, target, partOf, hangs.Contains);
                 if (kept > 0) left.Add($"{kept} parts saved with every bolt out keep their tightest bolt (MSC drops them as their bolts come out)");
                 // Stopped with parts still to go on: their bolts only turn in for now. A seat loosened to its saved stage
-                // was knocked off as the next pass put the other seat on beside it; the last pass turns them out.
+                // was knocked off as the next pass put the other seat on beside it; the pass that finishes turns them out, and
+                // so does the last one tried (none comes after it to do that).
                 var todo = new List<KeyValuePair<Bolt, int>>();
                 int later = 0;
                 for (int i = 0; i < found.Count; i++)
                 {
                     if (now[i] == target[i]) continue;
-                    if (stopped && target[i] < now[i]) { later++; continue; }
+                    if (stopped && !last && target[i] < now[i]) { later++; continue; }
                     todo.Add(new KeyValuePair<Bolt, int>(found[i], target[i]));
                 }
                 if (later > 0) left.Add($"{later} bolts turn out to their saved stage once every part is on");
+                else if (stopped && last) left.Add("the last pass tried: every bolt turned to its saved stage");
                 int before = todo.Count;
                 Doing("turning bolts to their saved stages");
                 turning = true;

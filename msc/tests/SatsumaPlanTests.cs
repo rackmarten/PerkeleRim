@@ -13,6 +13,38 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TopsCountWhatIsBelowEach()
+        {
+            // As the car has them: a Numbered path's number is at its end, so the second sub frame's block is
+            // "Chassis/sub frame(xxxxx)/block(Clone)#2", below "Chassis/sub frame(xxxxx)#2" and not the first one.
+            var parent = new Dictionary<string, string> {
+                { "Chassis/sub frame(xxxxx)/block(Clone)", "Chassis/sub frame(xxxxx)" },
+                { "Chassis/sub frame(xxxxx)/block(Clone)/oilpan(Clone)", "Chassis/sub frame(xxxxx)/block(Clone)" },
+                { "Chassis/sub frame(xxxxx)/block(Clone)#2", "Chassis/sub frame(xxxxx)#2" },
+            };
+            System.Func<string, string, bool> under = (child, of) =>
+            {
+                string up;
+                for (var p = child; parent.TryGetValue(p, out up); p = up) if (up == of) return true;
+                return false;
+            };
+            var tops = SatsumaPlan.Tops(new List<string> {
+                "Chassis/sub frame(xxxxx)/block(Clone)/oilpan(Clone)",
+                "Chassis/sub frame(xxxxx)",
+                "Chassis/sub frame(xxxxx)/block(Clone)",
+                "Chassis/sub frame(xxxxx)#2",
+                "Chassis/sub frame(xxxxx)/block(Clone)#2",
+                "MiscParts/pivot_battery/battery(Clone)",
+            }, under);
+            Assert.That(tops.Count, Is.EqualTo(3));
+            Assert.That(tops[0].Key, Is.EqualTo("Chassis/sub frame(xxxxx)"));
+            Assert.That(tops[0].Value, Is.EqualTo(2));
+            Assert.That(tops[1].Key, Is.EqualTo("Chassis/sub frame(xxxxx)#2"));
+            Assert.That(tops[1].Value, Is.EqualTo(1));
+            Assert.That(tops[2].Value, Is.EqualTo(0));
+        }
+
+        [Test]
         public void LastNameDropsTheNumberOnly()
         {
             Assert.That(SatsumaPlan.LastName("Body/pivot_door_left/door left(Clone)"), Is.EqualTo("door left(Clone)"));

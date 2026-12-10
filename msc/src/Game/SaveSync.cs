@@ -19,7 +19,7 @@ namespace PerkeleRim.Game
     //    parking brake set as saved). The Satsuma: within the MSC run that took the snapshot, the parts
     //    hung on it that came off since go on again (Refit); in another run (MSC restarted and loaded
     //    its own save) the car is put back as built at the save (Rebuild, SatsumaPlan); until that has
-    //    run, a save keeps the loaded build. Without a matching snapshot MSC stays as it is.
+    //    run, a save keeps the loaded build (one while Skyrim has Kumpo too). Without a matching snapshot MSC stays as it is.
     // Only captured state rolls back; MSC still saves its own game when it quits.
     public class SaveSync
     {
@@ -90,7 +90,7 @@ namespace PerkeleRim.Game
         public Action<Snapshot> Rebuild;
         // A load's build from another run, from the load until it's put back (BuildPutBack): a Skyrim save meanwhile keeps
         // it, not the car as MSC has it then (in pieces, or half put back), and keeps its run so a load of that save puts
-        // the build back too.
+        // the build back too, whoever has Kumpo at that save.
         Snapshot heldBuild;
         public void BuildPutBack() => heldBuild = null;
 
@@ -149,30 +149,34 @@ namespace PerkeleRim.Game
                 s.Items.AddRange(items.Capture(who));
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
                 s.Run = Run;
-                if (heldBuild != null)
-                {
-                    s.Parts.AddRange(heldBuild.Parts);
-                    s.Bolts.AddRange(heldBuild.Bolts);
-                    s.Build = true;
-                    s.Run = heldBuild.Run;
-                    // Its parking brake too while its lever isn't on yet (-1 now): the restore sets it from that.
-                    var held = heldBuild.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
-                    var now = s.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
-                    if (held != null && now != null && now.Handbrake < 0) now.Handbrake = held.Handbrake;
-                    log("save: the Satsuma's build as the load had it (not put back yet)");
-                }
-                else if (CaptureBuild != null)
-                {
-                    try { CaptureBuild(s); }
-                    catch (Exception e) { s.Build = false; s.Parts.Clear(); s.Bolts.Clear(); log($"save: the Satsuma's build not kept: {e.Message}"); }
-                }
+            }
+            if (heldBuild != null)
+            {
+                // Whoever has Kumpo: a save while Skyrim has him (the restore waits for him then) keeps the build too, so a
+                // load of it puts the build back (a build-only snapshot, World false: Apply rebuilds it without vehicles).
+                s.Parts.AddRange(heldBuild.Parts);
+                s.Bolts.AddRange(heldBuild.Bolts);
+                s.Build = true;
+                s.Run = heldBuild.Run;
+                // Its parking brake too while its lever isn't on yet (-1 now): the restore sets it from that. A save while
+                // Skyrim has Kumpo has no vehicles, so no brake: a load of it leaves the brake as MSC has it.
+                var held = heldBuild.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
+                var now = s.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
+                if (held != null && now != null && now.Handbrake < 0) now.Handbrake = held.Handbrake;
+                log("save: the Satsuma's build as the load had it (not put back yet)");
+            }
+            else if (s.World && CaptureBuild != null)
+            {
+                try { CaptureBuild(s); }
+                catch (Exception e) { s.Build = false; s.Parts.Clear(); s.Bolts.Clear(); log($"save: the Satsuma's build not kept: {e.Message}"); }
             }
             try
             {
                 s.Store(folder);
                 log($"save: snapshot to {folder} in {clock.Elapsed.TotalMilliseconds:0.0} ms: {s.Globals.Count + s.Fsms.Count} values{TimeOfDay()}" +
                     (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" +
-                        (s.Build ? $", {s.Parts.Count} parts and {s.Bolts.Count} bolts on it" : "") : ", MSC didn't have the player") + $" (key {key:X16})");
+                        (s.Build ? $", {s.Parts.Count} parts and {s.Bolts.Count} bolts on it" : "") :
+                        ", MSC didn't have the player" + (s.Build ? $", the Satsuma's build kept: {s.Parts.Count} parts and {s.Bolts.Count} bolts" : "")) + $" (key {key:X16})");
             }
             catch (Exception e) { log($"save: snapshot to {folder} FAILED: {e.Message}"); }
         }
@@ -180,6 +184,7 @@ namespace PerkeleRim.Game
         public void Load(ulong key, string folder)
         {
             waiting = null;  // a newer load replaces one still waiting
+            pending = null;  // or one whose vehicles and items still wait for the handover
             Loads++;
             heldBuild = null;
             var s = Snapshot.Load(folder);
@@ -191,7 +196,7 @@ namespace PerkeleRim.Game
                 return;
             }
             waitingAfter = island.Generation;
-            if (s.World && s.Build && s.Run != Run && s.Parts.Count > 0) heldBuild = s;
+            if (s.Build && s.Run != Run && s.Parts.Count > 0) heldBuild = s;
             if (player() == null)
             {
                 // Both games just started: Skyrim loaded its save before MSC is back in its game.
@@ -212,6 +217,13 @@ namespace PerkeleRim.Game
             pendingAfter = waitingAfter;
             pendingUntil = Time.realtimeSinceStartup + WorldTimeout;
             log($"load: {values} values back from {folder}{TimeOfDay()}" + (s.World ? $", {s.Vehicles.Count} vehicles and {s.Items.Count} items wait for the handover" : ""));
+            // Saved while Skyrim had Kumpo, a restore from another run still waiting: no vehicles or items to wait for,
+            // the build goes back now (RestoreAfterLoad waits for Kumpo itself).
+            if (!s.World && s == heldBuild && Rebuild != null)
+            {
+                log($"load: the Satsuma's build kept while Skyrim had Kumpo, from another MSC run: {s.Parts.Count} parts and {s.Bolts.Count} bolts, put back as they were");
+                Rebuild(s);
+            }
         }
 
         // A load that came before MSC was in its game: applied once MSC has been in it for

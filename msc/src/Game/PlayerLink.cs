@@ -354,22 +354,25 @@ namespace PerkeleRim.Game
 
         // A load's Satsuma work (SatsumaParts.Refit: the parts that came off since the save put on again; SatsumaParts.Restore:
         // the car put back as built at the save, after a load in another MSC run) once the car and the items have had a
-        // moment on the new island, MSC has Kumpo and his hand is empty (both hold each part in it), and no build is
-        // running (it would take the hand). Dropped when another load comes meanwhile (its own follows), and stopped
-        // between steps once Kumpo is handed back or another load comes.
+        // moment on the new island, MSC has Kumpo and his hand is empty (both hold each part in it) and no build is running
+        // (it would take the hand); for the restore (awayToo), the car isn't put away in another space either (Kumpo went
+        // into an interior with it). Dropped when another load comes meanwhile (its own follows), and stopped between
+        // steps once Kumpo is handed back, another load comes or (the restore) the car is put away.
         const float RefitWaitMax = 120f;
 
-        System.Collections.IEnumerator AfterLoad(string what, Func<Func<bool>, System.Collections.IEnumerator> work, float waitMax = RefitWaitMax)
+        System.Collections.IEnumerator AfterLoad(string what, Func<Func<bool>, System.Collections.IEnumerator> work, float waitMax = RefitWaitMax,
+            bool awayToo = false)
         {
             int load = saves.Loads;
-            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
+            Func<bool> away = () => awayToo && satsuma.PutAwayElsewhere;
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds() && !away();  // checked again between parts
             float start = Time.realtimeSinceStartup;
-            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds() || away())
             {
                 if (saves.Loads != load) yield break;
                 if (Time.realtimeSinceStartup - start > waitMax)
                 {
-                    log($"satsuma: {what} after the load: not done, after {waitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    log($"satsuma: {what} after the load: not done, after {waitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : away() ? "the Satsuma in another space" : "something in Kumpo's hand")}");
                     yield break;
                 }
                 yield return null;
@@ -383,8 +386,9 @@ namespace PerkeleRim.Game
         // A load from another MSC run puts the Satsuma back as built at the save (SatsumaParts.Restore). Each pass waits
         // while the car is put away in another space and starts once the player is back there (in MSC's garage at once).
         // A pass that didn't start (Kumpo kept in Skyrim) is waited for again until another load; one that stopped between
-        // parts (Kumpo handed back, something in his hand) is carried on once he is free, up to RestoreTries passes that
-        // ran, each waiting up to RestoreResumeMax. The bolt stages are put back after every pass, stopped or not. Then the
+        // parts (Kumpo handed back, something in his hand, the car put away) is carried on once he is free, up to
+        // RestoreTries passes that ran, each waiting up to RestoreResumeMax. The bolt stages are put back after every pass,
+        // stopped or not (a stopped pass only turns bolts in, except the last one tried: nothing comes after it). Then the
         // Satsuma's parking brake is set as saved when its lever wasn't on at the load (unless Kumpo sits in it or it
         // moves). Until the restore is done, a save writes the build as the load had it (SaveSync.BuildPutBack); done, given
         // up after RestoreTries passes or ended by an exception, a save writes the car as it is. Another load ends it too.
@@ -417,8 +421,9 @@ namespace PerkeleRim.Game
                     }
                 }
                 bool ran = false;
-                var steps = AfterLoad("restore", goOn => { ran = true; return satsumaParts.Restore(s, goOn, keepOn); },
-                    wait == 1 ? RefitWaitMax : RestoreResumeMax);
+                bool last = ranPasses == RestoreTries - 1;
+                var steps = AfterLoad("restore", goOn => { ran = true; return satsumaParts.Restore(s, goOn, keepOn, last); },
+                    wait == 1 ? RefitWaitMax : RestoreResumeMax, true);
                 bool failed = false;
                 while (true)
                 {

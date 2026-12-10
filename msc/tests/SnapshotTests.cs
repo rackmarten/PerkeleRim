@@ -241,6 +241,24 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ASaveWhileSkyrimHasThePlayerStillKeepsAHeldBuild()
+        {
+            // World false (no vehicles or items), but a restore from another run still waiting: its build and run stay.
+            var s = new Snapshot { Key = 1, World = false, Run = "ab", Build = true };
+            s.Parts.Add("Chassis/sub frame(xxxxx)");
+            s.Bolts.Add(new Snapshot.BoltStage { Path = "Chassis/sub frame(xxxxx)/Bolts/bolt", Stage = 8 });
+            var w = new StringWriter();
+            s.Write(w);
+            var back = Snapshot.Read(new StringReader(w.ToString()));
+            Assert.That(back.World, Is.False);
+            Assert.That(back.Vehicles, Is.Empty);
+            Assert.That(back.Run, Is.EqualTo("ab"));
+            Assert.That(back.Build, Is.True);
+            Assert.That(back.Parts, Is.EqualTo(new[] { "Chassis/sub frame(xxxxx)" }));
+            Assert.That(back.Bolts[0].Stage, Is.EqualTo(8));
+        }
+
+        [Test]
         public void AnOlderSnapshotHasNoBuildAndNoEngine()
         {
             var text = "PerkeleRim snapshot 1\nkey\t2A\nrun\tab\nhung\t5\tdoor left(Clone)\t1\n" +
