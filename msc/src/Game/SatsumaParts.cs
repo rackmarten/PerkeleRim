@@ -731,17 +731,21 @@ namespace PerkeleRim.Game
         const string EngineBlock = "block(Clone)";
 
         // Each place's fitted copy (what its Assemble switches on: ActivateThis, "discbrake(flxxx)", on the car) with the
-        // loose part it takes ("disc brake(Clone)"), for SatsumaPlan.PlaceNames.
+        // loose part it takes ("disc brake(Clone)"), for SatsumaPlan.PlaceNames. A place that takes one of two parts
+        // (HandChild1 and HandChild2: the gear stick or the GT centre console) says nothing: Wanted gives the stock one,
+        // which the copy may not be, so those go by name.
         Dictionary<string, string> PlaceNames()
         {
             var pairs = new List<KeyValuePair<string, string>>();
             foreach (var fsm in Places(GameObject.Find("CARPARTS"), GarageMover.PlayersOwn(), true))
             {
-                var wanted = fsm != null ? Wanted(fsm) : null;
-                if (wanted == null) continue;
-                foreach (var v in fsm.FsmVariables.GameObjectVariables)
-                    if (v != null && v.Name.StartsWith("ActivateThis", StringComparison.Ordinal) && v.Value != null && car != null && v.Value.transform.IsChildOf(car))
-                        pairs.Add(new KeyValuePair<string, string>(v.Value.name, wanted));
+                if (fsm == null || car == null) continue;
+                var second = fsm.FsmVariables.FindFsmString("HandChild2");
+                if (second != null && !string.IsNullOrEmpty(second.Value)) continue;
+                var wanted = Wanted(fsm);
+                var copy = fsm.FsmVariables.FindFsmGameObject("ActivateThis");
+                if (wanted != null && copy != null && copy.Value != null && copy.Value.transform.IsChildOf(car))
+                    pairs.Add(new KeyValuePair<string, string>(copy.Value.name, wanted));
             }
             return SatsumaPlan.PlaceNames(pairs);
         }
@@ -822,7 +826,8 @@ namespace PerkeleRim.Game
                     var state = RemovePart(t);
                     if (state == null || SaveSync.SwitchState == null) { left.Add($"{t.name} (stays on: no Remove part)"); continue; }
                     SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
-                    taken.Add(LooseName(t.name));
+                    string loose;
+                    taken.Add(looseOf.TryGetValue(t.name, out loose) && loose != null ? loose : LooseName(t.name));
                     off++;
                     yield return null;
                     yield return null;
