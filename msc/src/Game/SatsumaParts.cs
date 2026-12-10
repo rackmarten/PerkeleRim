@@ -730,7 +730,8 @@ namespace PerkeleRim.Game
 
         const string EngineBlock = "block(Clone)";
 
-        // Each place's fitted copy (its Part, Part1 on the car) with the loose part it takes, for SatsumaPlan.PlaceNames.
+        // Each place's fitted copy (what its Assemble switches on: ActivateThis, "discbrake(flxxx)", on the car) with the
+        // loose part it takes ("disc brake(Clone)"), for SatsumaPlan.PlaceNames.
         Dictionary<string, string> PlaceNames()
         {
             var pairs = new List<KeyValuePair<string, string>>();
@@ -738,12 +739,9 @@ namespace PerkeleRim.Game
             {
                 var wanted = fsm != null ? Wanted(fsm) : null;
                 if (wanted == null) continue;
-                foreach (var name in new[] { "Part", "Part1" })
-                {
-                    var v = fsm.FsmVariables.FindFsmGameObject(name);
-                    if (v != null && v.Value != null && car != null && v.Value.transform.IsChildOf(car))
+                foreach (var v in fsm.FsmVariables.GameObjectVariables)
+                    if (v != null && v.Name.StartsWith("ActivateThis", StringComparison.Ordinal) && v.Value != null && car != null && v.Value.transform.IsChildOf(car))
                         pairs.Add(new KeyValuePair<string, string>(v.Value.name, wanted));
-                }
             }
             return SatsumaPlan.PlaceNames(pairs);
         }
