@@ -82,6 +82,29 @@ namespace PerkeleRim
             return plan;
         }
 
+        // Which of plan.Remove (deepest first) come off, deepest first. A part that can't (removable false: no Remove part,
+        // such as the block, held by its mount bolts) stays with every part on it: taking those off would leave it bare in
+        // the car and them loose; one below a part that comes off goes with it. under(child, parent): child is somewhere
+        // below parent on the car. staying gets the parts that stay, parents first.
+        public static List<string> Removal(List<string> remove, Func<string, bool> removable, Func<string, string, bool> under,
+            List<string> staying)
+        {
+            var stays = new List<string>();
+            var go = new HashSet<string>();
+            for (int i = remove.Count - 1; i >= 0; i--)  // parents first
+            {
+                var p = remove[i];
+                if (stays.Exists(s => under(p, s))) continue;
+                if (!removable(p)) { stays.Add(p); continue; }
+                go.Add(p);
+            }
+            var list = new List<string>();
+            foreach (var p in remove) if (go.Contains(p)) list.Add(p);
+            // One that can't come off on its own, below one that does, comes off with it: it doesn't stay.
+            if (staying != null) foreach (var st in stays) if (!list.Exists(g => under(st, g))) staying.Add(st);
+            return list;
+        }
+
         // The loose part each fitted part's place takes, from the places on the car (fitted copy's name, the place's
         // wanted part): "rearlight(leftx)" -> "rear light left(Clone)", which no rule on the name gives. A fitted name whose
         // places want different parts maps to null (LooseName decides then).
@@ -111,5 +134,30 @@ namespace PerkeleRim
         // The turn that brings a bolt at stage now one stage nearer saved (its Screw's event), null when it's there.
         public static string Turn(int now, int saved) =>
             now < saved ? "TIGHTEN" : now > saved ? "UNTIGHTEN" : null;
+
+        // The saved stages (target, one per bolt, in place) with a part that hangs on a joint kept on. MSC's BoltCheck
+        // sets such a part's break force from its bolts' tightness, so it drops as its bolts come out (a fender came off
+        // with one bolt a stage in); one the save had on with every bolt out only held by the force it went on with.
+        // Such a part with a bolt in now keeps its tightest bolt as it is. part: each bolt's part, hangs: that part hangs
+        // on a joint. Returns how many parts keep a bolt.
+        public static int KeepHanging(List<int> now, List<int> target, List<string> part, Func<string, bool> hangs)
+        {
+            var tightest = new Dictionary<string, int>();  // a part every saved bolt of is out: its tightest bolt now
+            var savedIn = new HashSet<string>();
+            for (int i = 0; i < part.Count; i++)
+            {
+                if (target[i] > 0) savedIn.Add(part[i]);
+                int best;
+                if (now[i] > 0 && (!tightest.TryGetValue(part[i], out best) || now[i] > now[best])) tightest[part[i]] = i;
+            }
+            int kept = 0;
+            foreach (var kv in tightest)
+            {
+                if (savedIn.Contains(kv.Key) || !hangs(kv.Key)) continue;
+                target[kv.Value] = now[kv.Value];
+                kept++;
+            }
+            return kept;
+        }
     }
 }

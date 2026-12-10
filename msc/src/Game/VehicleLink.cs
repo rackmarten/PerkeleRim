@@ -513,6 +513,8 @@ namespace PerkeleRim.Game
 
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
+        // Held far below the island while the player is in another space than the one it was left in (PutAway).
+        public bool PutAwayElsewhere => car != null && away && home != null;
 
         // Whether Skyrim has had it this session (a save's snapshot restored it, or it was placed, called or driven):
         // false only while it stands where MSC's own save left it.
@@ -895,9 +897,32 @@ namespace PerkeleRim.Game
                 else said.Add("engine runs, off at the save, but no Starter to stop it");
             }
             else if (b.Engine == 1 && now == 0) said.Add("engine left off (it ran at the save)");
+            SetParkingBrake(b, said);
+            if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
+        }
+
+        void SetParkingBrake(Snapshot.Body b, List<string> said)
+        {
             var brake = ParkingBrakeNow();
             if (b.Handbrake == 1 && brake == 0) said.Add($"parking brake {ParkingBrake()}, as at the save");
             else if (b.Handbrake == 0 && brake == 1) said.Add($"parking brake off ({ReleaseParkingBrake()}), as at the save");
+        }
+
+        // Whether it has a parking brake lever to read (the Satsuma's comes with its handbrake part).
+        public bool HasParkingBrake => ParkingBrakeNow() >= 0;
+
+        // The parking brake alone as a snapshot had it, later than the load (the Satsuma's, once its restore fitted the
+        // lever): left as it is while the player sits in it or it moves, since he has had the car meanwhile.
+        public void RestoreParkingBrake(Snapshot.Body b)
+        {
+            if (car == null || body == null) return;
+            if (lastDriven || body.velocity.magnitude > 0.5f)
+            {
+                log($"vehicle: the {driverName}: parking brake left as it is (driven since the load)");
+                return;
+            }
+            var said = new List<string>();
+            SetParkingBrake(b, said);
             if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
         }
 

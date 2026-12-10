@@ -85,12 +85,77 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaPlan.SameCar(built, new List<string> { "c(xxxxx)" }), Is.False);
         }
 
+        static bool Under(string child, string parent) => child.StartsWith(parent + "/", System.StringComparison.Ordinal);
+
+        [Test]
+        public void ExtraPartsComeOffDeepestFirstAndSavedOnesStay()
+        {
+            // At the save: the block and its head. Since: a cover on the head, a fender and its mudflap.
+            var saved = new List<string> { "block(Clone)", "block(Clone)/head(xxxxx)" };
+            var now = new List<string>
+            {
+                "block(Clone)", "block(Clone)/head(xxxxx)", "block(Clone)/head(xxxxx)/cover(xxxxx)",
+                "fender(Clone)", "fender(Clone)/mudflap(xxxxx)",
+            };
+            var plan = SatsumaPlan.Compare(saved, now);
+            var staying = new List<string>();
+            var off = SatsumaPlan.Removal(plan.Remove, p => true, Under, staying);
+            Assert.That(off, Is.EqualTo(new[] { "fender(Clone)/mudflap(xxxxx)", "fender(Clone)", "block(Clone)/head(xxxxx)/cover(xxxxx)" }));
+            Assert.That(staying, Is.Empty);
+            Assert.That(off, Has.None.Matches<string>(p => saved.Contains(p)));
+        }
+
+        [Test]
+        public void APartThatCantComeOffKeepsWhatIsOnIt()
+        {
+            // The save had a bare car; now the block is in (no Remove part) with a head on it, and a seat is on.
+            var now = new List<string> { "block(Clone)", "block(Clone)/head(xxxxx)", "block(Clone)/head(xxxxx)/cover(xxxxx)", "seat(Clone)" };
+            var plan = SatsumaPlan.Compare(new List<string> { "seat(Clone)" }, now);
+            var staying = new List<string>();
+            var off = SatsumaPlan.Removal(plan.Remove, p => p != "block(Clone)", Under, staying);
+            Assert.That(off, Is.Empty);
+            Assert.That(staying, Is.EqualTo(new[] { "block(Clone)" }));
+        }
+
+        [Test]
+        public void APartThatCantComeOffGoesWithAParentThatDoes()
+        {
+            var remove = new List<string> { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)/x(xxxxx)", "a(xxxxx)" };  // deepest first
+            var staying = new List<string>();
+            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)/x(xxxxx)", Under, staying);
+            Assert.That(off, Is.EqualTo(new[] { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)" }));
+            Assert.That(staying, Is.Empty);
+        }
+
+        [Test]
+        public void OnlyTheStuckPartsBranchStays()
+        {
+            var remove = new List<string> { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)/x(xxxxx)", "a(xxxxx)" };  // deepest first
+            var staying = new List<string>();
+            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)", Under, staying);
+            Assert.That(off, Is.EqualTo(new[] { "b(xxxxx)/c(xxxxx)", "b(xxxxx)" }));
+            Assert.That(staying, Is.EqualTo(new[] { "a(xxxxx)" }));
+        }
+
         [Test]
         public void BoltsTurnTowardTheirSavedStage()
         {
             Assert.That(SatsumaPlan.Turn(0, 8), Is.EqualTo("TIGHTEN"));
             Assert.That(SatsumaPlan.Turn(8, 3), Is.EqualTo("UNTIGHTEN"));
             Assert.That(SatsumaPlan.Turn(5, 5), Is.Null);
+        }
+
+        [Test]
+        public void AHangingPartSavedUnboltedKeepsItsTightestBolt()
+        {
+            // door: hangs, bolted now, saved with every bolt out; seat: hangs, saved with one bolt in; radiator: no
+            // joint; fender: hangs, already all out now.
+            var part = new List<string> { "door", "door", "seat", "seat", "radiator", "radiator", "fender" };
+            var now = new List<int> { 5, 8, 8, 8, 8, 8, 0 };
+            var target = new List<int> { 0, 0, 0, 3, 0, 0, 0 };
+            int kept = SatsumaPlan.KeepHanging(now, target, part, p => p != "radiator");
+            Assert.That(kept, Is.EqualTo(1));
+            Assert.That(target, Is.EqualTo(new[] { 0, 8, 0, 3, 0, 0, 0 }));
         }
     }
 }
