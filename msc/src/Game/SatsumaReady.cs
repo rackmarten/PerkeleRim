@@ -10,8 +10,8 @@ namespace PerkeleRim.Game
     // for testing and filming the drive: every wire MSC offers connected through its own wiring triggers
     // (SATSUMA/Wiring/Triggers/<group>/<end> :: Assemble to its Finish assembly state, where MSC's wiring tool and
     // the use key would take it: the wire marked installed in MSC's database and shown), the fluids and the
-    // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which), the fan belt tensioned and the
-    // tyres put at full health. MSC still decides
+    // fuel filled and the battery charged in MSC's own FSM floats (SatsumaFluids has which), the fan belt tensioned, the
+    // tyres put at full health and the front wheels' toe at 0. MSC still decides
     // whether it starts, from its parts, wiring, fluids and fuel. As a player does it: the battery into its tray if the
     // build left it out (MSC's own Assembly, as "fit trigger_battery" does), then the wires, then their bolts (MSC's
     // TIGHTEN); the log says what MSC's Electrics and Starter read then, and a "satsuma ready: FAILED: ..." line when they
@@ -72,6 +72,7 @@ namespace PerkeleRim.Game
             while (tune.MoveNext()) yield return tune.Current;
             TensionBelt(root);
             Tyres(root);
+            ZeroToe();
             log($"satsuma ready: {Camshaft(root)}");
             log($"satsuma ready: parts with bolts not all in: {UnderBolted(root)}");
             log($"satsuma ready: installed with a Tightness under 8 in MSC's database: {LooseInDatabase()}");
@@ -199,6 +200,33 @@ namespace PerkeleRim.Game
                 health.Value = SatsumaFluids.TyreHealth;
             }
             log(said.Count > 0 ? "satsuma ready: tyres " + string.Join(", ", said.ToArray()) : "satsuma ready: no tyres on the car");
+        }
+
+        // The front wheels' toe at 0, as Fleetari's job leaves it (REPAIRSHOP/Jobs/ToeAdjust, its Wait1 state): each
+        // steering rod's database Alignment, which MSC saves, and its wheel turned straight, which steers the car. A rod
+        // never fitted has whatever MSC rolled for it, up to 6 degrees, and the car pulls.
+        void ZeroToe() => log("satsuma ready: " + SatsumaFluids.ToeLine(
+            ZeroToe(SatsumaFluids.SteeringRodLeftPath), ZeroToe(SatsumaFluids.SteeringRodRightPath)));
+
+        // What that rod's Alignment was; null: not found, nothing touched.
+        static float? ZeroToe(string path)
+        {
+            var entry = GameObject.Find(path);
+            if (entry == null) return null;
+            foreach (var f in entry.GetComponents<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Data") continue;
+                var alignment = f.FsmVariables.FindFsmFloat("Alignment");
+                var wheel = f.FsmVariables.FindFsmGameObject("Wheel");
+                if (alignment == null || wheel == null || wheel.Value == null) return null;
+                float was = alignment.Value;
+                alignment.Value = 0f;
+                var turn = wheel.Value.transform.localEulerAngles;
+                turn.y = 0f;
+                wheel.Value.transform.localEulerAngles = turn;
+                return was;
+            }
+            return null;
         }
 
         // The camshaft gear's angle as MSC's Combustion reads it (its database entry's Data Angle; SatsumaBuild.CamshaftTimed):

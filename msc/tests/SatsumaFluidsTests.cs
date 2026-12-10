@@ -120,6 +120,14 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheToeLineSaysWhatEachWheelHad()
+        {
+            Assert.That(SatsumaFluids.ToeLine(-0.2580852f, 1.376666f), Is.EqualTo("toe FL -0.26 -> 0, FR 1.38 -> 0"));
+            Assert.That(SatsumaFluids.ToeLine(0f, null), Is.EqualTo("toe FL 0 -> 0, FR not found, left as it is"));
+            Assert.That(SatsumaFluids.ToeLine(null, null), Is.EqualTo("toe not found, left as it is"));
+        }
+
+        [Test]
         public void TheStarterWantsItsCableBoltedTheGroundAndItself()
         {
             var names = new System.Collections.Generic.List<string>();
