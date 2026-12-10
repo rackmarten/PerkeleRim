@@ -143,7 +143,11 @@ namespace PerkeleRim.Game
                 }
                 s.Items.AddRange(items.Capture(who));
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
-                if (CaptureBuild != null) CaptureBuild(s);
+                if (CaptureBuild != null)
+                {
+                    try { CaptureBuild(s); }
+                    catch (Exception e) { s.Build = false; s.Parts.Clear(); s.Bolts.Clear(); log($"save: the Satsuma's build not kept: {e.Message}"); }
+                }
                 s.Run = Run;
             }
             try

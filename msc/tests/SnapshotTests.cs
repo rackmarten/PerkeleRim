@@ -255,14 +255,21 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void DamagedBuildLinesAreSkipped()
+        public void ADamagedBuildIsNotPutBack()
         {
             var text = "PerkeleRim snapshot 1\nkey\t2A\nbuild\t1\npart\t\npart\ta(xxxxx)\nbolt\ta(xxxxx)/bolt\tloose\nbolt\ta(xxxxx)/bolt#2\t8\nbolt\t\t4\n";
             var s = Snapshot.Read(new StringReader(text));
-            Assert.That(s.Build, Is.True);
-            Assert.That(s.Parts, Is.EqualTo(new[] { "a(xxxxx)" }));
-            Assert.That(s.Bolts.Count, Is.EqualTo(1));
-            Assert.That(s.Bolts[0].Stage, Is.EqualTo(8));
+            Assert.That(s.Key, Is.EqualTo(0x2Aul));
+            Assert.That(s.Build, Is.False);
+            Assert.That(s.Parts, Is.Empty);
+            Assert.That(s.Bolts, Is.Empty);
+        }
+
+        [Test]
+        public void ADamagedBoltStageAloneStopsTheBuildToo()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nbuild\t1\npart\ta(xxxxx)\nbolt\ta(xxxxx)/bolt\tloose\n";
+            Assert.That(Snapshot.Read(new StringReader(text)).Build, Is.False);
         }
 
         [Test]

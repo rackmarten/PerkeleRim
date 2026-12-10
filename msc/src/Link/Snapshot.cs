@@ -170,6 +170,7 @@ namespace PerkeleRim
             if (r.ReadLine() != Header) return null;
             var s = new Snapshot();
             var engines = new List<string[]>();  // matched to their vehicles once all are read
+            bool damagedBuild = false;
             string line;
             while ((line = r.ReadLine()) != null)
             {
@@ -237,16 +238,21 @@ namespace PerkeleRim
                             break;
                         case "part":
                             if (f.Length >= 2 && f[1].Length > 0) s.Parts.Add(f[1]);
+                            else damagedBuild = true;
                             break;
                         case "bolt":
-                            if (f.Length >= 3 && f[1].Length > 0)
-                                s.Bolts.Add(new BoltStage { Path = f[1], Stage = int.Parse(f[2], CultureInfo.InvariantCulture) });
+                            int stage;
+                            if (f.Length >= 3 && f[1].Length > 0 && int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out stage))
+                                s.Bolts.Add(new BoltStage { Path = f[1], Stage = stage });
+                            else damagedBuild = true;
                             break;
                     }
                 }
                 catch (FormatException) { }      // a damaged line; the rest still counts
                 catch (OverflowException) { }
             }
+            // A part line lost would read as a part to take off: a damaged build isn't put back at all.
+            if (damagedBuild) { s.Build = false; s.Parts.Clear(); s.Bolts.Clear(); }
             foreach (var f in engines)
             {
                 var v = s.Vehicles.Find(b => b.Name == f[1]);
