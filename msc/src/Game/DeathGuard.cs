@@ -149,6 +149,11 @@ namespace PerkeleRim.Game
         {
             if (fsmEvent != null && fsmEvent.Name == "SAVEGAME")  // MSC saving its game (SaveSync never sends it), handed over or not
             {
+                // Which FSM takes it first each time, for telling MSC's real save from its menu's (a menu Resume was seen
+                // to send it with no save behind it).
+                if (Time.frameCount != saveFrame && saveLogged++ < 20)
+                    log($"death: SAVEGAME to {Path(__instance)} :: {__instance.Name} (in state {__instance.ActiveStateName})");
+                saveFrame = Time.frameCount;
                 SatsumaHold.Saving();
                 VehicleTune.EndBraces();
             }
@@ -161,6 +166,7 @@ namespace PerkeleRim.Game
         }
 
         static int blockedLogged;
+        static int saveLogged, saveFrame = -1;
 
         static string Path(Fsm fsm)
         {

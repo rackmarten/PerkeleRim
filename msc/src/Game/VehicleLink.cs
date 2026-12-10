@@ -513,6 +513,8 @@ namespace PerkeleRim.Game
 
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
+        // Held far below the island while the player is in another space than the one it was left in (PutAway).
+        public bool PutAwayElsewhere => car != null && away && home != null;
 
         // Whether Skyrim has had it this session (a save's snapshot restored it, or it was placed, called or driven):
         // false only while it stands where MSC's own save left it.
@@ -842,7 +844,99 @@ namespace PerkeleRim.Game
                 InSpace = true,
                 Worldspace = island.Worldspace,
                 Cell = island.Cell,
+                Engine = EngineNow(),
+                Handbrake = ParkingBrakeNow(),
             };
+        }
+
+        // Its engine running (1) or off (0) for a snapshot, -1 without a drivetrain.
+        int EngineNow()
+        {
+            if (drivetrain == null) return -1;
+            return (EngineState.Flags(drivetrain.rpm, drivetrain.enabled, false) & Wire.VehicleEngine) != 0 ? 1 : 0;
+        }
+
+        // Its parking brake on (1) or off (0) as its lever has it, -1 without a lever (the Satsuma before its handbrake
+        // part is fitted): the van's knob out past MSC's 0.01 (its Brake FSM's threshold), the Satsuma's lever up, the
+        // Kekmet's Brake bool.
+        int ParkingBrakeNow()
+        {
+            var use = BrakeUse();
+            if (use == null) return -1;
+            var knob = use.FsmVariables.FindFsmFloat("KnobPos");
+            if (knob != null) return knob.Value > 0.01f ? 1 : 0;
+            var on = use.FsmVariables.FindFsmBool("Brake");
+            return on == null ? -1 : on.Value ? 1 : 0;
+        }
+
+        PlayMakerFSM BrakeUse()
+        {
+            var lever = BrakeLever();
+            if (lever == null) return null;
+            foreach (var f in lever.GetComponents<PlayMakerFSM>())
+                if (f.FsmName == "Use") return f;
+            return null;
+        }
+
+        // Puts the engine and the parking brake back as a snapshot had them (old snapshots have neither: left as they
+        // are). An engine off at the save and running now is stalled the way a crash stalls it (its Starter's OFF); one
+        // running at the save is left as it is: MSC starts an engine only through its key held in the ignition, which
+        // isn't safe to drive from here.
+        void RestoreEngine(Snapshot.Body b)
+        {
+            var said = new List<string>();
+            var now = EngineNow();
+            if (b.Engine == 0 && now == 1)
+            {
+                var starter = StarterFsm();
+                if (starter != null)
+                {
+                    starter.SendEvent("OFF");
+                    said.Add("engine stopped, as at the save");
+                }
+                else said.Add("engine runs, off at the save, but no Starter to stop it");
+            }
+            else if (b.Engine == 1 && now == 0) said.Add("engine left off (it ran at the save)");
+            SetParkingBrake(b, said);
+            if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
+        }
+
+        void SetParkingBrake(Snapshot.Body b, List<string> said)
+        {
+            var brake = ParkingBrakeNow();
+            if (b.Handbrake == 1 && brake == 0) said.Add($"parking brake {ParkingBrake()}, as at the save");
+            else if (b.Handbrake == 0 && brake == 1) said.Add($"parking brake off ({ReleaseParkingBrake()}), as at the save");
+        }
+
+        // Whether it has a parking brake lever to read (the Satsuma's comes with its handbrake part).
+        public bool HasParkingBrake => ParkingBrakeNow() >= 0;
+
+        // The parking brake alone as a snapshot had it, later than the load (the Satsuma's, once its restore fitted the
+        // lever): left as it is while the player sits in it or it moves, since he has had the car meanwhile.
+        public void RestoreParkingBrake(Snapshot.Body b)
+        {
+            if (car == null || body == null) return;
+            if (lastDriven || body.velocity.magnitude > 0.5f)
+            {
+                log($"vehicle: the {driverName}: parking brake left as it is (driven since the load)");
+                return;
+            }
+            var said = new List<string>();
+            SetParkingBrake(b, said);
+            if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
+        }
+
+        PlayMakerFSM StarterFsm()
+        {
+            if (car == null) return null;
+            foreach (var path in StarterPaths)
+            {
+                var t = car.Find(path);
+                if (t == null) continue;
+                foreach (var fsm in t.GetComponents<PlayMakerFSM>())
+                    if (fsm.FsmName == "Starter") return fsm;
+            }
+            return null;
         }
 
         // Puts the vehicle back where a snapshot had it (the player in it comes along), on the
@@ -876,6 +970,7 @@ namespace PerkeleRim.Game
             if (level != null && !float.IsNaN(b.Fuel)) SetLevel(level, b.Fuel);
             log($"vehicle: the {driverName} is back at ({b.Position.x:0},{b.Position.y:0},{b.Position.z:0}) at {velocity.magnitude * 3.6f:0} km/h" +
                 (level != null && !float.IsNaN(b.Fuel) ? $", fuel {b.Fuel:0.#}" : ""));
+            RestoreEngine(b);
         }
 
         // Its body held still by something other than this link (a stand, a build's jack): not this link's own hold.

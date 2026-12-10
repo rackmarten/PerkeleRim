@@ -244,7 +244,14 @@ namespace PerkeleRim.Game
                 satsumaParts.Attach(satsuma.Car);
                 return satsumaParts.Hung();
             };
-            saves.Refit = hung => StartCoroutine(RefitAfterLoad(hung));
+            saves.Refit = hung => StartCoroutine(AfterLoad("refit", goOn => satsumaParts.Refit(hung, garage.PutOnSlot, goOn)));
+            saves.CaptureBuild = s =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                satsumaParts.CaptureBuild(s);
+            };
+            saves.Rebuild = s => StartCoroutine(RestoreAfterLoad(s));
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -345,31 +352,106 @@ namespace PerkeleRim.Game
         public void DumpItems() => items.Dump();
         public void DumpParts(string word) => parts.Dump(word);
 
-        // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
-        // items have had a moment on the new island, MSC has Kumpo and his hand is empty (the refit holds each part in it),
-        // and no build is running (it would take the hand). Dropped when another load comes meanwhile (its own refit
-        // follows), and stopped between parts once Kumpo is handed back or another load comes.
+        // A load's Satsuma work (SatsumaParts.Refit: the parts that came off since the save put on again; SatsumaParts.Restore:
+        // the car put back as built at the save, after a load in another MSC run) once the car and the items have had a
+        // moment on the new island, MSC has Kumpo and his hand is empty (both hold each part in it) and no build is running
+        // (it would take the hand); for the restore (awayToo), the car isn't put away in another space either (Kumpo went
+        // into an interior with it). Dropped when another load comes meanwhile (its own follows), and stopped between
+        // steps once Kumpo is handed back, another load comes or (the restore) the car is put away.
         const float RefitWaitMax = 120f;
 
-        System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
+        System.Collections.IEnumerator AfterLoad(string what, Func<Func<bool>, System.Collections.IEnumerator> work, float waitMax = RefitWaitMax,
+            bool awayToo = false)
         {
             int load = saves.Loads;
-            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
+            Func<bool> away = () => awayToo && satsuma.PutAwayElsewhere;
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds() && !away();  // checked again between parts
             float start = Time.realtimeSinceStartup;
-            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds())
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds() || away())
             {
                 if (saves.Loads != load) yield break;
-                if (Time.realtimeSinceStartup - start > RefitWaitMax)
+                if (Time.realtimeSinceStartup - start > waitMax)
                 {
-                    log($"satsuma: refit after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    log($"satsuma: {what} after the load: not done, after {waitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : away() ? "the Satsuma in another space" : "something in Kumpo's hand")}");
                     yield break;
                 }
                 yield return null;
             }
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
-            var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
+            var steps = work(goOn);
             while (steps.MoveNext()) yield return steps.Current;
+        }
+
+        // A load from another MSC run puts the Satsuma back as built at the save (SatsumaParts.Restore). Each pass waits
+        // while the car is put away in another space and starts once the player is back there (in MSC's garage at once).
+        // A pass that didn't start (Kumpo kept in Skyrim) is waited for again until another load; one that stopped between
+        // parts (Kumpo handed back, something in his hand, the car put away) is carried on once he is free, up to
+        // RestoreTries passes that ran, each waiting up to RestoreResumeMax. The bolt stages are put back after every pass,
+        // stopped or not (a stopped pass only turns bolts in, except the last one tried: nothing comes after it). Then the
+        // Satsuma's parking brake is set as saved when its lever wasn't on at the load (unless Kumpo sits in it or it
+        // moves). Until the restore is done, a save writes the build as the load had it (SaveSync.BuildPutBack); done, given
+        // up after RestoreTries passes or ended by an exception, a save writes the car as it is. Another load ends it too.
+        const int RestoreTries = 10;
+        const float RestoreResumeMax = 600f;
+
+        System.Collections.IEnumerator RestoreAfterLoad(Snapshot s)
+        {
+            int load = saves.Loads;
+            Func<bool> keepOn = () => saves.Loads == load;
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 2f)  // the load's vehicles placed (or put away) first
+            {
+                if (!keepOn()) yield break;
+                yield return null;
+            }
+            satsuma.Find();
+            bool leverAtLoad = satsuma.HasParkingBrake;  // its brake was put back with the load then
+            int ranPasses = 0;
+            for (int wait = 1; ; wait++)
+            {
+                satsuma.Find();
+                if (satsuma.PutAwayElsewhere)
+                {
+                    log("satsuma: restore after the load: waits for the Satsuma (left in another space)");
+                    while (satsuma.PutAwayElsewhere)
+                    {
+                        if (!keepOn()) yield break;
+                        yield return null;
+                    }
+                }
+                bool ran = false;
+                bool last = ranPasses == RestoreTries - 1;
+                var steps = AfterLoad("restore", goOn => { ran = true; return satsumaParts.Restore(s, goOn, keepOn, last); },
+                    wait == 1 ? RefitWaitMax : RestoreResumeMax, true);
+                bool failed = false;
+                while (true)
+                {
+                    bool more;
+                    try { more = steps.MoveNext(); }
+                    catch (Exception e) { log($"satsuma: restore after the load: stopped by an error: {e}"); failed = true; break; }
+                    if (!more) break;
+                    yield return steps.Current;
+                }
+                if (!keepOn()) yield break;
+                if (failed) { saves.BuildPutBack(); yield break; }
+                if (ran) ranPasses++;
+                if (ran && !satsumaParts.RestoreUnfinished) break;
+                if (ranPasses >= RestoreTries)
+                {
+                    log($"satsuma: restore after the load: given up after {RestoreTries} passes, saves keep the car as it is");
+                    break;
+                }
+                log($"satsuma: restore after the load: {(ran ? "carries on" : "tries again")} once Kumpo is free ({ranPasses} of {RestoreTries} passes)");
+            }
+            if (!leverAtLoad)
+                foreach (var b in s.Vehicles)
+                    if (b.Name == satsuma.ObjectName)
+                    {
+                        try { satsuma.RestoreParkingBrake(b); }
+                        catch (Exception e) { log($"satsuma: restore after the load: parking brake not put back: {e.Message}"); }
+                    }
+            saves.BuildPutBack();
         }
 
         // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.SummonClear), unless SatsumaCall

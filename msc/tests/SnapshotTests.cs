@@ -194,6 +194,103 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void EngineAndParkingBrakeComeBackOnTheirVehicle()
+        {
+            var s = new Snapshot { Key = 1 };
+            s.Vehicles.Add(new Snapshot.Body { Name = "HAYOSIKO(1500kg, 250)", Engine = 0, Handbrake = 1 });
+            s.Vehicles.Add(new Snapshot.Body { Name = "SATSUMA(557kg, 248)", Engine = 1, Handbrake = -1 });
+            s.Vehicles.Add(new Snapshot.Body { Name = "JONNEZ ES(Clone)" });  // neither known: no engine line
+            var w = new StringWriter();
+            s.Write(w);
+            Assert.That(w.ToString(), Does.Not.Contain("engine\tJONNEZ"));
+            var back = Snapshot.Read(new StringReader(w.ToString()));
+            Assert.That(back.Vehicles[0].Engine, Is.EqualTo(0));
+            Assert.That(back.Vehicles[0].Handbrake, Is.EqualTo(1));
+            Assert.That(back.Vehicles[1].Engine, Is.EqualTo(1));
+            Assert.That(back.Vehicles[1].Handbrake, Is.EqualTo(-1));
+            Assert.That(back.Vehicles[2].Engine, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void AnEngineLineFindsItsVehicleWhereverItIs()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nengine\tHAYOSIKO\t1\t0\nengine\tGHOST\t0\t1\nengine\tHAYOSIKO\tx\t1\n" +
+                "vehicle\tHAYOSIKO\t1\t2\t3\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0\t10\t0\n";
+            var s = Snapshot.Read(new StringReader(text));
+            Assert.That(s.Vehicles.Count, Is.EqualTo(1));
+            Assert.That(s.Vehicles[0].Engine, Is.EqualTo(1));  // the damaged line after it is skipped, not taken
+            Assert.That(s.Vehicles[0].Handbrake, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheSatsumaBuildKeepsItsPartsAndBoltStages()
+        {
+            var s = new Snapshot { Key = 1, Run = "ab", Build = true };
+            s.Parts.Add("Chassis/sub frame(xxxxx)");
+            s.Parts.Add("Wheels/wheel(Clone)#2");
+            s.Bolts.Add(new Snapshot.BoltStage { Path = "Chassis/sub frame(xxxxx)/Bolts/bolt", Stage = 8 });
+            s.Bolts.Add(new Snapshot.BoltStage { Path = "Chassis/sub frame(xxxxx)/Bolts/bolt#2", Stage = 3 });
+            var w = new StringWriter();
+            s.Write(w);
+            var back = Snapshot.Read(new StringReader(w.ToString()));
+            Assert.That(back.Build, Is.True);
+            Assert.That(back.Parts, Is.EqualTo(new[] { "Chassis/sub frame(xxxxx)", "Wheels/wheel(Clone)#2" }));
+            Assert.That(back.Bolts.Count, Is.EqualTo(2));
+            Assert.That(back.Bolts[1].Path, Is.EqualTo("Chassis/sub frame(xxxxx)/Bolts/bolt#2"));
+            Assert.That(back.Bolts[1].Stage, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ASaveWhileSkyrimHasThePlayerStillKeepsAHeldBuild()
+        {
+            // World false (no vehicles or items), but a restore from another run still waiting: its build and run stay.
+            var s = new Snapshot { Key = 1, World = false, Run = "ab", Build = true };
+            s.Parts.Add("Chassis/sub frame(xxxxx)");
+            s.Bolts.Add(new Snapshot.BoltStage { Path = "Chassis/sub frame(xxxxx)/Bolts/bolt", Stage = 8 });
+            var w = new StringWriter();
+            s.Write(w);
+            var back = Snapshot.Read(new StringReader(w.ToString()));
+            Assert.That(back.World, Is.False);
+            Assert.That(back.Vehicles, Is.Empty);
+            Assert.That(back.Run, Is.EqualTo("ab"));
+            Assert.That(back.Build, Is.True);
+            Assert.That(back.Parts, Is.EqualTo(new[] { "Chassis/sub frame(xxxxx)" }));
+            Assert.That(back.Bolts[0].Stage, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void AnOlderSnapshotHasNoBuildAndNoEngine()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nrun\tab\nhung\t5\tdoor left(Clone)\t1\n" +
+                "vehicle\tHAYOSIKO\t1\t2\t3\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0\t10\t0\n";
+            var s = Snapshot.Read(new StringReader(text));
+            Assert.That(s.Build, Is.False);
+            Assert.That(s.Parts, Is.Empty);
+            Assert.That(s.Bolts, Is.Empty);
+            Assert.That(s.HungParts.Count, Is.EqualTo(1));
+            Assert.That(s.Vehicles[0].Engine, Is.EqualTo(-1));
+            Assert.That(s.Vehicles[0].Handbrake, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void ADamagedBuildIsNotPutBack()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nbuild\t1\npart\t\npart\ta(xxxxx)\nbolt\ta(xxxxx)/bolt\tloose\nbolt\ta(xxxxx)/bolt#2\t8\nbolt\t\t4\n";
+            var s = Snapshot.Read(new StringReader(text));
+            Assert.That(s.Key, Is.EqualTo(0x2Aul));
+            Assert.That(s.Build, Is.False);
+            Assert.That(s.Parts, Is.Empty);
+            Assert.That(s.Bolts, Is.Empty);
+        }
+
+        [Test]
+        public void ADamagedBoltStageAloneStopsTheBuildToo()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nbuild\t1\npart\ta(xxxxx)\nbolt\ta(xxxxx)/bolt\tloose\n";
+            Assert.That(Snapshot.Read(new StringReader(text)).Build, Is.False);
+        }
+
+        [Test]
         public void DamagedLinesAreSkippedAndOthersKept()
         {
             var text = "PerkeleRim snapshot 1\nkey\t2A\nglobal\tf\tPlayerMoney\tlots\nglobal\tf\tPlayerHunger\t5\nsomething new\t1\nitem\t1\tshort\n";

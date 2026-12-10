@@ -8,13 +8,18 @@ namespace PerkeleRim.Game
     // MSC's state goes with Skyrim's saves (MscSave / MscLoad), as an in-place savestate:
     //  - MscSave: captures what can be put back without reloading MSC, from memory in a few ms, into
     //    the save's snapshot folder (Snapshot): needs, money and the like (PlayMaker globals), the
-    //    hangover (Link/Hangover), and while MSC has the player also the vehicles (pose, speed, fuel)
-    //    and the items near the player
-    //    (pose, beer case bottle counts). MSC's own save is left alone (broadcasting SAVEGAME
-    //    mid-game makes its FSMs act as if quitting, and stalls it for seconds);
+    //    hangover (Link/Hangover), and while MSC has the player also the vehicles (pose, speed, fuel,
+    //    engine running, parking brake), the items near the player (pose, beer case bottle counts),
+    //    and the Satsuma as built (its parts and every bolt's stage, by path below the car). MSC's own
+    //    save is left alone (broadcasting SAVEGAME mid-game makes its FSMs act as if quitting, and
+    //    stalls it for seconds);
     //  - MscLoad: when the folder holds the key Skyrim's cosave has, the globals go back right away;
     //    vehicles and items wait for the handover Skyrim resumes after loading such a save, and go
-    //    back once the player stands on the new island. Without a matching snapshot MSC stays as it is.
+    //    back once the player stands on the new island (an engine off at the save is stopped, the
+    //    parking brake set as saved). The Satsuma: within the MSC run that took the snapshot, the parts
+    //    hung on it that came off since go on again (Refit); in another run (MSC restarted and loaded
+    //    its own save) the car is put back as built at the save (Rebuild, SatsumaPlan); until that has
+    //    run, a save keeps the loaded build (one while Skyrim has Kumpo too). Without a matching snapshot MSC stays as it is.
     // Only captured state rolls back; MSC still saves its own game when it quits.
     public class SaveSync
     {
@@ -79,6 +84,15 @@ namespace PerkeleRim.Game
         // joint broke after the save lay on the floor where it fell.
         public Func<System.Collections.Generic.List<Snapshot.Hung>> CaptureHung;
         public Action<System.Collections.Generic.List<Snapshot.Hung>> Refit;
+        // The Satsuma as built at the save (SatsumaParts.CaptureBuild), and after a load in another MSC run put back so
+        // (SatsumaParts.Restore): that run started from MSC's own save, which may have the car in pieces.
+        public Action<Snapshot> CaptureBuild;
+        public Action<Snapshot> Rebuild;
+        // A load's build from another run, from the load until it's put back (BuildPutBack): a Skyrim save meanwhile keeps
+        // it, not the car as MSC has it then (in pieces, or half put back), and keeps its run so a load of that save puts
+        // the build back too, whoever has Kumpo at that save.
+        Snapshot heldBuild;
+        public void BuildPutBack() => heldBuild = null;
 
         // This MSC run: hung parts are known by Unity instance id, which another run may give to another object.
         static readonly string Run = Guid.NewGuid().ToString("N");
@@ -136,11 +150,33 @@ namespace PerkeleRim.Game
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
                 s.Run = Run;
             }
+            if (heldBuild != null)
+            {
+                // Whoever has Kumpo: a save while Skyrim has him (the restore waits for him then) keeps the build too, so a
+                // load of it puts the build back (a build-only snapshot, World false: Apply rebuilds it without vehicles).
+                s.Parts.AddRange(heldBuild.Parts);
+                s.Bolts.AddRange(heldBuild.Bolts);
+                s.Build = true;
+                s.Run = heldBuild.Run;
+                // Its parking brake too while its lever isn't on yet (-1 now): the restore sets it from that. A save while
+                // Skyrim has Kumpo has no vehicles, so no brake: a load of it leaves the brake as MSC has it.
+                var held = heldBuild.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
+                var now = s.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);
+                if (held != null && now != null && now.Handbrake < 0) now.Handbrake = held.Handbrake;
+                log("save: the Satsuma's build as the load had it (not put back yet)");
+            }
+            else if (s.World && CaptureBuild != null)
+            {
+                try { CaptureBuild(s); }
+                catch (Exception e) { s.Build = false; s.Parts.Clear(); s.Bolts.Clear(); log($"save: the Satsuma's build not kept: {e.Message}"); }
+            }
             try
             {
                 s.Store(folder);
                 log($"save: snapshot to {folder} in {clock.Elapsed.TotalMilliseconds:0.0} ms: {s.Globals.Count + s.Fsms.Count} values{TimeOfDay()}" +
-                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" : ", MSC didn't have the player") + $" (key {key:X16})");
+                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" +
+                        (s.Build ? $", {s.Parts.Count} parts and {s.Bolts.Count} bolts on it" : "") :
+                        ", MSC didn't have the player" + (s.Build ? $", the Satsuma's build kept: {s.Parts.Count} parts and {s.Bolts.Count} bolts" : "")) + $" (key {key:X16})");
             }
             catch (Exception e) { log($"save: snapshot to {folder} FAILED: {e.Message}"); }
         }
@@ -148,7 +184,9 @@ namespace PerkeleRim.Game
         public void Load(ulong key, string folder)
         {
             waiting = null;  // a newer load replaces one still waiting
+            pending = null;  // or one whose vehicles and items still wait for the handover
             Loads++;
+            heldBuild = null;
             var s = Snapshot.Load(folder);
             if (s == null || s.Key != key)
             {
@@ -158,6 +196,7 @@ namespace PerkeleRim.Game
                 return;
             }
             waitingAfter = island.Generation;
+            if (s.Build && s.Run != Run && s.Parts.Count > 0) heldBuild = s;
             if (player() == null)
             {
                 // Both games just started: Skyrim loaded its save before MSC is back in its game.
@@ -178,6 +217,13 @@ namespace PerkeleRim.Game
             pendingAfter = waitingAfter;
             pendingUntil = Time.realtimeSinceStartup + WorldTimeout;
             log($"load: {values} values back from {folder}{TimeOfDay()}" + (s.World ? $", {s.Vehicles.Count} vehicles and {s.Items.Count} items wait for the handover" : ""));
+            // Saved while Skyrim had Kumpo, a restore from another run still waiting: no vehicles or items to wait for,
+            // the build goes back now (RestoreAfterLoad waits for Kumpo itself).
+            if (!s.World && s == heldBuild && Rebuild != null)
+            {
+                log($"load: the Satsuma's build kept while Skyrim had Kumpo, from another MSC run: {s.Parts.Count} parts and {s.Bolts.Count} bolts, put back as they were");
+                Rebuild(s);
+            }
         }
 
         // A load that came before MSC was in its game: applied once MSC has been in it for
@@ -189,6 +235,7 @@ namespace PerkeleRim.Game
             {
                 log($"load: MSC didn't get into its game in time, it doesn't go back to {waitingFolder}");
                 waiting = null;
+                heldBuild = null;
                 return;
             }
             if (player() == null) { playerSince = -1f; return; }
@@ -209,6 +256,7 @@ namespace PerkeleRim.Game
             {
                 log("load: no handover came, vehicles and items stay where they are");
                 pending = null;
+                heldBuild = null;
                 return;
             }
             if (!playing() || island.Generation == pendingAfter) return;
@@ -221,14 +269,22 @@ namespace PerkeleRim.Game
                     if (v.ObjectName != b.Name) continue;
                     if (b.Driven != v.Carries(who))
                         log($"load: the player {(b.Driven ? "sat" : "didn't sit")} in the {v.Name} in the save, and that stays as it is now");
-                    v.Restore(b);
+                    try { v.Restore(b); }
+                    catch (Exception e) { log($"load: the {v.Name} not put back: {e.Message}"); }
                 }
-            items.Restore(s.Items, who);
-            if (Refit != null && s.HungParts.Count > 0)
+            try { items.Restore(s.Items, who); }
+            catch (Exception e) { log($"load: items not put back: {e.Message}"); }
+            if (s.Run == Run)
             {
-                if (s.Run == Run) Refit(s.HungParts);
-                else log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run: left as they are");
+                if (Refit != null && s.HungParts.Count > 0) Refit(s.HungParts);
             }
+            else if (s.Build && Rebuild != null)
+            {
+                log($"load: the Satsuma at the save, from another MSC run: {s.Parts.Count} parts and {s.Bolts.Count} bolts, put back as they were");
+                Rebuild(s);
+            }
+            else if (s.HungParts.Count > 0)
+                log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run (an older snapshot without its build): left as they are");
         }
 
         static void CaptureGlobals(Snapshot s)
