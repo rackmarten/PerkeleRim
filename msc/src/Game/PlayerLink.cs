@@ -244,7 +244,14 @@ namespace PerkeleRim.Game
                 satsumaParts.Attach(satsuma.Car);
                 return satsumaParts.Hung();
             };
-            saves.Refit = hung => StartCoroutine(RefitAfterLoad(hung));
+            saves.Refit = hung => StartCoroutine(AfterLoad("refit", goOn => satsumaParts.Refit(hung, garage.PutOnSlot, goOn)));
+            saves.CaptureBuild = s =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                satsumaParts.CaptureBuild(s);
+            };
+            saves.Rebuild = s => StartCoroutine(AfterLoad("restore", goOn => satsumaParts.Restore(s, goOn)));
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -345,13 +352,14 @@ namespace PerkeleRim.Game
         public void DumpItems() => items.Dump();
         public void DumpParts(string word) => parts.Dump(word);
 
-        // A load's parts that came off the Satsuma since the save, put on again (SatsumaParts.Refit) once the car and the
-        // items have had a moment on the new island, MSC has Kumpo and his hand is empty (the refit holds each part in it),
-        // and no build is running (it would take the hand). Dropped when another load comes meanwhile (its own refit
-        // follows), and stopped between parts once Kumpo is handed back or another load comes.
+        // A load's Satsuma work (SatsumaParts.Refit: the parts that came off since the save put on again; SatsumaParts.Restore:
+        // the car put back as built at the save, after a load in another MSC run) once the car and the items have had a
+        // moment on the new island, MSC has Kumpo and his hand is empty (both hold each part in it), and no build is
+        // running (it would take the hand). Dropped when another load comes meanwhile (its own follows), and stopped
+        // between steps once Kumpo is handed back or another load comes.
         const float RefitWaitMax = 120f;
 
-        System.Collections.IEnumerator RefitAfterLoad(System.Collections.Generic.List<Snapshot.Hung> hung)
+        System.Collections.IEnumerator AfterLoad(string what, Func<Func<bool>, System.Collections.IEnumerator> work)
         {
             int load = saves.Loads;
             Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds();  // checked again between parts
@@ -361,14 +369,14 @@ namespace PerkeleRim.Game
                 if (saves.Loads != load) yield break;
                 if (Time.realtimeSinceStartup - start > RefitWaitMax)
                 {
-                    log($"satsuma: refit after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
+                    log($"satsuma: {what} after the load: not done, after {RefitWaitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : "something in Kumpo's hand")}");
                     yield break;
                 }
                 yield return null;
             }
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
-            var steps = satsumaParts.Refit(hung, garage.PutOnSlot, goOn);
+            var steps = work(goOn);
             while (steps.MoveNext()) yield return steps.Current;
         }
 

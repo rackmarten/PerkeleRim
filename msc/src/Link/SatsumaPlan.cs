@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+
+namespace PerkeleRim
+{
+    // The Satsuma as a Skyrim save had it built, put back after a load in another MSC run (Game/SatsumaParts, Restore):
+    // MSC loads its own save as it starts, so the car is as MSC last saved it, not as it was at Skyrim's save. Parts and
+    // bolts go by their path below the car, which a stock car has the same in every run (instance ids don't). What the
+    // car has now and the save didn't comes off, what the save had and the car hasn't goes on by its loose part's name
+    // (what an Assembly's HandChild asks for), and every bolt turns to its saved stage. Unity-free, so the tests cover it.
+    public static class SatsumaPlan
+    {
+        public sealed class Plan
+        {
+            public readonly List<string> Remove = new List<string>();  // paths on the car now, not at the save: deepest first
+            public readonly Dictionary<string, int> Fit = new Dictionary<string, int>();  // loose part name -> how many to put on
+            public readonly List<string> Missing = new List<string>();  // the saved paths not on the car now, in saved order
+            public int Kept;  // paths on the car both now and at the save
+        }
+
+        // Paths made unique in their order: the second "a/bolt" is "a/bolt#2", the third "a/bolt#3" (a part's bolts often
+        // share a name; their order below one part is the prefab's, the same every run).
+        public static List<string> Numbered(IEnumerable<string> paths)
+        {
+            var seen = new Dictionary<string, int>();
+            var list = new List<string>();
+            foreach (var p in paths)
+            {
+                int n;
+                seen.TryGetValue(p, out n);
+                seen[p] = ++n;
+                list.Add(n == 1 ? p : p + "#" + n);
+            }
+            return list;
+        }
+
+        // The part's own name in a (Numbered) path: its last step, without the number.
+        public static string LastName(string path)
+        {
+            int hash = path.LastIndexOf('#');
+            int slash = path.LastIndexOf('/');
+            if (hash > slash && hash + 1 < path.Length && IsDigits(path, hash + 1)) path = path.Substring(0, hash);
+            return slash >= 0 ? path.Substring(slash + 1) : path;
+        }
+
+        static bool IsDigits(string s, int from)
+        {
+            for (int i = from; i < s.Length; i++) if (s[i] < '0' || s[i] > '9') return false;
+            return true;
+        }
+
+        // A fitted copy's name as its loose part has it: "sub frame(xxxxx)" -> "sub frame(Clone)"; a part hung on the car
+        // itself (a door, a wheel) keeps its own.
+        public static string LooseName(string name) =>
+            name.EndsWith("(xxxxx)", StringComparison.Ordinal) ? name.Substring(0, name.Length - "(xxxxx)".Length) + "(Clone)" : name;
+
+        // What to do to the car (its parts now, in hierarchy order: a part before the parts on it) to have it as saved.
+        public static Plan Compare(List<string> saved, List<string> now)
+        {
+            var plan = new Plan();
+            var savedSet = new HashSet<string>(saved);
+            var nowSet = new HashSet<string>(now);
+            for (int i = now.Count - 1; i >= 0; i--)  // the parts on a part before it
+                if (!savedSet.Contains(now[i])) plan.Remove.Add(now[i]);
+            foreach (var p in saved)
+            {
+                if (nowSet.Contains(p)) { plan.Kept++; continue; }
+                plan.Missing.Add(p);
+                var name = LooseName(LastName(p));
+                int n;
+                plan.Fit.TryGetValue(name, out n);
+                plan.Fit[name] = n + 1;
+            }
+            return plan;
+        }
+
+        // Whether the saved paths can be from this car at all: one of them on it now, or either side empty (a bare car, a
+        // save of a bare car). None in common on two built cars: another layout (a mod moved its parts), not touched.
+        public static bool SameCar(List<string> saved, List<string> now)
+        {
+            if (saved.Count == 0 || now.Count == 0) return true;
+            var nowSet = new HashSet<string>(now);
+            foreach (var p in saved) if (nowSet.Contains(p)) return true;
+            return false;
+        }
+
+        // The turn that brings a bolt at stage now one stage nearer saved (its Screw's event), null when it's there.
+        public static string Turn(int now, int saved) =>
+            now < saved ? "TIGHTEN" : now > saved ? "UNTIGHTEN" : null;
+    }
+}

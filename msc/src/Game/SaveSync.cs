@@ -8,13 +8,18 @@ namespace PerkeleRim.Game
     // MSC's state goes with Skyrim's saves (MscSave / MscLoad), as an in-place savestate:
     //  - MscSave: captures what can be put back without reloading MSC, from memory in a few ms, into
     //    the save's snapshot folder (Snapshot): needs, money and the like (PlayMaker globals), the
-    //    hangover (Link/Hangover), and while MSC has the player also the vehicles (pose, speed, fuel)
-    //    and the items near the player
-    //    (pose, beer case bottle counts). MSC's own save is left alone (broadcasting SAVEGAME
-    //    mid-game makes its FSMs act as if quitting, and stalls it for seconds);
+    //    hangover (Link/Hangover), and while MSC has the player also the vehicles (pose, speed, fuel,
+    //    engine running, parking brake), the items near the player (pose, beer case bottle counts),
+    //    and the Satsuma as built (its parts and every bolt's stage, by path below the car). MSC's own
+    //    save is left alone (broadcasting SAVEGAME mid-game makes its FSMs act as if quitting, and
+    //    stalls it for seconds);
     //  - MscLoad: when the folder holds the key Skyrim's cosave has, the globals go back right away;
     //    vehicles and items wait for the handover Skyrim resumes after loading such a save, and go
-    //    back once the player stands on the new island. Without a matching snapshot MSC stays as it is.
+    //    back once the player stands on the new island (an engine off at the save is stopped, the
+    //    parking brake set as saved). The Satsuma: within the MSC run that took the snapshot, the parts
+    //    hung on it that came off since go on again (Refit); in another run (MSC restarted and loaded
+    //    its own save) the car is put back as built at the save (Rebuild, SatsumaPlan). Without a
+    //    matching snapshot MSC stays as it is.
     // Only captured state rolls back; MSC still saves its own game when it quits.
     public class SaveSync
     {
@@ -79,6 +84,10 @@ namespace PerkeleRim.Game
         // joint broke after the save lay on the floor where it fell.
         public Func<System.Collections.Generic.List<Snapshot.Hung>> CaptureHung;
         public Action<System.Collections.Generic.List<Snapshot.Hung>> Refit;
+        // The Satsuma as built at the save (SatsumaParts.CaptureBuild), and after a load in another MSC run put back so
+        // (SatsumaParts.Restore): that run started from MSC's own save, which may have the car in pieces.
+        public Action<Snapshot> CaptureBuild;
+        public Action<Snapshot> Rebuild;
 
         // This MSC run: hung parts are known by Unity instance id, which another run may give to another object.
         static readonly string Run = Guid.NewGuid().ToString("N");
@@ -134,13 +143,15 @@ namespace PerkeleRim.Game
                 }
                 s.Items.AddRange(items.Capture(who));
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
+                if (CaptureBuild != null) CaptureBuild(s);
                 s.Run = Run;
             }
             try
             {
                 s.Store(folder);
                 log($"save: snapshot to {folder} in {clock.Elapsed.TotalMilliseconds:0.0} ms: {s.Globals.Count + s.Fsms.Count} values{TimeOfDay()}" +
-                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" : ", MSC didn't have the player") + $" (key {key:X16})");
+                    (s.World ? $", {s.Vehicles.Count} vehicles, {s.Items.Count} items, {s.HungParts.Count} parts hung on the Satsuma" +
+                        (s.Build ? $", {s.Parts.Count} parts and {s.Bolts.Count} bolts on it" : "") : ", MSC didn't have the player") + $" (key {key:X16})");
             }
             catch (Exception e) { log($"save: snapshot to {folder} FAILED: {e.Message}"); }
         }
@@ -224,11 +235,17 @@ namespace PerkeleRim.Game
                     v.Restore(b);
                 }
             items.Restore(s.Items, who);
-            if (Refit != null && s.HungParts.Count > 0)
+            if (s.Run == Run)
             {
-                if (s.Run == Run) Refit(s.HungParts);
-                else log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run: left as they are");
+                if (Refit != null && s.HungParts.Count > 0) Refit(s.HungParts);
             }
+            else if (s.Build && Rebuild != null)
+            {
+                log($"load: the Satsuma at the save, from another MSC run: {s.Parts.Count} parts and {s.Bolts.Count} bolts, put back as they were");
+                Rebuild(s);
+            }
+            else if (s.HungParts.Count > 0)
+                log($"load: {s.HungParts.Count} parts hung on the Satsuma at the save, from another MSC run (an older snapshot without its build): left as they are");
         }
 
         static void CaptureGlobals(Snapshot s)

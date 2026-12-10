@@ -697,6 +697,153 @@ namespace PerkeleRim.Game
             nextScan = 0f;
         }
 
+        // The car as built, for a Skyrim save's snapshot (SaveSync): the parts on it and every bolt on it with its stage, by
+        // their path below the car (SatsumaPlan), so a load in another MSC run can put it back (Restore).
+        public void CaptureBuild(Snapshot s)
+        {
+            if (car == null) return;
+            var on = new List<Transform>();
+            Find(on, lastPlayer);
+            s.Parts.AddRange(PathsOf(on));
+            var bolts = new List<Bolt>();
+            AddBolts(car, null, bolts);
+            var paths = BoltPaths(bolts);
+            for (int i = 0; i < bolts.Count; i++)
+                s.Bolts.Add(new Snapshot.BoltStage { Path = paths[i], Stage = bolts[i].Stage.Value });
+            s.Build = true;
+        }
+
+        List<string> PathsOf(List<Transform> parts)
+        {
+            var paths = new List<string>();
+            foreach (var t in parts) paths.Add(ModelSender.PathBelow(car, t));
+            return SatsumaPlan.Numbered(paths);
+        }
+
+        List<string> BoltPaths(List<Bolt> bolts)
+        {
+            var paths = new List<string>();
+            foreach (var b in bolts) paths.Add(ModelSender.PathBelow(car, b.Screw.transform));
+            return SatsumaPlan.Numbered(paths);
+        }
+
+        const string EngineBlock = "block(Clone)";
+
+        // After a Skyrim load in another MSC run (SaveSync): MSC started from its own save, so the car is as MSC last saved
+        // it, not as the Skyrim save had it. Put back as saved (SatsumaPlan): the parts on it now that the save didn't have
+        // come off (their bolts out first, as "satsuma bare" takes them off, then MSC's Remove part), the ones it had go on
+        // through their places' own Assembly as "satsuma full" puts them on (only those, from the player's own loose parts,
+        // the engine in only when the save had it in), and then every bolt turns to its saved stage, a stage a turn as
+        // MSC's wrench turns it. goOn: checked between those steps (MSC still has Kumpo, no newer load came).
+        public IEnumerator Restore(Snapshot saved, Func<bool> goOn)
+        {
+            probing = false;
+            return Building(Guarded(RestoreSteps(saved, goOn)));
+        }
+
+        IEnumerator RestoreSteps(Snapshot saved, Func<bool> goOn)
+        {
+            if (car == null) { log("satsuma: restore: no Satsuma"); yield break; }
+            var on = new List<Transform>();
+            Find(on, lastPlayer);
+            var paths = PathsOf(on);
+            if (!SatsumaPlan.SameCar(saved.Parts, paths))
+            {
+                log($"satsuma: restore after the load: none of the {saved.Parts.Count} saved parts' places is on this car ({paths.Count} parts on it): left as MSC has it");
+                yield break;
+            }
+            var plan = SatsumaPlan.Compare(saved.Parts, paths);
+            var left = new List<string>();
+            int off = 0;
+            if (plan.Remove.Count > 0)
+            {
+                var byPath = new Dictionary<string, Transform>();
+                for (int i = 0; i < paths.Count; i++) byPath[paths[i]] = on[i];
+                var removing = new List<Transform>();
+                var bolts = new List<Bolt>();
+                foreach (var p in plan.Remove)
+                {
+                    var t = byPath[p];
+                    if (t == null || Fsm(t, "Removal") == null) { left.Add($"{SatsumaPlan.LastName(p)} (stays on: no Removal)"); continue; }
+                    removing.Add(t);
+                    bolts.AddRange(OwnBolts(t));
+                }
+                var counts = new int[2];
+                foreach (var step in Turn(bolts, "UNTIGHTEN", counts)) yield return step;
+                var taken = new HashSet<string>();
+                foreach (var t in removing)  // deepest first
+                {
+                    if (car == null) yield break;
+                    if (t == null || !t.IsChildOf(car) || !t.gameObject.activeInHierarchy) continue;  // came off with one before it
+                    var fsm = Fsm(t, "Removal");
+                    var state = fsm != null ? fsm.Fsm.GetState("Remove part") : null;
+                    if (state == null || SaveSync.SwitchState == null) { left.Add($"{t.name} (stays on: no Remove part)"); continue; }
+                    SaveSync.SwitchState.Invoke(fsm.Fsm, new object[] { state });
+                    taken.Add(LooseName(t.name));
+                    off++;
+                    yield return null;
+                    yield return null;
+                }
+                foreach (var step in ASecond()) yield return step;
+                if (car == null) yield break;
+                Rehome(GameObject.Find("CARPARTS"), GarageMover.PlayersOwn(), taken);
+            }
+            int missing = plan.Missing.Count;
+            if (missing > 0 && (goOn == null || goOn()))
+            {
+                var take = new Dictionary<string, int>(plan.Fit);
+                var steps = AssembleAllSteps(false, take.ContainsKey(EngineBlock), take);
+                while (steps.MoveNext()) yield return steps.Current;
+                if (car == null) yield break;
+            }
+            else if (missing > 0) left.Add($"{missing} parts not put on (stopped: Kumpo handed back, something in his hand, or another load)");
+            // What is on now: the parts still missing, and the bolts to turn.
+            for (int i = 0; i < 5; i++) yield return null;
+            if (car == null) yield break;
+            Find(on, lastPlayer);
+            var after = SatsumaPlan.Compare(saved.Parts, PathsOf(on));
+            var notOn = new List<string>();
+            foreach (var p in after.Missing) if (notOn.Count < 12) notOn.Add(SatsumaPlan.LastName(p));
+            int set = 0, notThere = 0, unknown = 0;
+            if (goOn == null || goOn())
+            {
+                var bolts = new List<Bolt>();
+                AddBolts(car, null, bolts);
+                var boltPaths = BoltPaths(bolts);
+                var byPath = new Dictionary<string, Bolt>();
+                for (int i = 0; i < bolts.Count; i++) byPath[boltPaths[i]] = bolts[i];
+                var todo = new List<KeyValuePair<Bolt, int>>();
+                foreach (var b in saved.Bolts)
+                {
+                    Bolt bolt;
+                    if (!byPath.TryGetValue(b.Path, out bolt)) { unknown++; continue; }  // on a part not put back
+                    if (bolt.Stage.Value != b.Stage) todo.Add(new KeyValuePair<Bolt, int>(bolt, b.Stage));
+                }
+                int before = todo.Count;
+                Doing("turning bolts to their saved stages");
+                turning = true;
+                for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
+                {
+                    foreach (var kv in todo)
+                    {
+                        var turn = SatsumaPlan.Turn(kv.Key.Stage.Value, kv.Value);
+                        if (turn != null) kv.Key.Screw.SendEvent(turn);
+                    }
+                    for (float next = Time.realtimeSinceStartup + TurnEvery; Time.realtimeSinceStartup < next; ) yield return null;
+                    todo.RemoveAll(kv => kv.Key.Screw == null || kv.Key.Stage.Value == kv.Value);
+                }
+                turning = false;
+                set = before - todo.Count;
+                notThere = todo.Count;
+            }
+            log($"satsuma: restore after the load: {Math.Max(0, missing - after.Missing.Count)} of {missing} parts put on, {off} of {plan.Remove.Count} taken off, " +
+                $"{plan.Kept} on already; {set} bolts turned to their saved stage{(notThere > 0 ? $", {notThere} didn't get there" : "")}" +
+                $"{(unknown > 0 ? $", {unknown} saved bolts not on the car" : "")}" +
+                (notOn.Count > 0 ? $"; not on: {string.Join(", ", notOn.ToArray())}{(after.Missing.Count > notOn.Count ? ", ..." : "")}" : "") +
+                (left.Count > 0 ? "; " + string.Join(", ", left.ToArray()) : ""));
+            nextScan = 0f;
+        }
+
         // A spike command's steps with PartSetBuilding set meanwhile, however it ends ("satsuma ready" wraps all of
         // its own in it, so the test kit's pr.satsuma answers once the fill is done too).
         public IEnumerator Building(IEnumerator steps)
@@ -875,7 +1022,10 @@ namespace PerkeleRim.Game
             }
         }
 
-        IEnumerator AssembleAllSteps(bool leaveLoose, bool withEngine)
+        // take: only these loose parts (by name, how many of each), for Restore: the places that want another are passed
+        // over, any place may take one (aftermarket ones too, NotStock), and the car isn't tuned (valves, spark) or
+        // reported place by place after.
+        IEnumerator AssembleAllSteps(bool leaveLoose, bool withEngine, Dictionary<string, int> take = null)
         {
             if (car == null) { log("satsuma: not found"); yield break; }
             var pivotVar = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmGameObject("ItemPivot");
@@ -895,8 +1045,9 @@ namespace PerkeleRim.Game
             awayStock = null;
             loggedAway.Clear();
             var stuck = new HashSet<int>();
+            bool anyPlace = take != null;
             entryPlaces = new Dictionary<GameObject, int>();
-            foreach (var fsm in Places(carparts, own))
+            foreach (var fsm in Places(carparts, own, anyPlace))
             {
                 var entry = fsm != null ? ThisPart(fsm) : null;
                 if (entry == null) continue;
@@ -919,13 +1070,15 @@ namespace PerkeleRim.Game
                 var loosePart = LooseParts(near);  // once a pass: a lookup per trigger was hundreds of scene scans a frame
                 StockFromAway(loosePart);
                 int on = 0, tried = 0;
-                var places = Places(carparts, near);
+                var places = Places(carparts, near, anyPlace);
                 var heldBy = HeldBack(places, loosePart, build, stuck);
                 foreach (var fsm in places)
                 {
                     if (fsm == null || !fsm.gameObject.activeInHierarchy) continue;
                     var wanted = Wanted(fsm);
                     if (wanted == null || Loose(loosePart, wanted) == null) continue;
+                    int left;
+                    if (take != null && (!take.TryGetValue(wanted, out left) || left <= 0)) continue;
                     int id = fsm.GetInstanceID();
                     if (!build.ShouldTry(id) || stuck.Contains(id) || HasItsPart(fsm)) continue;
                     var waits = WaitsFor(fsm);
@@ -960,6 +1113,7 @@ namespace PerkeleRim.Game
                     if (t.Outcome == SatsumaBuild.Outcome.On && probing)
                         fitted.Add(new Fitted { Trigger = fsm, Part = t.Part, At = Time.realtimeSinceStartup, Pass = pass });
                     if (t.Outcome == SatsumaBuild.Outcome.On) on++;
+                    if (t.Outcome == SatsumaBuild.Outcome.On && take != null) take[wanted]--;
                     // A part MSC hangs on a joint (the fenders, the bumpers, the bootlid, the doors, the seats) holds by its
                     // InitialAttachForce until its bolts are in: 200 for a fender, which broke as its own mudflap went on
                     // and the next parts went on beside it. Bolted up at once, as a player does before going on (BoltCheck
@@ -1002,6 +1156,12 @@ namespace PerkeleRim.Game
             }
             if (jack != null) foreach (var step in JackDown()) yield return step;  // a build ended with the car up
             if (car == null) yield break;
+            if (take != null)
+            {
+                log($"satsuma: restore: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened");
+                nextScan = 0f;
+                yield break;
+            }
             foreach (var step in TuneValves()) yield return step;
             if (car == null) yield break;
             foreach (var step in TimeSpark()) yield return step;
@@ -1151,14 +1311,15 @@ namespace PerkeleRim.Game
 
         // The places a part goes (Assembly FSMs, active ones) on the car and on the loose parts near it, less the
         // places a stock build leaves empty (SatsumaModel.NotStock: aftermarket choices and extras).
-        List<PlayMakerFSM> Places(GameObject carparts, Predicate<Vector3> near)
+        // anyPlace: those too (Restore puts back what the save had, aftermarket or not).
+        List<PlayMakerFSM> Places(GameObject carparts, Predicate<Vector3> near, bool anyPlace = false)
         {
             var fsms = new List<PlayMakerFSM>();
             foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>())
-                if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name)) fsms.Add(f);
+                if (f.FsmName == "Assembly" && (anyPlace || !SatsumaModel.NotStock(f.name))) fsms.Add(f);
             if (carparts != null)
                 foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>())
-                    if (f.FsmName == "Assembly" && !SatsumaModel.NotStock(f.name) && near(f.transform.position)) fsms.Add(f);
+                    if (f.FsmName == "Assembly" && (anyPlace || !SatsumaModel.NotStock(f.name)) && near(f.transform.position)) fsms.Add(f);
             return fsms;
         }
 
@@ -2199,8 +2360,7 @@ namespace PerkeleRim.Game
         }
 
         // A fitted copy's name as its loose part has it: "sub frame(xxxxx)" -> "sub frame(Clone)".
-        static string LooseName(string name) =>
-            name.EndsWith("(xxxxx)") ? name.Substring(0, name.Length - "(xxxxx)".Length) + "(Clone)" : name;
+        static string LooseName(string name) => SatsumaPlan.LooseName(name);
 
         // The player's loose Satsuma parts that lie at the scene's root, where MSC's Remove part leaves them (the ones the
         // strip took off, by name, and any the bay has a slot for: the engine MSC let fall off its mounts as their bolts

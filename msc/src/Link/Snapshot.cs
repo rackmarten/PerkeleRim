@@ -52,6 +52,16 @@ namespace PerkeleRim
             public bool InSpace;            // vehicles: Worldspace and Cell say where it is (older snapshots: here)
             public uint Worldspace, Cell;   // vehicles: the Skyrim worldspace or interior cell it was left in
             public int Bottles = -1;        // beer cases: bottles left, -1 = not a case
+            public int Engine = -1;         // vehicles: 1 the engine ran, 0 it was off, -1 not known (older snapshots)
+            public int Handbrake = -1;      // vehicles: 1 the parking brake was on, 0 off, -1 not known
+        }
+
+        // One of the Satsuma's bolts at the save: its path below the car (SatsumaPlan.Numbered) and how far in it was
+        // (its Screw's Stage, 0 out to 8 tight).
+        public class BoltStage
+        {
+            public string Path = "";
+            public int Stage;
         }
 
         // A part MSC had hung on the Satsuma on a joint of its own at the save (a door, a bumper, the muffler), by Unity
@@ -87,6 +97,12 @@ namespace PerkeleRim
         public readonly List<Body> Items = new List<Body>();
         public readonly List<Hung> HungParts = new List<Hung>();
         public string Run = "";  // the MSC run that took it (SaveSync): instance ids only hold within one
+        // The Satsuma as it was built at the save, for a load in another MSC run (SatsumaPlan): Build, it was captured
+        // (false in older snapshots: the car is left as MSC has it); Parts, the parts on the car by their path below it;
+        // Bolts, every bolt on the car and its stage.
+        public bool Build;
+        public readonly List<string> Parts = new List<string>();
+        public readonly List<BoltStage> Bolts = new List<BoltStage>();
 
         // ---- Message payload ----
 
@@ -117,7 +133,9 @@ namespace PerkeleRim
 
         // ---- Text ----
         // One record per line, tab separated (names have spaces): a header, "key", "world", then
-        // "global", "fsm", "vehicle", "item" and "hung" lines, and "run" (which MSC run took it). Unknown lines are skipped.
+        // "global", "fsm", "vehicle", "engine" (a vehicle's engine and parking brake), "item" and "hung" lines, "run" (which
+        // MSC run took it), and "build", "part" and "bolt" (the Satsuma as built). Unknown lines are skipped, so an older
+        // reader skips the newer lines and a newer one reads an older file as it always did.
 
         public void Write(TextWriter w)
         {
@@ -132,10 +150,18 @@ namespace PerkeleRim
             foreach (var v in Vehicles)
                 w.WriteLine("vehicle\t" + v.Name + "\t" + Pose(v) + "\t" + Num(v.Fuel) + "\t" + (v.Driven ? "1" : "0") +
                     (v.InSpace ? "\t" + v.Worldspace.ToString("X8") + "\t" + v.Cell.ToString("X8") : ""));
+            foreach (var v in Vehicles)
+                if (v.Engine >= 0 || v.Handbrake >= 0)
+                    w.WriteLine("engine\t" + v.Name + "\t" + v.Engine.ToString(CultureInfo.InvariantCulture) + "\t" + v.Handbrake.ToString(CultureInfo.InvariantCulture));
             foreach (var i in Items)
                 w.WriteLine("item\t" + i.Id.ToString(CultureInfo.InvariantCulture) + "\t" + i.Name + "\t" + Pose(i) + "\t" + i.Bottles.ToString(CultureInfo.InvariantCulture));
             foreach (var h in HungParts)
                 w.WriteLine("hung\t" + h.Id.ToString(CultureInfo.InvariantCulture) + "\t" + h.Name + "\t" + (h.Tight ? "1" : "0"));
+            if (Build) w.WriteLine("build\t1");
+            foreach (var p in Parts)
+                w.WriteLine("part\t" + p);
+            foreach (var b in Bolts)
+                w.WriteLine("bolt\t" + b.Path + "\t" + b.Stage.ToString(CultureInfo.InvariantCulture));
         }
 
         // The snapshot in r, null when it isn't one or has no key.
@@ -143,6 +169,7 @@ namespace PerkeleRim
         {
             if (r.ReadLine() != Header) return null;
             var s = new Snapshot();
+            var engines = new List<string[]>();  // matched to their vehicles once all are read
             string line;
             while ((line = r.ReadLine()) != null)
             {
@@ -197,10 +224,35 @@ namespace PerkeleRim
                             if (f.Length >= 4)
                                 s.HungParts.Add(new Hung { Id = int.Parse(f[1], CultureInfo.InvariantCulture), Name = f[2], Tight = f[3] == "1" });
                             break;
+                        case "engine":
+                            if (f.Length >= 4)
+                            {
+                                int.Parse(f[2], CultureInfo.InvariantCulture);  // a damaged line is skipped here, not later
+                                int.Parse(f[3], CultureInfo.InvariantCulture);
+                                engines.Add(f);
+                            }
+                            break;
+                        case "build":
+                            s.Build = f.Length >= 2 && f[1] == "1";
+                            break;
+                        case "part":
+                            if (f.Length >= 2 && f[1].Length > 0) s.Parts.Add(f[1]);
+                            break;
+                        case "bolt":
+                            if (f.Length >= 3 && f[1].Length > 0)
+                                s.Bolts.Add(new BoltStage { Path = f[1], Stage = int.Parse(f[2], CultureInfo.InvariantCulture) });
+                            break;
                     }
                 }
                 catch (FormatException) { }      // a damaged line; the rest still counts
                 catch (OverflowException) { }
+            }
+            foreach (var f in engines)
+            {
+                var v = s.Vehicles.Find(b => b.Name == f[1]);
+                if (v == null) continue;
+                v.Engine = int.Parse(f[2], CultureInfo.InvariantCulture);
+                v.Handbrake = int.Parse(f[3], CultureInfo.InvariantCulture);
             }
             return s.Key != 0 ? s : null;
         }
