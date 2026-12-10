@@ -49,10 +49,12 @@ namespace PerkeleRim
             return true;
         }
 
-        // A fitted copy's name as its loose part has it: "sub frame(xxxxx)" -> "sub frame(Clone)"; a part hung on the car
+        // A fitted copy's name as its loose part has it: "sub frame(xxxxx)" -> "sub frame(Clone)", and the sided ones too
+        // ("coil spring(rlxxx)", "discbrake(flxxx)", "rearlight(leftx)" and "(right)" -> "(Clone)"); a part hung on the car
         // itself (a door, a wheel) keeps its own.
         public static string LooseName(string name) =>
-            name.EndsWith("(xxxxx)", StringComparison.Ordinal) ? name.Substring(0, name.Length - "(xxxxx)".Length) + "(Clone)" : name;
+            name != null && name.Length > 7 && name[name.Length - 1] == ')' && name[name.Length - 7] == '('
+                ? name.Substring(0, name.Length - 7) + "(Clone)" : name;
 
         // What to do to the car (its parts now, in hierarchy order: a part before the parts on it) to have it as saved.
         public static Plan Compare(List<string> saved, List<string> now)

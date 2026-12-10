@@ -26,6 +26,11 @@ namespace PerkeleRim.Tests
         {
             Assert.That(SatsumaPlan.LooseName("sub frame(xxxxx)"), Is.EqualTo("sub frame(Clone)"));
             Assert.That(SatsumaPlan.LooseName("door left(Clone)"), Is.EqualTo("door left(Clone)"));
+            Assert.That(SatsumaPlan.LooseName("coil spring(rlxxx)"), Is.EqualTo("coil spring(Clone)"));
+            Assert.That(SatsumaPlan.LooseName("discbrake(flxxx)"), Is.EqualTo("discbrake(Clone)"));
+            Assert.That(SatsumaPlan.LooseName("rearlight(leftx)"), Is.EqualTo("rearlight(Clone)"));
+            Assert.That(SatsumaPlan.LooseName("rearlight(right)"), Is.EqualTo("rearlight(Clone)"));
+            Assert.That(SatsumaPlan.LooseName("wheel_regula"), Is.EqualTo("wheel_regula"));
         }
 
         [Test]
