@@ -730,6 +730,24 @@ namespace PerkeleRim.Game
 
         const string EngineBlock = "block(Clone)";
 
+        // Each place's fitted copy (its Part, Part1 on the car) with the loose part it takes, for SatsumaPlan.PlaceNames.
+        Dictionary<string, string> PlaceNames()
+        {
+            var pairs = new List<KeyValuePair<string, string>>();
+            foreach (var fsm in Places(GameObject.Find("CARPARTS"), GarageMover.PlayersOwn(), true))
+            {
+                var wanted = fsm != null ? Wanted(fsm) : null;
+                if (wanted == null) continue;
+                foreach (var name in new[] { "Part", "Part1" })
+                {
+                    var v = fsm.FsmVariables.FindFsmGameObject(name);
+                    if (v != null && v.Value != null && car != null && v.Value.transform.IsChildOf(car))
+                        pairs.Add(new KeyValuePair<string, string>(v.Value.name, wanted));
+                }
+            }
+            return SatsumaPlan.PlaceNames(pairs);
+        }
+
         // A part's own way off the car: its Removal FSM's "Remove part" state, as MSC's right click there takes it off.
         HutongGames.PlayMaker.FsmState RemovePart(Transform t)
         {
@@ -766,7 +784,8 @@ namespace PerkeleRim.Game
                 log($"satsuma: restore after the load: none of the {saved.Parts.Count} saved parts' places is on this car ({paths.Count} parts on it): left as MSC has it");
                 yield break;
             }
-            var plan = SatsumaPlan.Compare(saved.Parts, paths);
+            var looseOf = PlaceNames();
+            var plan = SatsumaPlan.Compare(saved.Parts, paths, looseOf);
             var left = new List<string>();
             int off = 0;
             if (plan.Remove.Count > 0)
@@ -827,7 +846,7 @@ namespace PerkeleRim.Game
             for (int i = 0; i < 5; i++) yield return null;
             if (car == null) yield break;
             Find(on, lastPlayer);
-            var after = SatsumaPlan.Compare(saved.Parts, PathsOf(on));
+            var after = SatsumaPlan.Compare(saved.Parts, PathsOf(on), looseOf);
             var notOn = new List<string>();
             foreach (var p in after.Missing) if (notOn.Count < 12) notOn.Add(SatsumaPlan.LastName(p));
             int set = 0, notThere = 0, unknown = 0;
@@ -1187,6 +1206,16 @@ namespace PerkeleRim.Game
             if (take != null)
             {
                 log($"satsuma: restore: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened");
+                // The places still empty that wanted one of the save's parts, and why (waiting, no loose part, refused).
+                var still = new List<SatsumaBuild.Empty>();
+                foreach (var fsm in Places(carparts, own, true))
+                {
+                    var wanted = fsm != null ? Wanted(fsm) : null;
+                    int want;
+                    if (wanted != null && take.TryGetValue(wanted, out want) && want > 0 && fsm.gameObject.activeInHierarchy && !HasItsPart(fsm))
+                        still.Add(new SatsumaBuild.Empty { Id = fsm.GetInstanceID(), Trigger = fsm.name, Part = wanted });
+                }
+                foreach (var line in build.Summary(still)) log($"satsuma: restore: empty, {line}");
                 nextScan = 0f;
                 yield break;
             }

@@ -34,6 +34,25 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ThePlacesNameTheLoosePartWhereTheNameDoesNot()
+        {
+            var looseOf = SatsumaPlan.PlaceNames(new[]
+            {
+                new KeyValuePair<string, string>("rearlight(leftx)", "rear light left(Clone)"),
+                new KeyValuePair<string, string>("halfshaft(xxxxx)", "halfshaft(Clone)"),
+                new KeyValuePair<string, string>("halfshaft(xxxxx)", "halfshaft(Clone)"),
+                new KeyValuePair<string, string>("odd(xxxxx)", "odd a(Clone)"),
+                new KeyValuePair<string, string>("odd(xxxxx)", "odd b(Clone)"),
+            });
+            var saved = new List<string> { "Body/rearlight(leftx)", "FL/halfshaft(xxxxx)", "FR/halfshaft(xxxxx)", "odd(xxxxx)", "coil spring(rlxxx)" };
+            var plan = SatsumaPlan.Compare(saved, new List<string>(), looseOf);
+            Assert.That(plan.Fit["rear light left(Clone)"], Is.EqualTo(1));
+            Assert.That(plan.Fit["halfshaft(Clone)"], Is.EqualTo(2));
+            Assert.That(plan.Fit["odd(Clone)"], Is.EqualTo(1));  // its places disagree: by its name
+            Assert.That(plan.Fit["coil spring(Clone)"], Is.EqualTo(1));  // no place named it: by its name
+        }
+
+        [Test]
         public void ComparePutsOnWhatIsMissingAndTakesOffTheRestDeepestFirst()
         {
             var saved = new List<string> { "Chassis/sub frame(xxxxx)", "Chassis/sub frame(xxxxx)/pivot/steering rack(xxxxx)", "Wheels/wheel(Clone)", "Wheels/wheel(Clone)#2" };

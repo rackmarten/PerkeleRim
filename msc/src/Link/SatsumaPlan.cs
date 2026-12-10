@@ -57,7 +57,11 @@ namespace PerkeleRim
                 ? name.Substring(0, name.Length - 7) + "(Clone)" : name;
 
         // What to do to the car (its parts now, in hierarchy order: a part before the parts on it) to have it as saved.
-        public static Plan Compare(List<string> saved, List<string> now)
+        public static Plan Compare(List<string> saved, List<string> now) => Compare(saved, now, null);
+
+        // looseOf: a fitted part's name -> the loose part its place takes, where the places say (PlaceNames); LooseName
+        // for the rest.
+        public static Plan Compare(List<string> saved, List<string> now, Dictionary<string, string> looseOf)
         {
             var plan = new Plan();
             var savedSet = new HashSet<string>(saved);
@@ -68,12 +72,30 @@ namespace PerkeleRim
             {
                 if (nowSet.Contains(p)) { plan.Kept++; continue; }
                 plan.Missing.Add(p);
-                var name = LooseName(LastName(p));
+                var last = LastName(p);
+                string name;
+                if (looseOf == null || !looseOf.TryGetValue(last, out name) || name == null) name = LooseName(last);
                 int n;
                 plan.Fit.TryGetValue(name, out n);
                 plan.Fit[name] = n + 1;
             }
             return plan;
+        }
+
+        // The loose part each fitted part's place takes, from the places on the car (fitted copy's name, the place's
+        // wanted part): "rearlight(leftx)" -> "rear light left(Clone)", which no rule on the name gives. A fitted name whose
+        // places want different parts maps to null (LooseName decides then).
+        public static Dictionary<string, string> PlaceNames(IEnumerable<KeyValuePair<string, string>> fittedAndWanted)
+        {
+            var map = new Dictionary<string, string>();
+            foreach (var kv in fittedAndWanted)
+            {
+                if (string.IsNullOrEmpty(kv.Key) || string.IsNullOrEmpty(kv.Value)) continue;
+                string had;
+                if (!map.TryGetValue(kv.Key, out had)) map[kv.Key] = kv.Value;
+                else if (had != null && had != kv.Value) map[kv.Key] = null;
+            }
+            return map;
         }
 
         // Whether the saved paths can be from this car at all: one of them on it now, or either side empty (a bare car, a
