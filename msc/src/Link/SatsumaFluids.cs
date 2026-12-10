@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace PerkeleRim
 {
@@ -61,6 +62,18 @@ namespace PerkeleRim
             new ElectricsCheck { Object = "db_Required8", Bool = "Installed", Name = "the ground wire" },
             new ElectricsCheck { Object = "db_Required3", Bool = "Installed", Name = "the starter" },
         };
+
+        // The front steering rods' database entries (Data: Alignment, the toe in degrees, and Wheel, the object it
+        // turns), which "satsuma ready" sets to 0 as Fleetari's ToeAdjust job does (docs/FSM_MAP.md, "Toe").
+        public const string SteeringRodLeftPath = "Database/DatabaseBody/SteeringRod_FL";
+        public const string SteeringRodRightPath = "Database/DatabaseBody/SteeringRod_FR";
+
+        // "satsuma ready"'s toe line, from what each rod's Alignment was; null: that rod's wasn't found.
+        public static string ToeLine(float? left, float? right) =>
+            left == null && right == null ? "toe not found, left as it is" : $"toe {Toe("FL", left)}, {Toe("FR", right)}";
+
+        static string Toe(string wheel, float? was) =>
+            was == null ? wheel + " not found, left as it is" : $"{wheel} {was.Value.ToString("0.##", CultureInfo.InvariantCulture)} -> 0";
 
         // The checks not met, by name ("" when all are; null for one that couldn't be read, also not met).
         public static string Missing(ElectricsCheck[] checks, bool?[] values)
