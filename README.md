@@ -113,6 +113,21 @@ Kumpo fights with his fists: weapons and spells can't be equipped while MSC has 
 - Water is mostly ignored: Kumpo walks on the bottom, Skyrim can drown him and vehicles drive through water. Wading in up to the waist washes him (dirtiness to 0), but there is no thirst from water.
 - Vehicles are solid in Skyrim only while they stand or crawl: parked, they stop arrows and spells and people walk around them, but from about 7 km/h they leave Skyrim's world so MSC can run people over, and arrows fly through them again. Melee and blasts can still reach Kumpo over the van's roof: Skyrim's body of him stands at full height in the seat. Kumpo is safe inside the van and the Kekmet anyway.
 
+## Workarounds
+
+Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bulbs, alternator belt, coolant or brake fluid). For now, PerkeleRim's debug commands fill the gap:
+
+1. Load your save, so Kumpo is in the game (not at a menu), then open the My Summer Car folder (the one with `mysummercar.exe`).
+2. Make a text file there called `PerkeleRim_cmd.txt` with one command on its first line, and save it. In Notepad, pick "All files" when saving so it doesn't become `PerkeleRim_cmd.txt.txt`.
+3. Within a second the mod runs the command and deletes the file. For the next command, make the file again. A mistyped command is deleted the same way and does nothing.
+
+| Command | What it does |
+|---|---|
+| `satsuma ready` | Builds the Satsuma where it stands, ready to drive: every part on and bolted, the battery in and wired, spark plugs, alternator belt and headlight bulbs fitted, oil, coolant, brake and clutch fluid and fuel filled, the battery charged, the carburettor and wheel alignment set |
+| `spawn <item> [count]` | One of Teimo's goods on the ground in front of Kumpo, free: `spawn Sparkplug 4`, `spawn Lightbulb 2`, `spawn Alternatorbelt`. Capitals matter |
+
+Lost the spanner set? Pick "Bring loose car parts home" on the garage board: it puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay. If Kumpo is carrying one, drop it first.
+
 ## Roadmap
 
 No dates, just intentions. What comes next depends a lot on what people enjoy, so tell us in `#perkelerim-ideas` on [Discord](https://discord.gg/C687NV4dCp).
