@@ -929,7 +929,7 @@ namespace PerkeleRim.Game
                     foreach (var kv in todo)
                     {
                         var turn = SatsumaPlan.Turn(kv.Key.Stage.Value, kv.Value);
-                        if (turn != null) kv.Key.Screw.SendEvent(turn);
+                        if (turn != null) TurnBolt(kv.Key.Screw, turn);
                     }
                     for (float next = Time.realtimeSinceStartup + TurnEvery; Time.realtimeSinceStartup < next; ) yield return null;
                     todo.RemoveAll(kv => kv.Key.Screw == null || kv.Key.Stage.Value == kv.Value);
@@ -1019,8 +1019,43 @@ namespace PerkeleRim.Game
         IEnumerator Guarded(IEnumerator steps)
         {
             try { while (steps.MoveNext()) yield return steps.Current; }
-            finally { LetGoOfJack(); }
+            finally { LetGoOfJack(); StopBlowupGuard(); }
         }
+
+        // The blowup guard on the car's body for the build (BlowupGuard); its trips counted for the build's last line.
+        // guarding: a full build (satsuma full/ready), not a load's restore, which keeps its old ways: the lids shut first,
+        // a part's place cleared and the guard are for a build that puts every part on at once.
+        BlowupGuard blowup;
+        int blowupTrips;
+        bool guarding;
+
+        // How long the build may go without a step before the guard takes it as stopped from outside (MSC's pause aside:
+        // its physics steps every few minutes there). Long enough for a hitch, short enough that a car driven off after a
+        // stopped build isn't held for its speed.
+        const float GuardIdle = 5f;
+
+        void StartBlowupGuard()
+        {
+            blowupTrips = 0;
+            if (car == null) return;
+            foreach (var old in car.GetComponents<BlowupGuard>()) { old.Gone = null; old.Log = null; old.Building = () => false; UnityEngine.Object.Destroy(old); }
+            blowup = car.gameObject.AddComponent<BlowupGuard>();
+            blowup.Log = log;
+            blowup.Doing = DoingNow;
+            blowup.Building = () => guarding && (Time.realtimeSinceStartup - buildingAt < GuardIdle || Paused);
+            var mine = blowup;
+            blowup.Gone = trips => { blowupTrips = trips; if (blowup == mine) blowup = null; };
+            blowup.Trips = 0;
+        }
+
+        void StopBlowupGuard()
+        {
+            guarding = false;
+            if (blowup != null) { blowupTrips = blowup.Trips; blowup.Log = null; UnityEngine.Object.Destroy(blowup); }
+            blowup = null;
+        }
+
+        int BlowupTrips => blowup != null ? blowup.Trips : blowupTrips;
 
         // A build (or bare) is running: a second one at once would take the hand and the parts from it.
         public bool Busy => Time.realtimeSinceStartup - buildingAt < 1f;
@@ -1148,7 +1183,10 @@ namespace PerkeleRim.Game
             var carparts = GameObject.Find("CARPARTS");
             var own = GarageMover.PlayersOwn();
             var build = new SatsumaBuild();
+            guarding = take == null;
+            if (guarding) StartBlowupGuard();
             fitted.Clear();
+            lidsStuck.Clear();
             loosenedFor.Clear();
             loosened.Clear();
             turning = false;
@@ -1182,6 +1220,8 @@ namespace PerkeleRim.Game
                 bool wheelsWaited = false;
                 Doing($"pass {pass}, looking for half-mounted parts");
                 foreach (var step in TakeOffHalfMounted(carparts, own, recovered)) yield return step;
+                if (car == null) break;
+                if (guarding) foreach (var step in ShutLids()) yield return step;
                 if (car == null) break;
                 Doing($"pass {pass}, choosing places");
                 for (int i = placed.Count - 1; i >= 0; i--)
@@ -1319,7 +1359,9 @@ namespace PerkeleRim.Game
             var onCar = new List<Transform>();
             Find(onCar, lastPlayer);
             watchUntil = Time.realtimeSinceStartup + WatchAfter;
-            log($"satsuma: full: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened, {onCar.Count} parts on the car");
+            log($"satsuma: full: {build.PutOn} parts put on in {Math.Min(pass, MaxPasses)} passes, {turned} bolts tightened, {onCar.Count} parts on the car, " +
+                $"the blowup guard tripped {BlowupTrips} times");
+            WheelGaps(LooseParts(own), build);
             var empty = new List<SatsumaBuild.Empty>();
             foreach (var fsm in Places(carparts, own))
             {
@@ -1527,7 +1569,7 @@ namespace PerkeleRim.Game
             turning = true;
             for (int i = 0; i < MaxTurns && todo.Count > 0; i++)
             {
-                foreach (var b in todo) b.Screw.SendEvent(turn);
+                foreach (var b in todo) TurnBolt(b.Screw, turn);
                 // Real time: MSC's pause (PauseClock) leaves the game clock at a crawl, and the build must go on.
                 for (float next = Time.realtimeSinceStartup + TurnEvery; Time.realtimeSinceStartup < next; ) yield return null;
                 todo.RemoveAll(there);
@@ -1541,6 +1583,19 @@ namespace PerkeleRim.Game
                 foreach (var b in todo) if (names.Count < 10) names.Add(ModelSender.PathBelow(car, b.Screw.transform));
                 log($"satsuma: full: {todo.Count} bolts didn't turn all the way {(tighten ? "in" : "out")}: {string.Join(", ", names.ToArray())}{(todo.Count > 10 ? ", ..." : "")}");
             }
+        }
+
+        // A bolt turned a stage through its own Screw FSM. A BoltPM takes TIGHTEN and UNTIGHTEN as global events; the oil
+        // filter's Screw (on the filter itself, turned by hand) has none and turns only while it's looked at and the mouse
+        // wheel turns, so full sent it TIGHTEN for nothing and left the filter loose (it leaked the oil out). Such a Screw
+        // is put into its own Screw or Unscrew state, which turns it a stage as one click of the wheel does.
+        static void TurnBolt(PlayMakerFSM screw, string turn)
+        {
+            foreach (var t in screw.FsmGlobalTransitions ?? new FsmTransition[0])
+                if (t.EventName == turn) { screw.SendEvent(turn); return; }
+            var state = screw.Fsm.GetState(turn == "TIGHTEN" ? "Screw" : "Unscrew");
+            if (state == null || SaveSync.SwitchState == null) { screw.SendEvent(turn); return; }
+            SaveSync.SwitchState.Invoke(screw.Fsm, new object[] { state });
         }
 
         // MSC times the camshaft by its gear, and only while the timing chain is off: the gear's bolt turned on past
@@ -1606,6 +1661,177 @@ namespace PerkeleRim.Game
                 : $"satsuma: full: camshaft gear still at {angle.Value} after {turns} turns of its bolt (from {from}): the engine won't run long");
         }
 
+        // Before a pass puts parts on: every door, the hood and the bootlid hung on the car shut and bolted (BuildGuard.Open).
+        // A door left open, or hung on its hinge unbolted, swung into the fender beside it as parts went on and broke its
+        // joint twice; then the door's own place took the door inside that loose fender and the car blew up (86 m/s). Its
+        // latch that holds it open (MSC's Use FSM's FixedJoint) is taken off, the lid put back to its shut pose (where its
+        // place hung it, its hinge's 0), and its Use FSM sent to its "Close ..." state, which latches it as a player's click does.
+        // Waits in real time (MSC's pause steps physics every few minutes). A lid whose bolts wouldn't turn in isn't bolted
+        // again in later passes (lidsStuck): each try costs the turns' time.
+        readonly HashSet<int> lidsStuck = new HashSet<int>();
+
+        IEnumerable ShutLids()
+        {
+            if (car == null) yield break;
+            var hinges = new List<HingeJoint>();
+            foreach (var h in car.GetComponentsInChildren<HingeJoint>())
+                if (h != null && BuildGuard.IsLid(h.name)) hinges.Add(h);
+            foreach (var h in hinges)
+            {
+                if (h == null || car == null) continue;
+                var lid = h.transform;
+                var bolts = new List<Bolt>();
+                AddBolts(lid, null, bolts);
+                bolts.RemoveAll(b => b.Screw == null || Owner(b.Screw.transform, lid) != lid);
+                int boltsIn = bolts.FindAll(b => b.Stage.Value >= 8).Count;
+                float angle = h.angle;
+                bool bolting = BuildGuard.NeedsBolting(boltsIn, bolts.Count) && !lidsStuck.Contains(lid.GetInstanceID());
+                if (!BuildGuard.NeedsShutting(angle) && !bolting) continue;
+                Doing($"pass {buildPass}, shutting {lid.name}");
+                string latched = "";
+                if (BuildGuard.NeedsShutting(angle))
+                {
+                    foreach (var j in lid.GetComponents<Joint>())
+                        if (j != null && j != h) UnityEngine.Object.Destroy(j);
+                    yield return null;  // the latch gone (at the frame's end) before the lid moves
+                    if (lid == null || car == null) continue;
+                    lid.localPosition = Vector3.zero;
+                    lid.localRotation = Quaternion.identity;
+                    var body = lid.GetComponent<Rigidbody>();
+                    if (body != null && !body.isKinematic) { body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+                    latched = ", left unlatched (no Close state)";
+                    foreach (var use in lid.GetComponentsInChildren<PlayMakerFSM>())
+                    {
+                        if (use.FsmName != "Use" || SaveSync.SwitchState == null) continue;
+                        HutongGames.PlayMaker.FsmState close = null;
+                        foreach (var s in use.FsmStates) if (s.Name.StartsWith("Close ", StringComparison.Ordinal)) { close = s; break; }
+                        if (close == null) continue;
+                        SaveSync.SwitchState.Invoke(use.Fsm, new object[] { close });
+                        latched = $", its Use FSM to {close.Name}";
+                        break;
+                    }
+                }
+                var counts = new int[2];
+                if (bolting) foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
+                if (counts[1] > 0 && lid != null) lidsStuck.Add(lid.GetInstanceID());
+                for (float until = Time.realtimeSinceStartup + 0.25f; Time.realtimeSinceStartup < until; ) yield return null;  // settled on its hinge
+                if (h == null || lid == null) { log("satsuma: full: a lid went away as it was shut"); continue; }
+                log($"satsuma: full: {lid.name} shut before the pass's parts (its hinge {angle:0} -> {h.angle:0} degrees{latched}), " +
+                    $"bolts {boltsIn}/{bolts.Count} in{(counts[0] > 0 ? $", {counts[0]} turned in" : "")}{(counts[1] > 0 ? $", {counts[1]} still loose" : "")}");
+            }
+        }
+
+        // A loose body lying where a part snaps in (the fender the door broke off, a bottle on the seat): moved out of the
+        // part's place before the part goes on, horizontally away from what it goes onto, else the part, jointed in inside
+        // it, flings both. The place's pose: where its Assembly hangs the part ("Parent", its local pose reset), else the copy
+        // it switches on ("ActivateThis"), else the trigger. box: the part's colliders in its own frame.
+        void ClearPlace(PlayMakerFSM fsm, Transform part, Transform onto, Transform pivot, Bounds box)
+        {
+            if (fsm == null || car == null || box.size == Vector3.zero) return;
+            var at = fsm.FsmVariables.FindFsmGameObject("Parent");
+            var copy = fsm.FsmVariables.FindFsmGameObject("ActivateThis");
+            var target = at != null && at.Value != null ? at.Value.transform : copy != null && copy.Value != null ? copy.Value.transform : fsm.transform;
+            var place = Corners(box, target.position, target.rotation);
+            place.Expand(0.1f);  // 5 cm a side
+            var from = onto != null ? onto.position : car.position;
+            var seen = new HashSet<Rigidbody>();
+            foreach (var c in Physics.OverlapSphere(place.center, place.extents.magnitude))
+            {
+                var b = c != null ? c.attachedRigidbody : null;
+                if (b == null || !seen.Add(b)) continue;
+                var t = b.transform;
+                if (t == part || t.IsChildOf(part) || part.IsChildOf(t)) continue;
+                if (onto != null && onto != car && t.IsChildOf(onto)) continue;  // on the loose block it goes onto
+                // On the car: under it and not lying loose there (a fender whose joint broke is still under the car until
+                // the next pass takes it off, and is just what lies in the way).
+                bool onCar = t.IsChildOf(car) && !LyingOnCar(t);
+                if (!BuildGuard.Clearable(t.name, b.mass, b.isKinematic, onCar, t.IsChildOf(pivot)) || PartOfAToolOrVehicle(t) || b.GetComponent<Joint>() != null) continue;
+                Bounds its = new Bounds();
+                bool any = false;
+                foreach (var col in t.GetComponentsInChildren<Collider>())
+                {
+                    if (col == null || !col.enabled || col.isTrigger || col.attachedRigidbody != b) continue;
+                    if (!any) { its = col.bounds; any = true; } else its.Encapsulate(col.bounds);
+                }
+                if (!any) continue;
+                var d = its.center - from;
+                float push = BuildGuard.PushOut(V(place.min), V(place.max), V(its.min), V(its.max), d.x, d.z, 0.05f);
+                if (push <= 0f) continue;
+                push = Mathf.Min(push, 3f);
+                var dir = new Vector3(d.x, 0f, d.z);
+                dir = dir.sqrMagnitude < 1e-8f ? Vector3.right : dir.normalized;
+                b.velocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+                b.position += dir * push + Vector3.up * 0.05f;
+                t.position = b.position;
+                log($"satsuma: full: {fsm.name}: moved {t.name} {push:0.00} m out of its place before {part.name} went in");
+            }
+        }
+
+        static Vec3 V(Vector3 v) => new Vec3(v.x, v.y, v.z);
+
+        // MSC's floor jack or engine hoist or a piece of one (the hoist's hook), or a vehicle (the moped is light): never
+        // pushed out of a part's place.
+        static bool PartOfAToolOrVehicle(Transform t)
+        {
+            for (var a = t; a != null; a = a.parent)
+                if (BuildGuard.IsTool(a.name) || a.GetComponent("CarDynamics") != null) return true;
+            return false;
+        }
+
+        // A part's colliders' world bounds, in its own frame (at its pose then).
+        static Bounds LocalBox(Transform part)
+        {
+            var box = new Bounds();
+            bool any = false;
+            foreach (var c in part.GetComponentsInChildren<Collider>())
+            {
+                if (c == null || !c.enabled || c.isTrigger) continue;
+                var b = c.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = part.InverseTransformPoint(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    if (!any) { box = new Bounds(p, Vector3.zero); any = true; } else box.Encapsulate(p);
+                }
+            }
+            return box;
+        }
+
+        // A local box placed at a pose, as a world box around its corners.
+        static Bounds Corners(Bounds local, Vector3 at, Quaternion turn)
+        {
+            var box = new Bounds(at + turn * local.center, Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                box.Encapsulate(at + turn * new Vector3((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.y : local.max.y, (i & 4) == 0 ? local.min.z : local.max.z));
+            return box;
+        }
+
+        // After a pass's wheels went on and the car came down: each wheel place still empty and why, so a car on three
+        // wheels says what the fourth waited for (its place off, its brake, no wheel near the car, a try that failed).
+        // Inactive places too (a pass's place list has only active ones, and the right front's never showed in it).
+        void WheelGaps(Dictionary<string, List<Transform>> loose, SatsumaBuild build)
+        {
+            if (car == null) return;
+            int fitted;
+            WheelsTouching(out fitted);
+            if (fitted >= 4) return;
+            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>(true))
+            {
+                if (f == null || f.FsmName != "Assembly" || !f.name.StartsWith(WheelPlace, StringComparison.Ordinal)) continue;
+                var part = f.FsmVariables.FindFsmGameObject("Part");
+                if (part != null && part.Value != null && part.Value.activeInHierarchy && part.Value.transform.IsChildOf(car)) continue;
+                if (f.gameObject.activeInHierarchy && HasItsPart(f)) continue;  // a wheel's place leaves Part empty: its database says
+                var wanted = Wanted(f);
+                var waits = WaitsFor(f);
+                string why = !f.gameObject.activeInHierarchy
+                        ? $"its place is off ({(HasItsPart(f) ? "MSC's database has its wheel on" : "its hub or brake not on, or MSC switched it off")}{(waits != null ? ", it waits for " + waits : "")})"
+                    : waits != null ? $"it waits for {waits} to be on and bolted"
+                    : wanted == null || Loose(loose, wanted) == null ? $"no loose {wanted ?? "wheel"} near the car"
+                    : build.WhyEmpty(f.GetInstanceID());
+                log($"satsuma: full: {ModelSender.PathBelow(car, f.transform)} without its wheel: {why}");
+            }
+        }
+
         // The wheels go on together, the car up on a jack, as a player fits them: each fitted onto a car lying on its
         // belly found the ground under it and the suspension threw that corner up at once (the car turning at over 1
         // rad/s), and the battery's joint broke as the last went on. So a wheel waits until every empty wheel place's
@@ -1640,29 +1866,128 @@ namespace PerkeleRim.Game
         IEnumerable JackUp()
         {
             var body = car != null ? car.GetComponent<Rigidbody>() : null;
-            if (body == null || body.isKinematic) yield break;  // held already (the bay's stand): nothing to lift
+            if (body == null) yield break;
             Doing("jacking the car up for its wheels");
-            while (Paused && car != null) yield return null;  // MSC's pause: a physics step every few minutes
+            // MSC's pause (a physics step every few minutes), or the blowup guard holding the car a few steps: waited out first.
+            while ((Paused || (blowup != null && blowup.Holding)) && car != null) yield return null;
             if (car == null) yield break;
-            jack = new Jack { Body = body, From = body.position };
-            body.isKinematic = true;
+            // Held still by a guard that tripped too often: the jack takes the car over from it, kinematic as it is, or its
+            // wheels would go on as it lies and it would be let go unguarded at the end of the build.
+            if (blowup != null && blowup.HandOver())
+                log("satsuma: full: jack: the car taken over from the blowup guard, which held it still");
+            else if (body.isKinematic) yield break;  // held already (the bay's stand): nothing to lift
             var fromAt = body.position;
             var fromTurn = body.rotation;
             var toAt = fromAt + Vector3.up * JackLift;
             var toTurn = fromTurn;  // as it lay, parallel to the ground under it (levelled on sloping grass, three tyres hung
                                     // over the ground as the first touched, and the car tipped onto them)
+            // On its side or roof (the half-built car flipped as the build went on: its wheels went on upside down): stood
+            // upright, its heading kept, lifted clear, turned up there and set down with its lowest hub a tyre and a bit
+            // over the ground. Upright, it is jacked as it lay.
+            bool stand = false;
+            float groundY, lying = 0f;
+            var from = fromAt;
+            if (BuildGuard.UprightFirst((fromTurn * Vector3.up).y) && GroundUnder(fromAt, out groundY))
+            {
+                stand = true;
+                var f = fromTurn * Vector3.forward;
+                var u = fromTurn * Vector3.up;
+                toTurn = Quaternion.Euler(0f, Upright.Heading(f.x, f.z, u.x, u.z), 0f);
+                // The ground where its wheels will stand (over the bay's pit the ray from its middle finds the pit's floor),
+                // and never its belly below the floor it lay on (BuildGuard.UprightHeight).
+                float wheelGround = WheelGround(fromAt, toTurn, groundY);
+                lying = LowestPoint();
+                float belly = LocalBox(car).min.y;  // as it lies: a first guess, measured again upright
+                toAt = new Vector3(fromAt.x, BuildGuard.UprightHeight(wheelGround, LowestHub(), StockTireRadius, lying, belly), fromAt.z);
+                from = new Vector3(toAt.x, BuildGuard.UprightFloor(toAt.y, JackLift, lying, belly), toAt.z);
+            }
+            // Set before it's held: a build stopped from here on lets go of it (Guarded).
+            jack = new Jack { Body = body, From = from };
+            body.isKinematic = true;
             // By physics steps, not real time: the body moves only on those, and fewer of them than frames made it jump.
-            int steps = Mathf.Max(10, Mathf.CeilToInt(JackSeconds / Time.fixedDeltaTime));
+            int steps = Mathf.Max(10, Mathf.CeilToInt(JackSeconds / Time.fixedDeltaTime)) * (stand ? 3 : 1);
             for (int i = 1; i <= steps && car != null; i++)
             {
                 while (Paused && car != null) yield return null;
                 if (car == null) yield break;
-                float k = Mathf.SmoothStep(0f, 1f, i / (float)steps);
-                body.MovePosition(Vector3.Lerp(fromAt, toAt, k));
-                body.MoveRotation(Quaternion.Slerp(fromTurn, toTurn, k));
+                float k = i / (float)steps;
+                if (stand)
+                {
+                    float y, turn;
+                    BuildGuard.UprightPath(k, fromAt.y, toAt.y, out y, out turn);
+                    body.MovePosition(new Vector3(fromAt.x, y, fromAt.z));
+                    body.MoveRotation(Quaternion.Slerp(fromTurn, toTurn, turn));
+                }
+                else
+                {
+                    k = Mathf.SmoothStep(0f, 1f, k);
+                    body.MovePosition(Vector3.Lerp(fromAt, toAt, k));
+                    body.MoveRotation(Quaternion.Slerp(fromTurn, toTurn, k));
+                }
                 yield return new WaitForFixedUpdate();
             }
-            log($"satsuma: full: the car jacked up {JackLift:0.00} m for its wheels (rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0}, as it lay)");
+            if (stand && car != null && jack != null)
+            {
+                // Its belly again, now it stands upright: measured as it lay it came from its colliders' world boxes turned
+                // back into its frame, too low by up to a few metres on a car lying at a slant (on its side against a door
+                // edge, on its roof nose down), which put the floor that high and let it drop the rest onto its wheels.
+                // Upright, only its heading turned, its colliders' world boxes give its lowest point as it is.
+                float belly = LowestPoint() - body.position.y;
+                jack.From = new Vector3(toAt.x, BuildGuard.UprightFloor(toAt.y, JackLift, lying, belly), toAt.z);
+            }
+            log(stand
+                ? $"satsuma: full: the car lay rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0}: stood upright on the jack for its wheels, {toAt.y - fromAt.y:0.00} m up from where it lay"
+                : $"satsuma: full: the car jacked up {JackLift:0.00} m for its wheels (rolled {Roll(fromTurn):0}, pitched {Pitch(fromTurn):0}, as it lay)");
+        }
+
+        // The ground under a point: the nearest collider below it (from 1 m over it, under a garage's roof) that isn't the
+        // car's or a loose body's.
+        bool GroundUnder(Vector3 at, out float y)
+        {
+            y = 0f;
+            float best = float.MaxValue;
+            foreach (var hit in Physics.RaycastAll(at + Vector3.up * 1f, Vector3.down, 20f))
+            {
+                var c = hit.collider;
+                if (c == null || c.isTrigger || c.attachedRigidbody != null || (car != null && c.transform.IsChildOf(car))) continue;
+                if (hit.distance < best) { best = hit.distance; y = hit.point.y; }
+            }
+            return best < float.MaxValue;
+        }
+
+        // The ground under the car's wheel places with it stood upright at `turn` over `at`: the highest found (its wheels
+        // stand on the higher of the floor and a pit's edge), else `fallback` (the ground under its middle).
+        float WheelGround(Vector3 at, Quaternion turn, float fallback)
+        {
+            float best = float.MinValue, y;
+            if (car != null)
+                foreach (var t in car.GetComponentsInChildren<Transform>(true))
+                {
+                    if (!t.name.StartsWith(WheelPlace, StringComparison.Ordinal)) continue;
+                    var p = at + turn * car.InverseTransformPoint(t.position);
+                    if (GroundUnder(new Vector3(p.x, at.y, p.z), out y)) best = Mathf.Max(best, y);
+                }
+            return best > float.MinValue ? best : fallback;
+        }
+
+        // The car's lowest point as it lies: its colliders' lowest world height (the floor it lies on).
+        float LowestPoint()
+        {
+            float low = float.MaxValue;
+            if (car != null)
+                foreach (var c in car.GetComponentsInChildren<Collider>())
+                    if (c != null && c.enabled && !c.isTrigger) low = Mathf.Min(low, c.bounds.min.y);
+            return low < float.MaxValue ? low : car != null ? car.position.y : 0f;
+        }
+
+        // The lowest wheel place's height in the car's own frame (its hubs; the places are there with or without a wheel).
+        float LowestHub()
+        {
+            float low = float.MaxValue;
+            if (car != null)
+                foreach (var t in car.GetComponentsInChildren<Transform>(true))
+                    if (t.name.StartsWith(WheelPlace, StringComparison.Ordinal)) low = Mathf.Min(low, car.InverseTransformPoint(t.position).y);
+            return low < float.MaxValue ? low : -0.2f;
         }
 
         // MSC's pause (PauseClock, a Skyrim menu open) leaves the game clock at a crawl.
@@ -1729,7 +2054,7 @@ namespace PerkeleRim.Game
             if (j.Body == null) { jack = null; yield break; }
             j.Body.isKinematic = false;
             jack = null;
-            if (fitted < 4) log($"satsuma: full: only {fitted} of the car's wheels on (a brake never came): the others' corners on bare hubs");
+            if (fitted < 4) log($"satsuma: full: only {fitted} of the car's wheels on: the others' corners on bare hubs");
             log($"satsuma: full: the car let down onto its {fitted} wheels ({(touching < 0 ? "contact unread" : touching + " touching")}, " +
                 $"{(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground by its rim")}, raised {raised:0.00} m first, " +
                 $"{j.Body.position.y - j.From.y:0.00} m above where it lay)");
@@ -2329,6 +2654,7 @@ namespace PerkeleRim.Game
             var handTurned = pivot.localRotation;
             guard.Pivot = pivot;
             guard.HandAt = handAt;
+            var box = LocalBox(part);
             part.SetParent(pivot, false);
             part.localPosition = Vector3.zero;
             pivot.position = fsm.transform.position;
@@ -2348,6 +2674,7 @@ namespace PerkeleRim.Game
                 if (body != null) body.isKinematic = kinematic;
             }
             if (fsm == null) { Restore(); yield break; }  // its trigger went (a load): nothing to put it on
+            if (part != null && guarding && blowup != null) ClearPlace(fsm, part, onto, pivot, box);  // a full build's (a stopped one leaves guarding set)
             ClearDetach(fsm, wanted);
             ClearDetach(fsm, part);
             bool probed = probing && ProbeKey(fsm.name) != null;
