@@ -15,8 +15,10 @@ namespace PerkeleRim.Game
 
         readonly Stopwatch clock = Stopwatch.StartNew();
         Link link;
+        SelfSave selfSave;
 
         public static Link Current => instance != null ? instance.link : null;
+        public static SelfSave SelfSave => instance != null ? instance.selfSave : null;
 
         // Every line goes to output_log.txt; MSCLoader's console (which writes there too) only gets
         // the ones a player should see (ConsoleLine).
@@ -46,6 +48,8 @@ namespace PerkeleRim.Game
             // Redirect the game's Input calls to InputShim before the game scene loads.
             try { InputRedirect.Apply(log); }
             catch (Exception e) { log("input redirect FAILED: " + e); }
+            selfSave = gameObject.AddComponent<SelfSave>();
+            selfSave.Init(log);
             gameObject.AddComponent<PlayerLink>().Init(log);
         }
 
@@ -55,7 +59,11 @@ namespace PerkeleRim.Game
             QuietSession.Guard(Log);
         }
 
-        void OnApplicationQuit() => link.Dispose();
+        void OnApplicationQuit()
+        {
+            selfSave.OnQuitting();
+            link.Dispose();
+        }
 
         void OnDestroy() => link.Dispose();
     }

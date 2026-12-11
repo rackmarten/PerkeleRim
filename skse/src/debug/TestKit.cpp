@@ -1021,6 +1021,26 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
+            SkseTestKit::AddTask("pr.mainmenu", "",
+                "Quits to Skyrim's main menu, as the pause menu's Quit to Main Menu does (MSC saves its own game and waits at its "
+                "own main menu; pr.load goes on from there); answers once the main menu is open",
+                [](Call& a_call) -> Step {
+                    auto* main = RE::Main::GetSingleton();
+                    if (!main) {
+                        throw Error("no Main");
+                    }
+                    a_call.DefaultTimeout(60.0);
+                    SKSE::log::info("test kit: quitting to the main menu (pr.mainmenu)");
+                    main->GetRuntimeData().resetGame = true;
+                    return [](Call&) -> std::optional<Json> {
+                        auto* ui = RE::UI::GetSingleton();
+                        if (ui && ui->IsMenuOpen(RE::MainMenu::MENU_NAME)) {
+                            return JsonObject{ { "mainMenu", true } };
+                        }
+                        return std::nullopt;
+                    };
+                });
+
             SkseTestKit::AddTask("pr.travel", "<place> [map=1]",
                 "Fast travels to one of Tamriel's map markers by its name on the map (pr.travel Riverwood, a name of more words in "
                 "quotes): Papyrus' Game.FastTravel (no autosave), or with map=1 through the map: the map opened, the marker selected on "

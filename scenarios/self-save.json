@@ -1,0 +1,80 @@
+// MSC's game goes with Skyrim's saves (msc/src/Game/SelfSave.cs, SaveSync, VehicleLink): the Satsuma half built and a
+// bolt turned, the van's engine running and its radio on, saved as PerkeleRimSelfSaveTest; then the engine and the
+// radio off, and the save quickloaded: MSC's output_log.txt says `vehicle: the van: engine started, as at the save` and
+// `radio on at 0.3, ...`, and the key turned back stops it. Leaves the session there, ready for the rest by hand
+// (scenarios/README.md, `self-save.json`): `scripts/skytest.ps1 cmd console qqq` (Skyrim to the desktop: MSC saves
+// its own game and closes), or Skyrim's process killed (the same, logged as ended). Needs a fresh session (the Satsuma
+// stays half built).
+{
+  "name": "self-save",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49 },
+    { "label": "the Satsuma over the pit in the bay", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30 },
+    { "label": "half built through MSC's own assembly", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true", "attached > 8"] },
+    { "label": "the front bumper's bolts in by MSC's own TIGHTEN", "cmd": "pr.send", "line": "tighten bumper front" },
+    { "cmd": "wait", "seconds": 5 },
+
+    // The van at the ramps' foot, Kumpo at its wheel, its engine running.
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16900" },
+    { "cmd": "console", "command": "player.setpos y -13900" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 80" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "MSC takes him at the ramps' foot", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 60 },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "the van comes", "cmd": "pr.call", "vehicle": "van", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "pr.send", "line": "drive HAYOSIKO" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo drives the van", "cmd": "pr.vehicle", "vehicle": "van", "expect": ["driven == true"] },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 10 },
+    { "label": "the van's engine runs", "cmd": "wait", "until": "engine == true", "for": "pr.vehicle van", "timeout": 20 },
+
+    // The radio on, three notches up, and tuned two notches up to channel 1 (0.091).
+    { "cmd": "pr.send", "line": "gaze RadioVolume" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze RadioVolume" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the volume knob", "cmd": "pr.lookat" },
+    { "label": "the radio on", "cmd": "pr.wheel", "notches": -3, "every": 0.5 },
+    { "cmd": "pr.send", "line": "gaze RadioTuner" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze RadioTuner" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the tuner", "cmd": "pr.lookat" },
+    { "label": "tuned", "cmd": "pr.wheel", "notches": -2, "every": 0.5 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "saved: the car half built, the van running, its radio on", "cmd": "console", "command": "save PerkeleRimSelfSaveTest" },
+    { "cmd": "wait", "seconds": 3 },
+
+    // The radio and the engine off, then the save quickloaded: both come back.
+    { "cmd": "pr.send", "line": "gaze RadioVolume" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "the radio off", "cmd": "pr.wheel", "notches": 5, "every": 0.5 },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "a click turns the key back", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "label": "the engine stops", "cmd": "wait", "until": "engine == false", "for": "pr.vehicle van", "timeout": 20 },
+    { "label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimSelfSaveTest" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "label": "the van back, its engine started", "cmd": "wait", "until": "engine == true", "for": "pr.vehicle van", "timeout": 30 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "self-save-after-load" },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze Ignition" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "a click turns the restarted engine's key back", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "label": "it stops, as after a start by hand", "cmd": "wait", "until": "engine == false", "for": "pr.vehicle van", "timeout": 20 }
+  ]
+}

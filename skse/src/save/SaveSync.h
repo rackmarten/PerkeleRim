@@ -14,6 +14,11 @@ namespace PerkeleRim::SaveSync
     bool Read(SKSE::SerializationInterface* a_intfc, std::uint32_t a_type, std::uint32_t a_version);  // false: not ours
     void Revert();
 
+    void OnDataLoaded();                  // kDataLoaded: watches for the main menu
     void OnSaveGame(const char* a_name);  // kSaveGame (before the cosave is written)
     void OnGameLoaded();                  // kPostLoadGame
+    void OnNewGame();                     // kNewGame
+
+    // Skyrim went back to its main menu with a game loaded: SkyrimMainMenu, so MSC writes its own save
+    // and goes to its own main menu (quitting to the desktop sends nothing: the link detaching says it).
 }

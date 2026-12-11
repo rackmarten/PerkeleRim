@@ -223,6 +223,38 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheRadioComesBackOnItsVehicle()
+        {
+            var s = new Snapshot { Key = 1 };
+            s.Vehicles.Add(new Snapshot.Body { Name = "HAYOSIKO(1500kg, 250)", Radio = 0.3f, RadioTune = 0.091f });
+            s.Vehicles.Add(new Snapshot.Body { Name = "KEKMET(350-400psi)", Radio = 0f, RadioTune = 0.071f });
+            s.Vehicles.Add(new Snapshot.Body { Name = "JONNEZ ES(Clone)" });  // no radio: no radio line
+            var w = new StringWriter();
+            s.Write(w);
+            Assert.That(w.ToString(), Does.Not.Contain("radio\tJONNEZ"));
+            var back = Snapshot.Read(new StringReader(w.ToString()));
+            Assert.That(back.Vehicles[0].Radio, Is.EqualTo(0.3f));
+            Assert.That(back.Vehicles[0].RadioTune, Is.EqualTo(0.091f));
+            Assert.That(back.Vehicles[1].Radio, Is.EqualTo(0f));
+            Assert.That(back.Vehicles[1].RadioTune, Is.EqualTo(0.071f));
+            Assert.That(back.Vehicles[2].Radio, Is.EqualTo(-1f));
+            Assert.That(float.IsNaN(back.Vehicles[2].RadioTune), Is.True);
+        }
+
+        [Test]
+        public void AnOlderSnapshotHasNoRadioAndADamagedRadioLineIsSkipped()
+        {
+            var text = "PerkeleRim snapshot 1\nkey\t2A\nengine\tHAYOSIKO\t1\t0\n" +
+                "vehicle\tHAYOSIKO\t1\t2\t3\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0\t10\t0\n";
+            var s = Snapshot.Read(new StringReader(text));
+            Assert.That(s.Vehicles[0].Engine, Is.EqualTo(1));
+            Assert.That(s.Vehicles[0].Radio, Is.EqualTo(-1f));
+            s = Snapshot.Read(new StringReader(text + "radio\tHAYOSIKO\t0.5\tx\nradio\tHAYOSIKO\t-1\t0.09\nradio\tGHOST\t0.5\t0.09\n"));
+            Assert.That(s.Vehicles.Count, Is.EqualTo(1));
+            Assert.That(s.Vehicles[0].Radio, Is.EqualTo(-1f));
+        }
+
+        [Test]
         public void TheSatsumaBuildKeepsItsPartsAndBoltStages()
         {
             var s = new Snapshot { Key = 1, Run = "ab", Build = true };

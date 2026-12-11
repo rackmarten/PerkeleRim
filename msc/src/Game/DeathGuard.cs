@@ -156,6 +156,7 @@ namespace PerkeleRim.Game
                 saveFrame = Time.frameCount;
                 SatsumaHold.Saving();
                 VehicleTune.EndBraces();
+                LinkHost.SelfSave?.OnSaveGame();
             }
             if (!Active || fsmEvent == null || fsmEvent.Name != "DEATH") return true;
             Hit(Wire.DamageCrash, $"DEATH to {__instance.GameObjectName} :: {__instance.Name}");

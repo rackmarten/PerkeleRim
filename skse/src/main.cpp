@@ -59,6 +59,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             PerkeleRim::MscMenuView::OnDataLoaded();
             PerkeleRim::Blackout::OnDataLoaded();
             PerkeleRim::Teimo::OnDataLoaded();
+            PerkeleRim::SaveSync::OnDataLoaded();
         } else if (a_msg->type == SKSE::MessagingInterface::kPreLoadGame || a_msg->type == SKSE::MessagingInterface::kNewGame) {
             PerkeleRim::Death::Hide();  // the reload after a death
             PerkeleRim::Rest::OnGameLoad();  // before the release: MSC stops pissing and the like at once
@@ -66,6 +67,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             if (a_msg->type == SKSE::MessagingInterface::kNewGame) {
                 PerkeleRim::ModelView::OnGameLoaded();  // a new game rebuilds the scene's lists too
                 PerkeleRim::Intro::OnNewGame();
+                PerkeleRim::SaveSync::OnNewGame();
                 PerkeleRim::Teimo::OnGameLoaded();
                 PerkeleRim::Blackout::OnGameLoaded();
                 PerkeleRim::PlayerSync::OnGameLoaded();

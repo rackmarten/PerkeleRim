@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 63;
+        public const uint ProtocolVersion = 64;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -244,6 +244,7 @@ namespace PerkeleRim.Protocol
         PartState = 42,
         ToolState = 43,
         TeimoPose = 44,
+        SkyrimMainMenu = 45,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
