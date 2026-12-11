@@ -209,7 +209,7 @@ namespace PerkeleRim.Game
             ZeroToe(SatsumaFluids.SteeringRodLeftPath), ZeroToe(SatsumaFluids.SteeringRodRightPath)));
 
         // What that rod's Alignment was; null: not found, nothing touched.
-        static float? ZeroToe(string path)
+        internal static float? ZeroToe(string path)
         {
             var entry = GameObject.Find(path);
             if (entry == null) return null;

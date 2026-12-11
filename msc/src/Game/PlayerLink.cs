@@ -92,6 +92,7 @@ namespace PerkeleRim.Game
         VehicleLink satsuma;
         SatsumaParts satsumaParts;
         SatsumaReady ready;
+        SatsumaUpkeep upkeep;  // the Satsuma doesn't wear out (SatsumaWear)
         AutoDrive autoDrive;
         VehicleLink[] vehicles;
         BeerGift beer;  // spike "beer" only
@@ -203,6 +204,7 @@ namespace PerkeleRim.Game
             vehicles = new[] { van, moped, kekmet, gifu, satsuma };
             satsumaParts = new SatsumaParts(log);
             ready = new SatsumaReady(log);
+            upkeep = new SatsumaUpkeep(log);
             autoDrive = new AutoDrive(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
             beer = new BeerGift(log);
@@ -724,6 +726,7 @@ namespace PerkeleRim.Game
             // else an item of its own (ItemLink: a bolt on a loose part).
             var boltMesh = playing ? bolt.Mesh() : null;
             satsumaParts.Update(link, playing && satsuma.OnIsland, island.Generation, models, player, boltMesh);
+            upkeep.Update(satsuma.Car);
             if (playing && Driven() == null && cInput.GetKeyDown("Push"))
                 foreach (var v in vehicles) if (v.RightIfRolled(player)) break;
             if (playing && Driven() == null)
