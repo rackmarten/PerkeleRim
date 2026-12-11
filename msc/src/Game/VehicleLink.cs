@@ -982,7 +982,7 @@ namespace PerkeleRim.Game
         {
             var said = new List<string>();
             var now = EngineNow();
-            SetParkingBrake(b, said);  // before a start, so the brake holds it from the first frame
+            SetParkingBrake(b, said);  // as saved (on or off), before a start; StartEngine only starts it in neutral
             if (b.Engine == 0 && now == 1)
             {
                 var starter = StarterFsm();

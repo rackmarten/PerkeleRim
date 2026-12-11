@@ -10,57 +10,43 @@ namespace PerkeleRim.Game
     //    Skyrim in a game (LoadReset, MscLoad, an anchor or collision chunk: one is missed while MSC's save stalls its
     //    link) continues MSC's game, and SaveSync's load waits for it as after a start. Skyrim's process ending while
     //    MSC waits there closes MSC.
+    // The decisions are SelfSavePlan's (tested); this carries them out in MSC.
     // The player closing MSC itself is MSC's own business: nothing here saves for it (its quit has no save behind it).
     public class SelfSave : MonoBehaviour
     {
-        // Longest wait (real seconds) for MSC's save to reach its main menu before it closes anyway.
-        const float SaveTimeout = 30f;
-        // MSC's main menu has to settle before its Continue button works (the spike's autoload waits as long).
-        const float MenuSettle = 2f;
-        // How long (real seconds) Continue is tried while its button isn't there yet.
-        const float ContinueTries = 10f;
-
-        enum After { None, Menu, Quit }
-
         Action<string> log;
+        SelfSavePlan plan;
         readonly SkyrimWatch watch = new SkyrimWatch();
         PeerProcess process = new PeerProcess();
-        After after;
-        float savingSince = -1f;   // real time the save began, -1 when none runs
-        bool continueWanted;       // Skyrim went into a game while MSC sat at the menu its save went to
-        bool atMenuFromSave;       // MSC is at its main menu because of a save here
-        float menuSince = -1f;     // the first frame seen at that menu, -1 before
-        float continueSince = -1f; // the first try of its Continue button, -1 before
-        uint menuPid;              // Skyrim's process when MSC went to its menu (0: unknown)
-        float nextPidCheck;
+        PlayerLink player;
+        readonly object audioOwner = new object();
+        bool audioHeld;
         bool appQuitting;
 
         // MSC's main menu load destroys every object, this one and the whole link with it, and MSCLoader's menu
         // setup makes them again. A save that reached the menu finishes as this one goes (OnDestroy) and leaves
-        // what the next one needs here: that MSC is at its menu from a save, whether Skyrim is in a game already,
-        // and Skyrim's process (its handle kept, so a reused id can't stand in for it).
-        static bool carriedAtMenu;
-        static bool carriedContinue;
-        static uint carriedPid;
+        // what the next one needs here (SelfSavePlan.Carry) with Skyrim's process (its handle kept, so a reused id
+        // can't stand in for it).
+        static SelfSavePlan.Carry? carried;
         static PeerProcess carriedProcess;
-        static float carriedAt;
-        const float CarryFor = 60f;  // the menu load ends in seconds, then its new link comes; an older carry is stale
+
+        // A save asked for or running: MSC keeps its own time through a Skyrim pause, and no restore pass starts.
+        public bool Wants => plan != null && plan.Wants;
 
         public void Init(Action<string> log)
         {
             this.log = log;
-            if (!carriedAtMenu) return;
-            carriedAtMenu = false;
-            if (Time.realtimeSinceStartup - carriedAt > CarryFor || Application.loadedLevelName != "MainMenu")
+            plan = new SelfSavePlan(log);
+            player = GetComponent<PlayerLink>();
+            if (carried == null) return;
+            var carry = carried.Value;
+            carried = null;
+            if (!plan.Arrive(carry, Time.realtimeSinceStartup, Application.loadedLevelName))
             {
                 carriedProcess?.Dispose();
                 carriedProcess = null;
-                log("save: an old mark of MSC at its menu from a save dropped");
                 return;
             }
-            atMenuFromSave = true;
-            continueWanted = carriedContinue;
-            menuPid = carriedPid;
             if (carriedProcess != null)
             {
                 process.Dispose();
@@ -81,78 +67,53 @@ namespace PerkeleRim.Game
                 log(gone == SkyrimWatch.Gone.Quit
                     ? "save: Skyrim closed, MSC saves its game and closes"
                     : $"save: Skyrim's process ({watch.Pid}) ended without closing its link, MSC saves its game and closes");
-                Save(After.Quit);
+                plan.Ask(SelfSavePlan.After.Quit, now);
             }
-            if (atMenuFromSave) AtMenu(link, now);
-            if (savingSince >= 0f) Saving(now);
-            else if (continueWanted) ContinueWhenReady(now);
+            if (player == null) player = GetComponent<PlayerLink>();
+            bool passRunning = player != null && player.RestorePassRunning;
+            var step = plan.Tick(now, Application.loadedLevelName, passRunning, watch.Pid, link.IsUp, process.Exited);
+            switch (step)
+            {
+                case SelfSavePlan.Step.StartSave:
+                    log($"save: MSC's own save started ({StartSave()})");
+                    break;
+                case SelfSavePlan.Step.SaveHereAndMenu:
+                    PlayMakerFSM.BroadcastEvent("SAVEGAME");
+                    StartCoroutine(MenuSoon());
+                    break;
+                case SelfSavePlan.Step.LoadMenu:
+                    Application.LoadLevel("MainMenu");
+                    break;
+                case SelfSavePlan.Step.Continue:
+                    plan.Continued(MainMenu.Continue(), now);
+                    break;
+                case SelfSavePlan.Step.Quit:
+                    Quit();
+                    break;
+            }
+            // MSC's sound stays as its save sign left it while the save runs: a restore pass ending meanwhile doesn't
+            // unmute it (RestoreAudio). Let go once no save is wanted (a save given up).
+            if (plan.Wants && !audioHeld) RestoreAudio.Hold(audioOwner);
+            else if (!plan.Wants && audioHeld) RestoreAudio.Unmute(audioOwner, log);
+            audioHeld = plan.Wants;
         }
 
         // Skyrim went to its main menu with a game loaded.
         public void OnSkyrimMainMenu()
         {
             log("save: Skyrim went to its main menu, MSC saves its game and waits at its own");
-            Save(After.Menu);
+            plan.Ask(SelfSavePlan.After.Menu, Time.realtimeSinceStartup);
         }
 
         // Skyrim is in a game (loading a save, a new game, its anchor or collision): MSC goes back into its game if a
         // save here left it at its menu. Cheap when it didn't: chunks come every frame. what: for the log. loading: a
-        // load (LoadReset, MscLoad); an anchor or a chunk counts only once MSC waits at its menu, behind a new link that
-        // dropped what was queued, since one sent just as Skyrim's menu opened can still come while MSC saves.
-        public void OnSkyrimInGame(string what, bool loading)
-        {
-            if (after == After.Quit || continueWanted) return;
-            if (atMenuFromSave || (loading && savingSince >= 0f && after == After.Menu))
-            {
-                continueWanted = true;
-                log($"save: {what}, MSC continues its game");
-            }
-        }
+        // load (LoadReset, MscLoad) rather than an anchor or a chunk (SelfSavePlan.InGame).
+        public void OnSkyrimInGame(string what, bool loading) => plan?.InGame(what, loading);
 
-        // At MSC's main menu after a save here: when it settled, and Skyrim's process ending before a link found it.
-        void AtMenu(Link link, float now)
+        // MSC's SAVEGAME went through (DeathGuard).
+        public void OnSaveGame()
         {
-            if (Application.loadedLevelName == "MainMenu")
-            {
-                if (menuSince < 0f) menuSince = now;
-            }
-            else if (menuSince >= 0f)
-            {
-                ClearMenu();  // back in its game some other way
-                return;
-            }
-            if (link.IsUp || menuPid == 0 || now < nextPidCheck) return;  // linked: SkyrimWatch has it
-            nextPidCheck = now + SkyrimWatch.CheckEvery;
-            if (process.Exited(menuPid) != true) return;
-            log($"save: Skyrim's process ({menuPid}) ended while MSC waited at its main menu, MSC closes");
-            ClearMenu();
-            after = After.Quit;
-            Done();
-        }
-
-        void ClearMenu()
-        {
-            atMenuFromSave = false;
-            continueWanted = false;
-            menuSince = -1f;
-            continueSince = -1f;
-            menuPid = 0;
-        }
-
-        void Save(After then)
-        {
-            if (then == After.Quit || after == After.None) after = then;
-            if (savingSince >= 0f) return;  // one save at a time; a quit asked meanwhile closes MSC once it's written
-            continueWanted = false;
-            if (Application.loadedLevelName != "GAME")
-            {
-                log($"save: MSC isn't in its game ({Application.loadedLevelName}), nothing to save");
-                Done();
-                return;
-            }
-            savingSince = Time.realtimeSinceStartup;
-            string how = StartSave();
-            log($"save: MSC's own save started ({how})");
+            if (plan != null && plan.Wants) plan.SaveGameSeen = true;
         }
 
         // Starts MSC's save: one of its SAVE AND QUIT TO MENU signs taken to the state its click leads to (it mutes the
@@ -190,54 +151,10 @@ namespace PerkeleRim.Game
             Application.LoadLevel("MainMenu");
         }
 
-        void Saving(float now)
+        void Quit()
         {
-            if (Application.loadedLevelName == "MainMenu")
-            {
-                log($"save: MSC's own save written in {now - savingSince:0.0} s");
-                savingSince = -1f;
-                atMenuFromSave = true;
-                menuPid = watch.Pid;
-                Done();
-            }
-            else if (now - savingSince > SaveTimeout)
-            {
-                log($"save: MSC's own save didn't reach its main menu in {SaveTimeout:0} s");
-                savingSince = -1f;
-                Done();
-            }
-        }
-
-        void Done()
-        {
-            if (after == After.Quit)
-            {
-                log("save: MSC closes");
-                Application.Quit();
-                return;
-            }
-            after = After.None;
-        }
-
-        void ContinueWhenReady(float now)
-        {
-            if (!atMenuFromSave)
-            {
-                continueWanted = false;
-                return;
-            }
-            if (menuSince < 0f || now - menuSince < MenuSettle) return;
-            if (continueSince < 0f) continueSince = now;
-            if (MainMenu.Continue())
-            {
-                log("save: MSC continues its game from its main menu");
-                ClearMenu();
-            }
-            else if (now - continueSince > ContinueTries)
-            {
-                log($"save: MSC's Continue button wasn't there in {ContinueTries:0} s, it stays at its main menu");
-                ClearMenu();
-            }
+            process.Dispose();
+            Application.Quit();
         }
 
         // MSC closing. Closed by the player (its window's X) while Skyrim is linked, it isn't saved here: its own quit
@@ -245,7 +162,7 @@ namespace PerkeleRim.Game
         // LinkHost calls it before it closes the link.
         public void OnQuitting()
         {
-            if (log == null || after == After.Quit) return;
+            if (log == null || plan.Then == SelfSavePlan.After.Quit) return;
             var link = LinkHost.Current;
             if (link != null && link.IsUp)
                 log("save: MSC closes while Skyrim runs (its window closed): MSC's own game isn't saved, Skyrim's saves keep their snapshots");
@@ -255,30 +172,22 @@ namespace PerkeleRim.Game
 
         void OnDestroy()
         {
-            if (!appQuitting && log != null && savingSince >= 0f)
+            if (appQuitting || plan == null)
             {
-                // Destroyed mid-save by the menu load the save leads to: MSC's FSMs wrote their values before it.
-                log($"save: MSC's own save written in {Time.realtimeSinceStartup - savingSince:0.0} s");
-                savingSince = -1f;
-                if (after == After.Quit)
-                {
-                    log("save: MSC closes");
-                    process.Dispose();
-                    Application.Quit();
-                    return;
-                }
-                atMenuFromSave = true;
-                menuPid = watch.Pid;
-            }
-            if (!appQuitting && atMenuFromSave)
-            {
-                carriedAtMenu = true;
-                carriedContinue = continueWanted;
-                carriedPid = menuPid;
-                carriedAt = Time.realtimeSinceStartup;
-                carriedProcess?.Dispose();
-                carriedProcess = process;  // the next SelfSave keeps holding it
+                process.Dispose();
                 return;
+            }
+            SelfSavePlan.Carry carry;
+            switch (plan.Leaving(Time.realtimeSinceStartup, watch.Pid, out carry))
+            {
+                case SelfSavePlan.Leave.Quit:
+                    Quit();
+                    return;
+                case SelfSavePlan.Leave.Carry:
+                    carried = carry;
+                    carriedProcess?.Dispose();
+                    carriedProcess = process;  // the next SelfSave keeps holding it
+                    return;
             }
             process.Dispose();
         }

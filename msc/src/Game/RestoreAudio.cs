@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 
 namespace PerkeleRim.Game
@@ -11,27 +12,42 @@ namespace PerkeleRim.Game
         static MethodInfo mute, unmute;
         static bool looked;
         static bool muted;
+        // Who keeps it quiet: each restore run, and MSC's own save (SelfSave) while it runs, since its sign mutes too.
+        // The sound comes back once the last of them lets go, so one restore ending can't unmute another's, or the save's.
+        static readonly List<object> owners = new List<object>();
 
         // Mutes every time it's asked (cheap), so a mark left from a restore cut off can't stand for it.
-        public static bool Mute(Action<string> log)
+        public static bool Mute(object owner, Action<string> log)
         {
+            if (!owners.Contains(owner)) owners.Add(owner);
             if (!Find(log)) return false;
             try { mute.Invoke(null, null); muted = true; }
             catch (Exception e) { log("satsuma: restore: MSC's sound not muted: " + (e.InnerException ?? e).Message); }
             return muted;
         }
 
-        public static void Unmute(Action<string> log)
+        // Kept quiet by owner without muting here (MSC's save sign mutes on its own).
+        public static void Hold(object owner)
         {
-            if (!muted) return;
+            if (!owners.Contains(owner)) owners.Add(owner);
+        }
+
+        public static void Unmute(object owner, Action<string> log)
+        {
+            owners.Remove(owner);
+            if (owners.Count > 0 || !muted) return;
             muted = false;
             try { unmute.Invoke(null, null); }
             catch (Exception e) { log("satsuma: restore: MSC's sound not unmuted: " + (e.InnerException ?? e).Message); }
         }
 
-        // The restore that muted went away without its Unmute (its coroutine's object destroyed by MSC's menu load,
+        // The restores that muted went away without their Unmute (their coroutines' object destroyed by MSC's menu load,
         // which mutes and builds its sound again anyway): nothing to put back.
-        public static void Forget() => muted = false;
+        public static void Forget()
+        {
+            muted = false;
+            owners.Clear();
+        }
 
         static bool Find(Action<string> log)
         {

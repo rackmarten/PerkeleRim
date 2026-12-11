@@ -365,14 +365,15 @@ namespace PerkeleRim.Game
         {
             int load = saves.Loads;
             Func<bool> away = () => awayToo && satsuma.PutAwayElsewhere;
-            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds() && !away();  // checked again between parts
+            // Checked again between parts. MSC saving its own game (SelfSave) stops a pass there too: its save waits for it.
+            Func<bool> goOn = () => playing && saves.Loads == load && !HandHolds() && !away() && !SelfSaveWants();
             float start = Time.realtimeSinceStartup;
-            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds() || away())
+            while (Time.realtimeSinceStartup - start < 2f || satsumaParts.Busy || !playing || HandHolds() || away() || SelfSaveWants())
             {
                 if (saves.Loads != load) yield break;
                 if (Time.realtimeSinceStartup - start > waitMax)
                 {
-                    log($"satsuma: {what} after the load: not done, after {waitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : away() ? "the Satsuma in another space" : "something in Kumpo's hand")}");
+                    log($"satsuma: {what} after the load: not done, after {waitMax:0} s still {(!playing ? "Skyrim has Kumpo" : satsumaParts.Busy ? "building" : away() ? "the Satsuma in another space" : SelfSaveWants() ? "MSC saving its game" : "something in Kumpo's hand")}");
                     yield break;
                 }
                 yield return null;
@@ -380,7 +381,22 @@ namespace PerkeleRim.Game
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
             var steps = work(goOn);
-            while (steps.MoveNext()) yield return steps.Current;
+            passesRunning++;
+            try
+            {
+                while (steps.MoveNext()) yield return steps.Current;
+            }
+            finally { passesRunning--; }
+        }
+
+        // A refit or restore pass putting parts on the Satsuma now (SelfSave waits for it before MSC saves its game).
+        int passesRunning;
+        public bool RestorePassRunning => passesRunning > 0;
+
+        static bool SelfSaveWants()
+        {
+            var selfSave = LinkHost.SelfSave;
+            return selfSave != null && selfSave.Wants;
         }
 
         // A load from another MSC run puts the Satsuma back as built at the save (SatsumaParts.Restore). Each pass waits
@@ -405,21 +421,22 @@ namespace PerkeleRim.Game
         {
             restoreBegan = -1f;
             restoreMuted = false;
-            var steps = RestoreAfterLoadSteps(s);
+            var owner = new object();  // this run's mute (RestoreAudio): another run ending can't unmute it
+            var steps = RestoreAfterLoadSteps(s, owner);
             try
             {
                 while (steps.MoveNext()) yield return steps.Current;
             }
             finally
             {
-                RestoreAudio.Unmute(log);
+                RestoreAudio.Unmute(owner, log);
                 if (restoreBegan >= 0f)
                     log($"satsuma: restore after the load took {Time.realtimeSinceStartup - restoreBegan:0.0} s"
                         + (restoreMuted ? ", MSC's sound muted while it ran" : ""));
             }
         }
 
-        System.Collections.IEnumerator RestoreAfterLoadSteps(Snapshot s)
+        System.Collections.IEnumerator RestoreAfterLoadSteps(Snapshot s, object owner)
         {
             int load = saves.Loads;
             Func<bool> keepOn = () => saves.Loads == load;
@@ -450,7 +467,7 @@ namespace PerkeleRim.Game
                     {
                         ran = true;
                         if (restoreBegan < 0f) restoreBegan = Time.realtimeSinceStartup;
-                        if (RestoreAudio.Mute(log)) restoreMuted = true;
+                        if (RestoreAudio.Mute(owner, log)) restoreMuted = true;
                         return satsumaParts.Restore(s, goOn, keepOn, last);
                     },
                     wait == 1 ? RefitWaitMax : RestoreResumeMax, true);
@@ -463,7 +480,7 @@ namespace PerkeleRim.Game
                     if (!more) break;
                     yield return steps.Current;
                 }
-                RestoreAudio.Unmute(log);  // not while it waits for Kumpo
+                RestoreAudio.Unmute(owner, log);  // not while it waits for Kumpo
                 if (!keepOn()) yield break;
                 if (failed) { saves.BuildPutBack(); yield break; }
                 if (ran) ranPasses++;
@@ -559,7 +576,9 @@ namespace PerkeleRim.Game
                                : "player: Skyrim's input comes again");
             }
             // Not in the main menu: MSC loads its game there with its own time, which a Skyrim menu would stop for good.
-            Freeze(OptionsMenu.Freezes(input.Paused, input.MscMenu) && Application.loadedLevelName == "GAME");
+            // Nor while MSC saves its own game (SelfSave): Skyrim's main menu pauses, and the save sign's waits run on
+            // MSC's game time.
+            Freeze(OptionsMenu.Freezes(input.Paused, input.MscMenu) && Application.loadedLevelName == "GAME" && !SelfSaveWants());
             InputShim.Active = input.OwnsPlayer;
             InputShim.HasCursor = input.MscMenu;
             if (!input.OwnsPlayer) { punch.Reset(); block.Reset(); charge.Reset(); return; }
