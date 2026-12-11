@@ -846,7 +846,104 @@ namespace PerkeleRim.Game
                 Cell = island.Cell,
                 Engine = EngineNow(),
                 Handbrake = ParkingBrakeNow(),
+                Radio = RadioVolumeNow(),
+                RadioTune = RadioTuneNow(),
             };
+        }
+
+        // ---- Radio ----
+        // The van's, the Kekmet's and the Ferndale's radio: a volume knob (its Knob FSM's Volume, 0 the radio off) and a
+        // tuner (Tune, 0.05 to 0.11; 0.091 is channel 1, 0.071 the folk radio). MSC saves the tuner itself; the volume
+        // it doesn't, so a radio left on comes back off after MSC's own load.
+        const string RadioVolumePath = "RadioPivot/Radio/ButtonsRadio/RadioVolume";
+        const string RadioTunerPath = "RadioPivot/Radio/TunerPivot/RadioTuner";
+
+        PlayMakerFSM RadioKnob(string path)
+        {
+            var t = car != null ? car.Find(path) : null;
+            if (t == null) return null;
+            foreach (var f in t.GetComponents<PlayMakerFSM>())
+                if (f.FsmName == "Knob") return f;
+            return null;
+        }
+
+        float RadioVolumeNow()
+        {
+            var knob = RadioKnob(RadioVolumePath);
+            var volume = knob != null ? knob.FsmVariables.FindFsmFloat("Volume") : null;
+            return volume != null ? Mathf.Max(0f, volume.Value) : -1f;
+        }
+
+        float RadioTuneNow()
+        {
+            var knob = RadioKnob(RadioTunerPath);
+            var tune = knob != null ? knob.FsmVariables.FindFsmFloat("Tune") : null;
+            return tune != null ? tune.Value : float.NaN;
+        }
+
+        // Turns its knobs the way the player's mouse wheel does: the tuner set and its "Wait1" (which clamps it, saves it
+        // as MSC does and moves the needle), then the volume set and "Check tune" (which picks the channel and turns the
+        // speaker), or, for a radio off at the save, "Decrease" from a notch up (MSC's own way to switch it off).
+        void RestoreRadio(Snapshot.Body b, List<string> said)
+        {
+            if (b.Radio < 0f) return;
+            var volumeKnob = RadioKnob(RadioVolumePath);
+            var volume = volumeKnob != null ? volumeKnob.FsmVariables.FindFsmFloat("Volume") : null;
+            if (volume == null) { said.Add("radio left as it is (no volume knob)"); return; }
+            if (SaveSync.SwitchState == null) { said.Add("radio left as it is (no SwitchState)"); return; }
+            var tunerKnob = RadioKnob(RadioTunerPath);
+            var tune = tunerKnob != null ? tunerKnob.FsmVariables.FindFsmFloat("Tune") : null;
+            bool retuned = false;
+            if (tune != null && !float.IsNaN(b.RadioTune) && Mathf.Abs(tune.Value - b.RadioTune) > 0.0005f)
+            {
+                var wait1 = FindState(tunerKnob, "Wait1");
+                if (wait1 != null)
+                {
+                    tune.Value = b.RadioTune;
+                    SaveSync.SwitchState.Invoke(tunerKnob.Fsm, new object[] { wait1 });
+                    retuned = true;
+                }
+            }
+            bool wasOn = volume.Value > 0.001f, on = b.Radio > 0.001f;
+            string turned = null;
+            if (on && (Mathf.Abs(volume.Value - b.Radio) > 0.01f || retuned))
+            {
+                var check = FindState(volumeKnob, "Check tune");
+                if (check == null) { said.Add("radio left as it is (no Check tune state)"); return; }
+                var volumeTune = retuned ? volumeKnob.FsmVariables.FindFsmFloat("Tune") : null;
+                if (tune != null && volumeTune != null) volumeTune.Value = tune.Value;
+                volume.Value = b.Radio;
+                SaveSync.SwitchState.Invoke(volumeKnob.Fsm, new object[] { check });
+                turned = wasOn ? $"radio volume {b.Radio:0.0}" : $"radio on at {b.Radio:0.0}";
+            }
+            else if (!on && wasOn)
+            {
+                var decrease = FindState(volumeKnob, "Decrease");
+                if (decrease == null) { said.Add("radio left on (no Decrease state)"); return; }
+                volume.Value = 0.1f;
+                SaveSync.SwitchState.Invoke(volumeKnob.Fsm, new object[] { decrease });
+                turned = "radio off";
+            }
+            if (turned != null || retuned)
+                said.Add((turned ?? "radio") + (retuned ? $", tuned to {b.RadioTune:0.000}" : "") + ", as at the save");
+        }
+
+        static Transform FindBelow(Transform t, string name)
+        {
+            foreach (Transform c in t)
+            {
+                if (c.name == name) return c;
+                var below = FindBelow(c, name);
+                if (below != null) return below;
+            }
+            return null;
+        }
+
+        static HutongGames.PlayMaker.FsmState FindState(PlayMakerFSM fsm, string name)
+        {
+            foreach (var st in fsm.FsmStates)
+                if (st.Name == name) return st;
+            return null;
         }
 
         // Its engine running (1) or off (0) for a snapshot, -1 without a drivetrain.
@@ -878,14 +975,14 @@ namespace PerkeleRim.Game
             return null;
         }
 
-        // Puts the engine and the parking brake back as a snapshot had them (old snapshots have neither: left as they
-        // are). An engine off at the save and running now is stalled the way a crash stalls it (its Starter's OFF); one
-        // running at the save is left as it is: MSC starts an engine only through its key held in the ignition, which
-        // isn't safe to drive from here.
+        // Puts the engine, the parking brake and the radio back as a snapshot had them (old snapshots have none of them:
+        // left as they are). An engine off at the save and running now is stalled the way a crash stalls it (its
+        // Starter's OFF); one running at the save and off now is started (StartEngine) when the vehicle stands still.
         void RestoreEngine(Snapshot.Body b)
         {
             var said = new List<string>();
             var now = EngineNow();
+            SetParkingBrake(b, said);  // before a start, so the brake holds it from the first frame
             if (b.Engine == 0 && now == 1)
             {
                 var starter = StarterFsm();
@@ -896,8 +993,8 @@ namespace PerkeleRim.Game
                 }
                 else said.Add("engine runs, off at the save, but no Starter to stop it");
             }
-            else if (b.Engine == 1 && now == 0) said.Add("engine left off (it ran at the save)");
-            SetParkingBrake(b, said);
+            else if (b.Engine == 1 && now == 0) said.Add(StartEngine(b));
+            RestoreRadio(b, said);
             if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
         }
 
@@ -924,6 +1021,53 @@ namespace PerkeleRim.Game
             var said = new List<string>();
             SetParkingBrake(b, said);
             if (said.Count > 0) log($"vehicle: the {driverName}: {string.Join(", ", said.ToArray())}");
+        }
+
+        // Starts an engine that ran at the save, as turning the key does: the Starter, waiting for the key, is sent RUN
+        // (its "Start engine" enables the drivetrain), then the key is left in at ACC as MSC's ignition leaves it (the
+        // Starter's and the ignition's ACC, MotorOn, the dash on, the key shown and turned), so the key turned back
+        // stops it as usual. Only for a vehicle standing still at the save (a moving one is left off: starting it in
+        // gear could throw it) and in neutral now, with its key, its ignition and a Starter waiting for it. Returns
+        // what it did, for the log.
+        string StartEngine(Snapshot.Body b)
+        {
+            var speed = new Vector3(b.Velocity.x, b.Velocity.y, b.Velocity.z).magnitude;
+            if (speed > 1f) return $"engine left off (it ran at the save, but moving at {speed:0.0} m/s)";
+            // Nobody holds the clutch after a load: started in gear, it would lurch or stall.
+            if (drivetrain != null && drivetrain.gear != drivetrain.neutral)
+                return $"engine left off (it ran at the save, but it's in gear {drivetrain.gear})";
+            if (keyVariable != null)
+            {
+                var key = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmInt(keyVariable);
+                if (key == null || key.Value < 1) return "engine left off (it ran at the save, no key)";
+            }
+            var starter = StarterFsm();
+            if (starter == null) return "engine left off (it ran at the save, no Starter)";
+            if (starter.ActiveStateName != "Wait for start")
+                return $"engine left off (it ran at the save, the Starter is at {starter.ActiveStateName})";
+            var ignitionAt = car.Find("LOD/Dashboard/Knobs/Ignition");
+            PlayMakerFSM ignition = null;
+            if (ignitionAt != null)
+                foreach (var f in ignitionAt.GetComponents<PlayMakerFSM>())
+                    if (f.FsmName == "Use") ignition = f;
+            if (ignition == null) return "engine left off (it ran at the save, no ignition)";
+            starter.SendEvent("RUN");  // first, while its ACC is still off: its ACC test would leave it waiting
+            var acc = starter.FsmVariables.FindFsmBool("ACC");
+            if (acc != null) acc.Value = true;
+            var shutOff = starter.FsmVariables.FindFsmBool("ShutOff");
+            if (shutOff != null) shutOff.Value = false;
+            var v = ignition.FsmVariables;
+            if (v.FindFsmBool("ACC") != null) v.FindFsmBool("ACC").Value = true;
+            if (v.FindFsmBool("MotorOn") != null) v.FindFsmBool("MotorOn").Value = true;
+            if (v.FindFsmFloat("DashVolume") != null) v.FindFsmFloat("DashVolume").Value = 0.5f;
+            var carKey = v.FindFsmGameObject("CarKey");
+            if (carKey != null && carKey.Value != null) carKey.Value.SetActive(true);
+            var keyhole = v.FindFsmGameObject("Keyhole");
+            if (keyhole != null && keyhole.Value != null) keyhole.Value.transform.localRotation = Quaternion.Euler(0f, -30f, 0f);
+            var dashboard = car.Find("LOD/Dashboard");
+            var indicators = dashboard != null ? FindBelow(dashboard, "Indicators") : null;
+            if (indicators != null) indicators.gameObject.SetActive(true);
+            return $"engine started, as at the save (Starter {starter.ActiveStateName})";
         }
 
         PlayMakerFSM StarterFsm()

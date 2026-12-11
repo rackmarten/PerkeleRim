@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 63;
+    inline constexpr std::uint32_t kProtocolVersion = 64;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -483,6 +483,7 @@ namespace PerkeleRim::Protocol
         PartState = 42,        // MSC -> Skyrim (v58)
         ToolState = 43,        // MSC -> Skyrim (v61)
         TeimoPose = 44,        // MSC -> Skyrim (v63)
+        SkyrimMainMenu = 45,   // Skyrim -> MSC (v64)
     };
 
     struct MessageHeader
@@ -659,6 +660,13 @@ namespace PerkeleRim::Protocol
     // LoadReset (v37): Skyrim loaded a save (F9, autosave, the load menu, the reload after death). No
     // payload. MSC stops what its player was doing (piss, smoke, drink, held items, push stance,
     // finger, crouch, zoom) before control comes back; its needs come from the save as before (MscLoad).
+
+    // SkyrimMainMenu (v64): Skyrim went back to its main menu with a game loaded (the pause menu's Quit
+    // to Main Menu). No payload. MSC writes its own save the way its own save does and goes to its
+    // own main menu, staying open; the next LoadReset (a load or a new game) continues its game
+    // (msc/src/Game/SelfSave.cs).
+    // Skyrim quitting to the desktop sends nothing: its link detaches (PeerInfo.pid 0) or its process
+    // ends, and MSC saves and closes itself on that.
 
     // TimePassed (v37): the player waited or slept in Skyrim (the Wait menu, a bed) while MSC has the
     // player. MSC advances its clock and its needs by that many hours (msc/src/Link/Rest.cs).

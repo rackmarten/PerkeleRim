@@ -33,6 +33,7 @@ namespace PerkeleRim
         bool peerSeen;
         ulong peerHeartbeat;
         ulong peerSeenMs;
+        uint peerPid;
         byte[] receiveBuffer = new byte[4096];
 
         public Link(Side side, Action<string> log, string mappingName = Wire.MappingName)
@@ -44,6 +45,8 @@ namespace PerkeleRim
 
         public State CurrentState => state;
         public bool IsUp => state == State.Up;
+        // The peer's process id as its PeerInfo had it at the last Tick: 0 once it detached (or before it attached).
+        public uint PeerPid => peerPid;
 
         static string SideName(Side s) => s == Side.Skyrim ? "Skyrim plugin" : "MSC mod";
         static Side Other(Side s) => s == Side.Skyrim ? Side.Msc : Side.Skyrim;
@@ -138,7 +141,7 @@ namespace PerkeleRim
             Interlocked.Increment(ref *(long*)&self->heartbeat);
 
             uint peerVersion = (uint)Thread.VolatileRead(ref *(int*)&peer->version);
-            uint peerPid = (uint)Thread.VolatileRead(ref *(int*)&peer->pid);
+            peerPid = (uint)Thread.VolatileRead(ref *(int*)&peer->pid);
             if (peerVersion != 0 && peerVersion != Wire.ProtocolVersion)
             {
                 Disable("protocol mismatch: the " + SideName(Other(side)) + " speaks v" + peerVersion + ", this " +

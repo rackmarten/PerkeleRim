@@ -395,7 +395,31 @@ namespace PerkeleRim.Game
         const int RestoreTries = 10;
         const float RestoreResumeMax = 600f;
 
+        // When the restore's first pass began (real seconds, -1 before it did) and whether MSC's sound was muted for one.
+        float restoreBegan = -1f;
+        bool restoreMuted;
+
+        // The restore with MSC's sound groups muted while a pass runs (RestoreAudio) and unmuted however it ends, and
+        // its duration logged.
         System.Collections.IEnumerator RestoreAfterLoad(Snapshot s)
+        {
+            restoreBegan = -1f;
+            restoreMuted = false;
+            var steps = RestoreAfterLoadSteps(s);
+            try
+            {
+                while (steps.MoveNext()) yield return steps.Current;
+            }
+            finally
+            {
+                RestoreAudio.Unmute(log);
+                if (restoreBegan >= 0f)
+                    log($"satsuma: restore after the load took {Time.realtimeSinceStartup - restoreBegan:0.0} s"
+                        + (restoreMuted ? ", MSC's sound muted while it ran" : ""));
+            }
+        }
+
+        System.Collections.IEnumerator RestoreAfterLoadSteps(Snapshot s)
         {
             int load = saves.Loads;
             Func<bool> keepOn = () => saves.Loads == load;
@@ -422,7 +446,13 @@ namespace PerkeleRim.Game
                 }
                 bool ran = false;
                 bool last = ranPasses == RestoreTries - 1;
-                var steps = AfterLoad("restore", goOn => { ran = true; return satsumaParts.Restore(s, goOn, keepOn, last); },
+                var steps = AfterLoad("restore", goOn =>
+                    {
+                        ran = true;
+                        if (restoreBegan < 0f) restoreBegan = Time.realtimeSinceStartup;
+                        if (RestoreAudio.Mute(log)) restoreMuted = true;
+                        return satsumaParts.Restore(s, goOn, keepOn, last);
+                    },
                     wait == 1 ? RefitWaitMax : RestoreResumeMax, true);
                 bool failed = false;
                 while (true)
@@ -433,6 +463,7 @@ namespace PerkeleRim.Game
                     if (!more) break;
                     yield return steps.Current;
                 }
+                RestoreAudio.Unmute(log);  // not while it waits for Kumpo
                 if (!keepOn()) yield break;
                 if (failed) { saves.BuildPutBack(); yield break; }
                 if (ran) ranPasses++;
@@ -788,9 +819,13 @@ namespace PerkeleRim.Game
                     log($"player: the van parks at ({spot.x:0},{spot.y:0},{spot.z:0}) heading {c.vehicleHeading:0.00} for gen {c.generation}");
                 }
                 ClearChunks();
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is in a game (its anchor came)", false);
             }
             else if (type == MessageType.CollisionChunk)
+            {
                 OnChunk(payload, size);
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is in a game (its collision came)", false);
+            }
             else if (type == MessageType.PocketCounts)
                 pocket.OnCounts(payload, size);
             else if (type == MessageType.ConsumeEvent)
@@ -824,7 +859,10 @@ namespace PerkeleRim.Game
             {
                 rest.OnLoadReset();
                 blackout.Reset();
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is loading", true);
             }
+            else if (type == MessageType.SkyrimMainMenu)
+                LinkHost.SelfSave?.OnSkyrimMainMenu();
             else if (type == MessageType.PlayerWashed)
                 rest.OnWashed();
             else if (type == MessageType.TimePassed)
@@ -833,7 +871,10 @@ namespace PerkeleRim.Game
                 blackout.OnTimePassed(payload, size);
             }
             else if (type == MessageType.MscSave || type == MessageType.MscLoad)
+            {
                 saves.OnMessage(type, payload, size);
+                if (type == MessageType.MscLoad) LinkHost.SelfSave?.OnSkyrimInGame("Skyrim loaded a save", true);
+            }
             else if (type == MessageType.DebugCommand)
             {
                 var line = LookAt.Decode(payload, size);
@@ -1780,6 +1821,7 @@ namespace PerkeleRim.Game
         {
             if (InputShim.Feed == FeedInput) InputShim.Feed = null;
             Freeze(false);
+            RestoreAudio.Forget();  // a restore cut off here never ran its finally (MSC's menu load mutes and resets it)
         }
     }
 }

@@ -54,6 +54,8 @@ namespace PerkeleRim
             public int Bottles = -1;        // beer cases: bottles left, -1 = not a case
             public int Engine = -1;         // vehicles: 1 the engine ran, 0 it was off, -1 not known (older snapshots)
             public int Handbrake = -1;      // vehicles: 1 the parking brake was on, 0 off, -1 not known
+            public float Radio = -1f;       // vehicles: the radio's volume (0 off), -1 not known or no radio
+            public float RadioTune = float.NaN;  // vehicles: where its tuner stood, NaN not known
         }
 
         // One of the Satsuma's bolts at the save: its path below the car (SatsumaPlan.Numbered) and how far in it was
@@ -133,7 +135,7 @@ namespace PerkeleRim
 
         // ---- Text ----
         // One record per line, tab separated (names have spaces): a header, "key", "world", then
-        // "global", "fsm", "vehicle", "engine" (a vehicle's engine and parking brake), "item" and "hung" lines, "run" (which
+        // "global", "fsm", "vehicle", "engine" (a vehicle's engine and parking brake), "radio" (its volume and tuner), "item" and "hung" lines, "run" (which
         // MSC run took it), and "build", "part" and "bolt" (the Satsuma as built). Unknown lines are skipped, so an older
         // reader skips the newer lines and a newer one reads an older file as it always did.
 
@@ -153,6 +155,9 @@ namespace PerkeleRim
             foreach (var v in Vehicles)
                 if (v.Engine >= 0 || v.Handbrake >= 0)
                     w.WriteLine("engine\t" + v.Name + "\t" + v.Engine.ToString(CultureInfo.InvariantCulture) + "\t" + v.Handbrake.ToString(CultureInfo.InvariantCulture));
+            foreach (var v in Vehicles)
+                if (v.Radio >= 0)
+                    w.WriteLine("radio\t" + v.Name + "\t" + Num(v.Radio) + "\t" + Num(v.RadioTune));
             foreach (var i in Items)
                 w.WriteLine("item\t" + i.Id.ToString(CultureInfo.InvariantCulture) + "\t" + i.Name + "\t" + Pose(i) + "\t" + i.Bottles.ToString(CultureInfo.InvariantCulture));
             foreach (var h in HungParts)
@@ -170,6 +175,7 @@ namespace PerkeleRim
             if (r.ReadLine() != Header) return null;
             var s = new Snapshot();
             var engines = new List<string[]>();  // matched to their vehicles once all are read
+            var radios = new List<string[]>();
             bool damagedBuild = false;
             string line;
             while ((line = r.ReadLine()) != null)
@@ -233,6 +239,13 @@ namespace PerkeleRim
                                 engines.Add(f);
                             }
                             break;
+                        case "radio":
+                            if (f.Length >= 4 && Float(f[2]) >= 0)
+                            {
+                                Float(f[3]);  // a damaged line is skipped here, not later
+                                radios.Add(f);
+                            }
+                            break;
                         case "build":
                             s.Build = f.Length >= 2 && f[1] == "1";
                             break;
@@ -259,6 +272,13 @@ namespace PerkeleRim
                 if (v == null) continue;
                 v.Engine = int.Parse(f[2], CultureInfo.InvariantCulture);
                 v.Handbrake = int.Parse(f[3], CultureInfo.InvariantCulture);
+            }
+            foreach (var f in radios)
+            {
+                var v = s.Vehicles.Find(b => b.Name == f[1]);
+                if (v == null) continue;
+                v.Radio = Float(f[2]);
+                v.RadioTune = Float(f[3]);
             }
             return s.Key != 0 ? s : null;
         }

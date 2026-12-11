@@ -938,7 +938,11 @@ namespace PerkeleRim.Game
                 set = before - todo.Count;
                 notThere = todo.Count;
             }
-            log($"satsuma: restore after the load: {Math.Max(0, missing - after.Missing.Count)} of {missing} parts put on, {off} of {plan.Remove.Count} taken off, " +
+            if (missing == 0 && plan.Remove.Count == 0 && set == 0 && notThere == 0 && left.Count == 0 && after.Missing.Count == 0)
+                // MSC's own save had the car as at Skyrim's save (it saved itself when Skyrim went away): nothing to do.
+                log($"satsuma: restore after the load: nothing to put back, the Satsuma is as at the save ({plan.Kept} parts on" +
+                    $"{(unknown > 0 ? $", {unknown} saved bolts not on the car" : "")})");
+            else log($"satsuma: restore after the load: {Math.Max(0, missing - after.Missing.Count)} of {missing} parts put on, {off} of {plan.Remove.Count} taken off, " +
                 $"{plan.Kept} on already; {set} bolts turned to their saved stage{(notThere > 0 ? $", {notThere} didn't get there" : "")}" +
                 $"{(unknown > 0 ? $", {unknown} saved bolts not on the car" : "")}" +
                 (notOn.Count > 0 ? $"; not on: {string.Join(", ", notOn.ToArray())}{(after.Missing.Count > notOn.Count ? ", ..." : "")}" : "") +

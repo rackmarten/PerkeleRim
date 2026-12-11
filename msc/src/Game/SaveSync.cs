@@ -9,18 +9,19 @@ namespace PerkeleRim.Game
     //  - MscSave: captures what can be put back without reloading MSC, from memory in a few ms, into
     //    the save's snapshot folder (Snapshot): needs, money and the like (PlayMaker globals), the
     //    hangover (Link/Hangover), and while MSC has the player also the vehicles (pose, speed, fuel,
-    //    engine running, parking brake), the items near the player (pose, beer case bottle counts),
+    //    engine running, parking brake, radio), the items near the player (pose, beer case bottle counts),
     //    and the Satsuma as built (its parts and every bolt's stage, by path below the car). MSC's own
     //    save is left alone (broadcasting SAVEGAME mid-game makes its FSMs act as if quitting, and
     //    stalls it for seconds);
     //  - MscLoad: when the folder holds the key Skyrim's cosave has, the globals go back right away;
     //    vehicles and items wait for the handover Skyrim resumes after loading such a save, and go
-    //    back once the player stands on the new island (an engine off at the save is stopped, the
-    //    parking brake set as saved). The Satsuma: within the MSC run that took the snapshot, the parts
+    //    back once the player stands on the new island (an engine off at the save is stopped, one
+    //    running at a standstill started, the parking brake and the radio set as saved). The Satsuma: within the MSC run that took the snapshot, the parts
     //    hung on it that came off since go on again (Refit); in another run (MSC restarted and loaded
     //    its own save) the car is put back as built at the save (Rebuild, SatsumaPlan); until that has
     //    run, a save keeps the loaded build (one while Skyrim has Kumpo too). Without a matching snapshot MSC stays as it is.
-    // Only captured state rolls back; MSC still saves its own game when it quits.
+    // Only captured state rolls back. MSC saves its own game when Skyrim goes away (SelfSave): quitting
+    // or crashing closes MSC after that save, Skyrim's main menu leaves it at its own.
     public class SaveSync
     {
         // Vehicles and items wait this long (seconds) for the resumed handover.

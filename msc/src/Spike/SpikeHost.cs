@@ -1154,20 +1154,10 @@ namespace PerkeleRim.Spike
             catch (Exception e) { SpikeLog.Write("autoload: cannot remove the launcher's marker: " + e.Message); }
         }
 
-        // Puts the Continue button's FSM into the state its click leads to; it then resets the
-        // player globals and loads the GAME scene itself. SwitchState is private in PlayMaker 1.6.
+        // Continues the saved game as the Continue button would (Game.MainMenu.Continue).
         static void Continue()
         {
-            var button = GameObject.Find("Interface/Buttons/ButtonContinue");
-            PlayMakerFSM fsm = null;
-            if (button != null)
-                foreach (var f in button.GetComponents<PlayMakerFSM>())
-                    if (f.FsmName == "SetSize") fsm = f;
-            var state = fsm?.Fsm.GetState("Reset globals 2");
-            if (state == null) { SpikeLog.Write("continue: button FSM not found (no save?)"); return; }
-            typeof(HutongGames.PlayMaker.Fsm)
-                .GetMethod("SwitchState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                .Invoke(fsm.Fsm, new object[] { state });
+            if (!Game.MainMenu.Continue()) SpikeLog.Write("continue: button FSM not found (no save?)");
         }
 
         void LogProbe()

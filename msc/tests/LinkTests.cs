@@ -249,11 +249,32 @@ namespace PerkeleRim.Tests
             p.Tick(2);
             Assert.That(p.Msc.IsUp, Is.True);
 
+            Assert.That(p.Msc.PeerPid, Is.EqualTo((uint)Environment.ProcessId));
             p.Skyrim.Dispose();
             p.Skyrim = null;
             p.Tick(1);
             Assert.That(p.Msc.IsUp, Is.False);
             Assert.That(Has(p.MscLog, "link down: the Skyrim plugin detached"));
+            Assert.That(p.Msc.PeerPid, Is.EqualTo(0u));  // SkyrimWatch's Quit
+        }
+
+        [Test]
+        public void PeerProcessTellsARunningProcessFromAnEndedOne()
+        {
+            using var held = new PeerProcess();
+            Assert.That(held.Hold((uint)Environment.ProcessId), Is.True);
+            Assert.That(held.Exited((uint)Environment.ProcessId), Is.False);
+
+            var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit 0")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })!;
+            uint pid = (uint)child.Id;
+            using var other = new PeerProcess();
+            other.Hold(pid);  // held while it may still run: its handle answers even after it ends
+            child.WaitForExit();
+            Assert.That(other.Exited(pid), Is.True);
         }
 
         [Test]
