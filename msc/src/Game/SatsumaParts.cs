@@ -1930,6 +1930,7 @@ namespace PerkeleRim.Game
             public bool Moving;       // a coroutine moves At (the lift, the set-down): no height check meanwhile
             public bool Stand;        // the build ended with no wheel on: held up there until all four are or a build takes it
             public string BareHub;    // the last thing a wheel on a bare hub was said to wait for (WheelsWaitFor), said once
+            public bool GaveUp;       // a let-down ran out of steps: kept on its stand until a build or a load takes it
             public bool FromGuessed;  // From a jack's lift below where it was (no ground found yet): set again once there is
             public float NextCheck;
             public int GroundUp, Tilted;  // looks in a row that found the ground under its wheels higher, or sloped otherwise
@@ -2013,9 +2014,9 @@ namespace PerkeleRim.Game
             return fitted;
         }
 
-        // What a fitted wheel's place still waits for (WaitsFor: its brake on and bolted), or null when all four can carry the
-        // car; looked at once a second at most. Only the spike's "fit" puts a wheel on a bare hub (a player's wheel goes on
-        // its bolted brake): a half build from bare has no brakes, struts or wishbones, and let down onto wheels hung so the
+        // What a fitted wheel's place still waits for (WaitsFor, installed only: its brake on, as MSC's own place reads it), or
+        // null when all four can carry the car; looked at once a second at most. Only the spike's "fit" puts a wheel on a bare
+        // hub (a player's wheel goes on a brake that is on): a half build from bare has no brakes, struts or wishbones, and let down onto wheels hung so the
         // car sank 25 cm through them, its body through the island's ground until the front bumper hit it, and the fenders
         // and the bumper broke off. The stand holds it up until they are on.
         string bareHub;
@@ -2030,16 +2031,17 @@ namespace PerkeleRim.Game
             {
                 var f = t != null ? Fsm(t, "Assembly") : null;
                 if (f == null) continue;  // every place, not only a build's: after a load nothing says which part is whose
-                var waits = WaitsFor(f);
+                var waits = WaitsFor(f, true);
                 if (waits != null) { bareHub = $"{t.name} waits for {waits}"; break; }
             }
             return bareHub;
         }
 
-        // Off its stand with all four wheels on, each able to carry it; a wheel on a bare hub said once.
+        // Off its stand with all four wheels on, each able to carry it (its brake on: only bolted later, a player's car
+        // isn't left hovering on a loose bolt); a wheel on a bare hub said once. Not after a let-down that gave up.
         bool OffTheStand(Hold h, int fitted)
         {
-            if (!BuildGuard.OffTheStand(fitted)) return false;
+            if (h.GaveUp || !BuildGuard.OffTheStand(fitted)) return false;
             var waits = WheelsWaitFor();
             if (waits == null) return true;
             if (waits != h.BareHub) log($"satsuma: hold: all four wheels on, but on hubs not ready for them ({waits}): the car left up on its stand until they can carry it");
@@ -2197,7 +2199,8 @@ namespace PerkeleRim.Game
                 h.PutBack++;
                 HoldLine($"the car moved {off.magnitude:0.00} m by something else ({DoingNow()}): put back");
             }
-            if (!h.Moving && now >= h.NextCheck)
+            // Not after a let-down that gave up (GaveUp): lowered part way, its ground would read as come up and lift it back.
+            if (!h.Moving && !h.GaveUp && now >= h.NextCheck)
             {
                 h.NextCheck = now + HoldCheck;
                 // Its height over the ground under its wheel places, and its turn with that ground: looked at again while it
@@ -2492,13 +2495,24 @@ namespace PerkeleRim.Game
         }
 
         // The room under the body's lowest collider (LowestPoint's) to the ground under it; +inf with no ground found.
+        // Its body's own colliders, found once per set-down (BellyColliders), not every physics step.
+        readonly List<Collider> belly = new List<Collider>();
+        void BellyColliders()
+        {
+            belly.Clear();
+            var own = car != null ? car.GetComponent<Rigidbody>() : null;
+            if (own == null) return;
+            foreach (var c in car.GetComponentsInChildren<Collider>())
+                if (OnTheGround(c, own) && c.attachedRigidbody == own) belly.Add(c);
+        }
+
         float BellyRoom()
         {
-            var own = car != null ? car.GetComponent<Rigidbody>() : null;
-            if (own == null) return float.PositiveInfinity;
             Collider lowest = null;
-            foreach (var c in car.GetComponentsInChildren<Collider>())
-                if (OnTheGround(c, own) && c.attachedRigidbody == own && (lowest == null || c.bounds.min.y < lowest.bounds.min.y)) lowest = c;
+            // Looked at again each step: a part taken off or turned off since set-down start no longer counts.
+            var own = car != null ? car.GetComponent<Rigidbody>() : null;
+            foreach (var c in belly)
+                if (c != null && c.enabled && c.gameObject.activeInHierarchy && c.attachedRigidbody == own && (lowest == null || c.bounds.min.y < lowest.bounds.min.y)) lowest = c;
             float ground;
             if (lowest == null) return float.PositiveInfinity;
             var b = lowest.bounds;
@@ -2537,6 +2551,7 @@ namespace PerkeleRim.Game
             if (h == null || h.Body == null || car == null) yield break;
             h.Moving = true;
             settled = "";
+            BellyColliders();
             Doing("letting the car down onto its wheels");
             int fitted, touching = WheelsTouching(out fitted);
             int firstTouching = touching;
@@ -2590,6 +2605,18 @@ namespace PerkeleRim.Game
                 h.At += Vector3.down * Mathf.Min(room, speed * dt);
                 yield return new WaitForFixedUpdate();
             }
+            // Out of steps (still lowering or levelling after a minute of them): kept up on its stand where it is, not let go
+            // wherever that is, said once; a build takes it over from there.
+            if (BuildGuard.GaveUp(rule))
+            {
+                h.Stand = true;
+                h.GaveUp = true;
+                h.Moving = false;
+                log($"satsuma: hold: {why}the car not let down: out of steps {(rule == BuildGuard.LetDown.Relevel ? "levelling" : "lowering")} it, " +
+                    $"{h.At.y - h.From.y:+0.00;-0.00} m over its floor, the tyres {RoomsText()} off the ground, {fitted} wheels on: " +
+                    $"left up on its stand until a build or a load takes it ({HoldCounts(h)})");
+                yield break;
+            }
             // Onto its springs: on from tyre contact a little further under the hold, not let go with them hanging at full
             // droop (let go there with all four tyres 1 cm off, it dropped at over 1 m/s and the battery's joint broke).
             // Stops early once a tyre reads TyreSink in (its rim not rising: its spring at its end) or the body nears the ground.
@@ -2621,14 +2648,16 @@ namespace PerkeleRim.Game
                 rule == BuildGuard.LetDown.LetGoFlags ? $"MSC's flags, {tyreRooms.Count} tyres read" :
                 rule == BuildGuard.LetDown.LetGoSunk ? $"a tyre sunk in with fewer down, levelled {relevels} times" :
                 rule == BuildGuard.LetDown.LetGoFloor ? "down at its floor" :
-                rule == BuildGuard.LetDown.LetGoBelly ? $"its body {BellyClear * 100f:0} cm over the ground, below its floor" : "out of steps";
+                $"its body {BellyClear * 100f:0} cm over the ground, below its floor";
             log($"satsuma: hold: {why}the car let down onto its {fitted} wheels{(fitted < 4 ? " (the others' corners on bare hubs)" : "")} from {up:0.00} m up, let go on {because} " +
                 $"(at first {(firstTouching < 0 ? "contact unread" : firstTouching + " touching")}, the tyres {firstRooms} off the ground; " +
                 $"raised {raised:0.00} m, {(firstLevel < 0f ? "not levelled with its tyres" : $"turned {firstLevel:0.0} degrees level with its tyres")}; " +
                 $"at the end {(touching < 0 ? "contact unread" : touching + " touching")}, the tyres {RoomsText()} off the ground by their rims, " +
                 $"{body.position.y - h.From.y:+0.00;-0.00} m over its floor; {HoldCounts(h)})");
-            // Settled before the next part, its peak speed and spin meanwhile (left held by its vehicle link: none).
-            float peakSpeed = 0f, peakSpin = 0f;
+            // Settled before the next part, its peak speed and spin meanwhile (left held by its vehicle link: none), and how
+            // far it tipped: its up from the let-go on (a tip onto its wheels shows here, its spin damped by SoftLanding).
+            float peakSpeed = 0f, peakSpin = 0f, peakTilt = 0f;
+            var upAtLetGo = body.rotation * Vector3.up;
             for (float until = Time.realtimeSinceStartup + Settling; Time.realtimeSinceStartup < until && car != null; )
             {
                 if (body != null && !body.isKinematic)
@@ -2636,9 +2665,10 @@ namespace PerkeleRim.Game
                     peakSpeed = Mathf.Max(peakSpeed, body.velocity.magnitude);
                     peakSpin = Mathf.Max(peakSpin, body.angularVelocity.magnitude);
                 }
+                if (body != null) peakTilt = Mathf.Max(peakTilt, Vector3.Angle(upAtLetGo, body.rotation * Vector3.up));
                 yield return null;
             }
-            settled = $", at most {peakSpeed:0.00} m/s and {peakSpin:0.00} rad/s in the {Settling:0} s after it was let down";
+            settled = $", at most {peakSpeed:0.00} m/s and {peakSpin:0.00} rad/s in the {Settling:0} s after it was let down, tipped at most {peakTilt:0.0} degrees from how it was let go";
         }
 
         const float Settling = 3f;  // s
@@ -2894,7 +2924,9 @@ namespace PerkeleRim.Game
         // Bolted of (its Check bolts state: db_Required01 for the meters, the subframe for the steering rack and rods), not
         // its own. Tried earlier, its FSM's Drop part sets the Detach of the part it hangs on and MSC takes that one off
         // (the steering rack and rods threw the subframe off so, the meters the dashboard).
-        static string WaitsFor(PlayMakerFSM place)
+        // installedOnly (the stand): a db_PartRequired* only on, not bolted too, as MSC's own place reads it; a Bolted the
+        // place's FSM reads itself still counts.
+        static string WaitsFor(PlayMakerFSM place, bool installedOnly = false)
         {
             var own = place.FsmVariables.FindFsmGameObject("db_ThisPart");
             // A place whose Requirements state reads its db_PartRequired* Installed (a wheel's: its drum or disc brake). Full
@@ -2908,7 +2940,7 @@ namespace PerkeleRim.Game
                 var data = Fsm(v.Value.transform, "Data");
                 var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
                 var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
-                if ((installed != null && !installed.Value) || (bolted != null && !bolted.Value)) return v.Value.name;
+                if ((installed != null && !installed.Value) || (!installedOnly && bolted != null && !bolted.Value)) return v.Value.name;
             }
             try
             {

@@ -230,6 +230,16 @@ namespace PerkeleRim.Tests
             Assert.That(BuildGuard.OffTheStand(4));
         }
 
+        [Test]
+        public void ALetDownGivesUpOnlyWhenItsStepsRanOutStillLoweringOrLevelling()
+        {
+            Assert.That(BuildGuard.GaveUp(BuildGuard.LetDown.Lower));
+            Assert.That(BuildGuard.GaveUp(BuildGuard.LetDown.Relevel));
+            foreach (var letGo in new[] { BuildGuard.LetDown.LetGoTyres, BuildGuard.LetDown.LetGoFlags, BuildGuard.LetDown.LetGoSunk,
+                         BuildGuard.LetDown.LetGoFloor, BuildGuard.LetDown.LetGoBelly })
+                Assert.That(BuildGuard.GaveUp(letGo), Is.False, letGo.ToString());
+        }
+
         static readonly float[] None = new float[0];
 
         [Test]

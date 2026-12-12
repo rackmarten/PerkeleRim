@@ -197,6 +197,9 @@ namespace PerkeleRim
 
         public static int TyresDown(int fitted) => Math.Min(3, fitted);
 
+        // The let-down's steps ran out with it still lowering or levelling: no rule let go.
+        public static bool GaveUp(LetDown rule) => rule == LetDown.Lower || rule == LetDown.Relevel;
+
         public static LetDown NextLetDown(float[] rooms, int fitted, int flagged, float overFloor, int relevels)
         {
             int need = TyresDown(fitted), down = 0;
