@@ -2484,7 +2484,9 @@ namespace PerkeleRim.Game
             float clear = TyreClearance(out tyres), firstClear = clear, up = h.At.y - h.From.y;
             float speed = 0f, raised = 0f;
             // By physics steps (never a clock that runs on through MSC's pause: let go mid-air, it would drop onto its wheels).
-            for (int i = 0; i < 1500 && touching > 0 && raised < 0.5f; i++)
+            // MSC's flags can lag behind (a stand let down after `fit`: all four still touching with the tyres 48 cm up, and let
+            // go there the car dropped and every joint on it broke): the tyres' room by their raycasts overrules them.
+            for (int i = 0; i < 1500 && touching > 0 && raised < 0.5f && !Clear(clear); i++)
             {
                 while (Paused && hold == h) yield return null;
                 if (hold != h || car == null) yield break;
@@ -2494,6 +2496,7 @@ namespace PerkeleRim.Game
                 yield return new WaitForFixedUpdate();
                 if (hold != h || car == null) yield break;
                 touching = WheelsTouching(out fitted);
+                clear = TyreClearance(out tyres);
             }
             for (int i = 0; i < 3000; i++)
             {
@@ -2505,7 +2508,7 @@ namespace PerkeleRim.Game
                 // Three wheels touching (a stand it can't tip off), crept onto; or, MSC's flag unread or late, a tyre's rim JackSink
                 // into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and let go there
                 // the car sprang up and the battery swung into the front at 1 m/s; let go at the first, it tipped onto the others.
-                bool down = touching >= Mathf.Min(3, fitted) && fitted > 0 || (!float.IsNaN(clear) && clear <= -JackSink);
+                bool down = touching >= Mathf.Min(3, fitted) && fitted > 0 && !Clear(clear) || (!float.IsNaN(clear) && clear <= -JackSink);
                 if (down || room <= 0.002f) break;
                 // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
                 float dt = Time.fixedDeltaTime;
@@ -2525,6 +2528,10 @@ namespace PerkeleRim.Game
                 $"{body.position.y - h.From.y:0.00} m above its floor; {HoldCounts(h)})");
             for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until && car != null; ) yield return null;  // settled before the next part
         }
+
+        // Every tyre with a rim on clearly off the ground by its raycast (TyreClearance), whatever MSC's flags say.
+        static bool Clear(float clear) => !float.IsNaN(clear) && clear > TyreOffGround;
+        const float TyreOffGround = 0.05f;  // m
 
         // How many of the wheels with a rim on touch the ground (MSC's Wheel.onGroundDown), -1 when unreadable; fitted: those
         // with a rim on.
