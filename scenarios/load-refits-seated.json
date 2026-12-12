@@ -1,0 +1,41 @@
+// A load's refit with Kumpo sitting in the Satsuma (SatsumaParts.UnderHold, PlayerIn): the build puts the part back on
+// without holding the car, so it isn't lifted with him in it (a quickload in the driver's seat after losing a bumper).
+// Stripped and built whole again (the build's own stand lets it down onto its wheels, everything bolted), and saved;
+// then Kumpo into the driver's seat, the bumper off by its own Remove part, and the save loaded: the bumper is on again, he still sits in the car, and the
+// car stood on its wheels. scripts/satsuma-test.ps1 -Seated fails the run when MSC's log doesn't say the hold was left
+// out because he sits in the car, or says the car was taken for a build after the bumper came off.
+// Needs a fresh session (the Satsuma stays built); about 10 min, most of it the build.
+{
+  "name": "load-refits-seated",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49 },
+    { "label": "stripped: every part off, the wheels too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the whole stock car goes on and is bolted", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 105", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "upright on its wheels", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "the right rear wheel on", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true"] },
+    { "label": "a driver's seat on it", "cmd": "pr.part", "name": "Seat_Driver", "expect": ["installed == true"] },
+    { "label": "the front bumper on and bolted up", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"] },
+    { "label": "saved, the bumper on", "cmd": "console", "command": "save PerkeleRimLoadSeatedTest" },
+    { "cmd": "wait", "seconds": 3 },
+
+    { "label": "Kumpo into the driver's seat", "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "he sits in it", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true"] },
+    { "label": "the front bumper off by its own Remove part", "cmd": "pr.send", "line": "satsuma remove bumper front" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "off the car", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == false"] },
+
+    { "label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimLoadSeatedTest" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "label": "the items back, then the bumper put on", "cmd": "wait", "seconds": 20 },
+    { "label": "the front bumper on the car again", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"] },
+    { "label": "he still sits in it, the car upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "upZ > 0.95"] },
+    { "label": "after the load", "cmd": "screenshot", "name": "seated-after-load", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=330 pitch=20" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

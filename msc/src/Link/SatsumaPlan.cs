@@ -84,24 +84,32 @@ namespace PerkeleRim
 
         // Which of plan.Remove (deepest first) come off, deepest first. A part that can't (removable false: no Remove part,
         // such as the block, held by its mount bolts) stays with every part on it: taking those off would leave it bare in
-        // the car and them loose; one below a part that comes off goes with it. under(child, parent): child is somewhere
-        // below parent on the car. staying gets the parts that stay, parents first.
+        // the car and them loose. One below a part that comes off goes with it, except one that anchors (anchors true: the
+        // block, a loose part MSC moves into the car): the extra parts it sits on stay too (the sub frame under the block),
+        // as taking one of those off switches its copy off with the block in it, which no later restore finds again while
+        // MSC still has it fitted. Their other extra parts still come off. under(child, parent): child is somewhere below
+        // parent on the car. staying gets the stuck parts that stay, parents first; holding (when given) the extra parts
+        // kept on under an anchor, parents first. anchors null: none does.
         public static List<string> Removal(List<string> remove, Func<string, bool> removable, Func<string, string, bool> under,
-            List<string> staying)
+            List<string> staying, List<string> holding = null, Func<string, bool> anchors = null)
         {
-            var stays = new List<string>();
-            var go = new HashSet<string>();
+            var stuck = new List<string>();
             for (int i = remove.Count - 1; i >= 0; i--)  // parents first
             {
                 var p = remove[i];
-                if (stays.Exists(s => under(p, s))) continue;
-                if (!removable(p)) { stays.Add(p); continue; }
-                go.Add(p);
+                if (!stuck.Exists(s => under(p, s)) && !removable(p)) stuck.Add(p);
             }
+            var anchored = anchors != null ? stuck.FindAll(s => anchors(s)) : new List<string>();
             var list = new List<string>();
-            foreach (var p in remove) if (go.Contains(p)) list.Add(p);
-            // One that can't come off on its own, below one that does, comes off with it: it doesn't stay.
-            if (staying != null) foreach (var st in stays) if (!list.Exists(g => under(st, g))) staying.Add(st);
+            foreach (var p in remove)
+                if (!stuck.Exists(s => s == p || under(p, s)) && !anchored.Exists(a => under(a, p))) list.Add(p);
+            if (staying != null) foreach (var s in stuck) if (!list.Exists(g => under(s, g))) staying.Add(s);
+            if (holding != null)
+                for (int i = remove.Count - 1; i >= 0; i--)
+                {
+                    var p = remove[i];
+                    if (!stuck.Contains(p) && anchored.Exists(a => under(a, p))) holding.Add(p);
+                }
             return list;
         }
 

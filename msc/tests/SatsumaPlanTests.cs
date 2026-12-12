@@ -154,9 +154,54 @@ namespace PerkeleRim.Tests
         {
             var remove = new List<string> { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)/x(xxxxx)", "a(xxxxx)" };  // deepest first
             var staying = new List<string>();
-            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)/x(xxxxx)", Under, staying);
+            var holding = new List<string>();
+            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)/x(xxxxx)", Under, staying, holding);
             Assert.That(off, Is.EqualTo(new[] { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)" }));
             Assert.That(staying, Is.Empty);
+            Assert.That(holding, Is.Empty);
+        }
+
+        [Test]
+        public void AnAnchorKeepsWhatItSitsOn()
+        {
+            var remove = new List<string> { "b(xxxxx)/c(xxxxx)", "b(xxxxx)", "a(xxxxx)/x(xxxxx)", "a(xxxxx)" };  // deepest first
+            var staying = new List<string>();
+            var holding = new List<string>();
+            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)/x(xxxxx)", Under, staying, holding, p => p == "a(xxxxx)/x(xxxxx)");
+            Assert.That(off, Is.EqualTo(new[] { "b(xxxxx)/c(xxxxx)", "b(xxxxx)" }));
+            Assert.That(staying, Is.EqualTo(new[] { "a(xxxxx)/x(xxxxx)" }));
+            Assert.That(holding, Is.EqualTo(new[] { "a(xxxxx)" }));
+        }
+
+        [Test]
+        public void ARestoreKeepsTheSubFrameUnderTheBlock()
+        {
+            // The save had a seat on a bare car; now the sub frame is on with the block in it (no Remove part) and a head
+            // on the block, a radiator hose on the sub frame beside it, and a fender. The sub frame used to come off and
+            // switch the block off with its copy, lost to every restore after. A cover on the fender, with no Remove part
+            // of its own, still comes off with the fender.
+            const string Sub = "sub frame(xxxxx)", Block = Sub + "/CarMotorPivot/block(Clone)";
+            var now = new List<string> { "seat(Clone)", Sub, Block, Block + "/head(xxxxx)", Sub + "/hose(xxxxx)", "fender(Clone)", "fender(Clone)/cover(xxxxx)" };
+            var plan = SatsumaPlan.Compare(new List<string> { "seat(Clone)" }, now);
+            var staying = new List<string>();
+            var holding = new List<string>();
+            var off = SatsumaPlan.Removal(plan.Remove, p => p != Block && p != "fender(Clone)/cover(xxxxx)", Under, staying, holding,
+                p => SatsumaPlan.LastName(p) == "block(Clone)");
+            Assert.That(off, Is.EqualTo(new[] { "fender(Clone)", Sub + "/hose(xxxxx)" }));
+            Assert.That(staying, Is.EqualTo(new[] { Block }));
+            Assert.That(holding, Is.EqualTo(new[] { Sub }));
+        }
+
+        [Test]
+        public void PartsAnAnchorSitsOnStayParentsFirst()
+        {
+            var remove = new List<string> { "a(xxxxx)/b(xxxxx)/x(xxxxx)", "a(xxxxx)/b(xxxxx)", "a(xxxxx)/y(xxxxx)", "a(xxxxx)" };  // deepest first
+            var staying = new List<string>();
+            var holding = new List<string>();
+            var off = SatsumaPlan.Removal(remove, p => p != "a(xxxxx)/b(xxxxx)/x(xxxxx)", Under, staying, holding, p => true);
+            Assert.That(off, Is.EqualTo(new[] { "a(xxxxx)/y(xxxxx)" }));
+            Assert.That(staying, Is.EqualTo(new[] { "a(xxxxx)/b(xxxxx)/x(xxxxx)" }));
+            Assert.That(holding, Is.EqualTo(new[] { "a(xxxxx)", "a(xxxxx)/b(xxxxx)" }));
         }
 
         [Test]

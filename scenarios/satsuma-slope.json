@@ -1,0 +1,36 @@
+// "satsuma full" on a slope (SatsumaParts.HoldUp, HeldOn; docs/DESIGN.md "The Satsuma's build hold"): the build holds
+// the car tilted with the ground under its wheel places, not level, so a tyre doesn't end up in the ground on the downhill
+// side and the car isn't left hanging over the uphill one. Kumpo on the Satsuma's ramp by the garage (about 7 degrees,
+// running down to the north-east), the car summoned in front of him on it, stripped, then built whole. scripts/satsuma-test.ps1
+// -Slope prints the hold's lines and fails the run when the hold didn't say it tilted the car with the ground, let go of
+// it mid-build, a wheel stayed off, the lowest part ended under the ground under the wheels (measured against the ramp)
+// or a joint broke after the build started.
+// Needs a fresh session (the Satsuma stays built); about 10 min, most of it the build.
+{
+  "name": "satsuma-slope",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "a quarter of the way down the ramp, facing down it", "cmd": "console", "command": "player.setpos x 15237" },
+    { "cmd": "console", "command": "player.setpos y -14837" },
+    { "cmd": "console", "command": "player.setpos z -4590" },
+    { "cmd": "console", "command": "player.setangle z 46.7" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+
+    { "label": "the Satsuma comes onto the ramp in front of him", "cmd": "pr.satsuma", "what": "here", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "stripped: every part off, the wheels too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "on the ramp, stripped", "cmd": "screenshot", "name": "slope-stripped", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=400 pitch=5" },
+
+    { "label": "the whole stock car goes on and is bolted", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 105", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "upright on its wheels (the ramp's tilt is well within it)", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "the left front wheel on, its nuts tight", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true", "allTight == true"] },
+    { "label": "the right rear wheel on, its nuts tight", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true", "allTight == true"] },
+    { "label": "on the ramp, built", "cmd": "screenshot", "name": "slope-full", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=400 pitch=5" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

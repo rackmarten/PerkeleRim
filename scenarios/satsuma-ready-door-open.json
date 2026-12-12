@@ -1,13 +1,13 @@
 // "satsuma ready" on a half-built car with its right door unbolted and swung open, as a playtest left it: the door
-// swinging on its hinge as the car went up on the jack broke the right fender off, and the door later snapped into its
+// swinging on its hinge as the car went up on the old jack broke the right fender off, and the door later snapped into its
 // place where the loose fender lay, throwing the car about at 86 m/s and putting it on its roof before the wheels went on.
 // full now shuts open lids (doors, hood, bootlid) before each pass and bolts them, moves loose bodies out of a part's
-// place before it goes in, stands a rolled or pitched car upright on the jack before the wheels, and holds the car still
-// for a few steps when it jumps ("satsuma: full: blowup guard: ..." in MSC's log, with the step that set it off).
-// MSC's log has "satsuma: full: door right(Clone) shut before the pass's parts ..." and the build's last line ends with
-// "the blowup guard tripped N times"; scripts/satsuma-test.ps1 -ReadyDoorOpen prints those and the joint watch, and
-// fails the run when the guard tripped, the car was left held, a wheel stayed off, the oil filter didn't screw in or a
-// part's joint broke after ready started (the blowup's cause, or the leak, still there). A part moved out of a place is
+// place before it goes in, and the build's hold keeps the car upright and lifted, kinematic, from before the first pass
+// until it sets it down on its wheels at the end ("satsuma: hold: ..." in MSC's log).
+// MSC's log has "satsuma: full: door right(Clone) shut before the pass's parts ..." and the hold's lines;
+// scripts/satsuma-test.ps1 -ReadyDoorOpen prints those and the joint watch, and fails the run when the hold let go of the
+// car mid-build (the build stopped stepping or ended with it still held), it ended under 0.95 up, a wheel stayed off, the oil filter didn't screw in or a
+// part's joint broke after ready started (a jump's cause, or the leak, still there). A part moved out of a place is
 // printed, not failed: opening the loosened door breaks it and the right fender off, and ready clears their places.
 // Needs a fresh session (the Satsuma stays built); about 15 min, most of it the build.
 {

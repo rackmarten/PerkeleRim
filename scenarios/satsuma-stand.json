@@ -1,0 +1,55 @@
+// The build's stand (SatsumaParts.EndHold, Restand; docs/DESIGN.md "The Satsuma's build hold"): a build that ends with a
+// wheel off leaves the car up on its stand, and the car stays up there through a save and a load until all four wheels
+// are on, then is let down onto them. Over the bay's pit: stripped and fully built, so the suspension and the brakes are
+// on and bolted; the four wheels taken off (`satsuma remove wheel_regula`, the car drops onto its brakes) and brought
+// home to their shelves; then half built, a build that puts no wheel on, so it ends on the stand; saved and loaded, so
+// the stand comes back from the save (the snapshot's `stand` line) instead of the car dropping onto its brakes; then
+// the four wheels put on through MSC's own assembly (`fit`), outside any build, so the stand's own set-down lets it
+// down once the fourth is on. One short `fit` line: the spike cuts a long line off after a dozen names or so.
+// scripts/satsuma-test.ps1 -Stand prints the hold's lines and fails the run when the build didn't leave the car on its
+// stand, the load didn't put it back up there, the fourth wheel didn't let it down, the hold let go of it mid-build, the
+// lowest part ended under the ground under its wheels or a joint broke after the wheels came off (the drop onto the
+// brakes before it is the scenario's own).
+// Needs a fresh session (the Satsuma stays built); about 15 min.
+{
+  "name": "satsuma-stand",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "stripped: every part off, the wheels too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "fully built: the suspension and the brakes on and bolted", "cmd": "pr.satsuma", "what": "full",
+      "expect": ["drawn == true", "attached > 105"] },
+    { "cmd": "wait", "seconds": 5 },
+
+    { "label": "the four wheels taken off", "cmd": "pr.send", "line": "satsuma remove wheel_regula" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the wheels home to their shelves, off the floor under the car", "cmd": "pr.garage.ask", "what": "parts" },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "no wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == false"] },
+
+    { "label": "half built: a build that puts no wheel on", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "still no wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == false"] },
+    { "label": "up on its stand, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "on the stand", "cmd": "screenshot", "name": "stand-before-save", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+
+    { "label": "saved with the car on its stand", "cmd": "console", "command": "save PerkeleRimStandTest" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimStandTest" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "still up on its stand, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "on the stand after the load", "cmd": "screenshot", "name": "stand-after-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+
+    // Not bolted: the stand lets the car down onto fitted wheels, bolted or not.
+    { "label": "the four wheels put on", "cmd": "pr.send", "line": "fit TriggerWheelFL_New TriggerWheelFR_New TriggerWheelRL_New TriggerWheelRR_New" },
+    { "cmd": "wait", "seconds": 40 },
+    { "label": "the left front wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true"] },
+    { "label": "the right rear wheel on", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true"] },
+    { "label": "let down onto its wheels, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "on its wheels", "cmd": "screenshot", "name": "stand-set-down", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
