@@ -186,7 +186,9 @@ namespace PerkeleRim.Game
         }
 
         // Every fitted tyre's health (its rim's Use :: TireHealth) to SatsumaFluids.TyreHealth: the starter save's old tyres
-        // are a breath from puncturing. A flat one's Condition takes it back once over 1.1.
+        // are a breath from puncturing. Then the rim's Use is sent RESETWHEEL (a global event of its FSM), which runs its
+        // corner's state and Check wear again, now not flat. The health alone left a flat tyre flat: the rim's Use checks wear
+        // only as the wheel goes on, and its Flat state (health under 1) had put the tyre flat for good.
         void Tyres(Transform root)
         {
             var said = new List<string>();
@@ -196,10 +198,36 @@ namespace PerkeleRim.Game
                 var health = f.FsmVariables.FindFsmFloat("TireHealth");
                 if (health == null) continue;
                 var corner = f.FsmVariables.FindFsmString("Corner");
-                said.Add($"{(corner != null && corner.Value.Length > 0 ? corner.Value : f.name)} {health.Value:0.##} -> {SatsumaFluids.TyreHealth:0}");
+                // On its corner: hung under the car's wheel pivot (pivot_wheel_standard or _offset, where its Assembly puts
+                // it) with no body of its own. A rim lying loose keeps the Corner it last had, and never gets the event.
+                bool fitted = corner != null && corner.Value.Length > 0 && OnWheelPivot(f.transform, root);
+                var wheel = f.FsmVariables.FindFsmGameObject("WheelCurrent");
+                var condition = wheel != null && wheel.Value != null ? Fsm(wheel.Value.transform, "Condition") : null;
+                string was = $"{(fitted ? corner.Value : f.name)} {health.Value:0.##} -> {SatsumaFluids.TyreHealth:0}" +
+                    $" (Use {f.ActiveStateName}, Condition {(condition != null ? condition.ActiveStateName : "not found")}";
                 health.Value = SatsumaFluids.TyreHealth;
+                bool resets = false;
+                foreach (var t in f.FsmGlobalTransitions ?? new HutongGames.PlayMaker.FsmTransition[0])
+                    if (t.EventName == "RESETWHEEL") { resets = true; break; }
+                if (fitted && resets) f.SendEvent("RESETWHEEL");
+                said.Add(was + (!fitted ? ", not on its corner, no event)" : resets ? ", RESETWHEEL sent)" : ", its Use has no RESETWHEEL)"));
             }
             log(said.Count > 0 ? "satsuma ready: tyres " + string.Join(", ", said.ToArray()) : "satsuma ready: no tyres on the car");
+        }
+
+        static bool OnWheelPivot(Transform rim, Transform car)
+        {
+            if (rim.GetComponent<Rigidbody>() != null) return false;
+            for (var t = rim.parent; t != null && t != car; t = t.parent)
+                if (t.name.StartsWith("pivot_wheel", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        static PlayMakerFSM Fsm(Transform t, string name)
+        {
+            foreach (var f in t.GetComponents<PlayMakerFSM>())
+                if (f.FsmName == name) return f;
+            return null;
         }
 
         // The front wheels' toe at 0, as Fleetari's job leaves it (REPAIRSHOP/Jobs/ToeAdjust, its Wait1 state): each

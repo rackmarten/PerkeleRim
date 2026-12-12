@@ -14,17 +14,30 @@
     -HalfMounted runs scenarios/satsuma-half-mounted.json instead (the car built and readied, the battery and a headlight
     left half mounted as a handover left them, then full and ready again, the headlight back on and MSC's electrics on
     with the key) into out/<time>-satsuma-half-mounted/, and prints ready's lines and what full found half mounted.
+    -ReadyDoorOpen runs scenarios/satsuma-ready-door-open.json instead (half built, the right door unbolted and swung
+    open, then ready: the car must come out upright and whole) into out/<time>-satsuma-ready-door-open/, and prints the
+    lids full shut, what it moved out of a part's place, the blowup guard's trips, the wheels it couldn't fit and the
+    tyres; it fails too when the guard tripped, the car was left held, a wheel stayed off, the oil filter didn't screw in
+    or a part's joint broke after ready started. A part moved out of its place is printed but expected (opening the
+    loosened door breaks it and the right fender off).
+    -ReadyFlipped runs scenarios/satsuma-ready-flipped.json instead (half built, the right door swung open still bolted,
+    the car tipped onto its roof, then ready: it must come out upright and whole) into out/<time>-satsuma-ready-flipped/,
+    printing and failing as -ReadyDoorOpen does.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
     scripts/satsuma-test.ps1 -Build -Keep
     scripts/satsuma-test.ps1 -Full
     scripts/satsuma-test.ps1 -HalfMounted
+    scripts/satsuma-test.ps1 -ReadyDoorOpen
+    scripts/satsuma-test.ps1 -ReadyFlipped
 #>
 param(
     [switch] $Build,
     [switch] $Full,
     [switch] $HalfMounted,
+    [switch] $ReadyDoorOpen,
+    [switch] $ReadyFlipped,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
@@ -35,8 +48,10 @@ $ErrorActionPreference = 'Stop'
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
 if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
-$scenario = if ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
-$views = if ($HalfMounted) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
+$readyRun = $ReadyDoorOpen -or $ReadyFlipped
+if ($readyRun -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # half, then ready
+$scenario = if ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$views = if ($HalfMounted -or $readyRun) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
@@ -89,6 +104,34 @@ try {
             Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
                 Select-String 'PerkeleRim: (satsuma: full: .*(half mounted|lies on the car loose|has no Remove part)|satsuma: .*takes its part only with|satsuma halfmount|satsuma ready: (battery|FAILED|MSC.s electrics|at the end|after the build))' |
                 ForEach-Object { Write-Host "  $($_.Line)" }
+        }
+        if ($readyRun) {
+            # What full shut, moved out of the way and held still, the build's last line, the wheels it couldn't fit, bolts
+            # that didn't turn (the oil filter's among them before), the tyres and ready's verdict.
+            $lines = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
+                Select-String 'PerkeleRim: satsuma: full: .*(shut before the pass|out of its place before|blowup guard|stood upright on the jack|without its wheel|the blowup guard tripped|didn.t turn all the way)|PerkeleRim: satsuma ready: (FAILED|at the end|tyres)' |
+                ForEach-Object { $_.Line })
+            $lines | ForEach-Object { Write-Host "  $_" }
+            # Shut first, the door never knocks anything about: a trip of the guard, a car left held or a wheel left off
+            # means the blowup's cause is still there. A part moved out of its place is printed but expected: opening
+            # the loosened door breaks it and the right fender off before ready, and ready clears their places.
+            $bad = @($lines | Where-Object {
+                ($_ -match 'the blowup guard tripped (\d+) times' -and [int]$Matches[1] -gt 0) -or
+                $_ -match 'held still for the rest of the build|blowup guard: (the car at|off)|without its wheel|didn.t turn all the way in: .*oil'
+            })
+            # A joint that broke once ready started (its first line, the parts from the shop): a part knocked off by the
+            # build itself (the left fender against the ground under a car on its belly). Breaks before it are the
+            # scenario's own (the loosened door opened, the car tipped).
+            $after = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
+            $readyAt = -1
+            for ($i = 0; $i -lt $after.Count; $i++) { if ($after[$i] -match 'PerkeleRim: satsuma ready: (from the shop|nothing needed from the shop)') { $readyAt = $i; break } }
+            if ($readyAt -lt 0) { $bad += 'ready never started (no "satsuma ready: ... from the shop" line)' }
+            else { $bad += @($after[$readyAt..($after.Count - 1)] | Where-Object { $_ -match 'PerkeleRim: satsuma: .*: its joint broke' }) }
+            if ($bad) {
+                Write-Host "The $scenario build isn't clean:" -ForegroundColor Red
+                $bad | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                if ($code -eq 0) { $code = 1 }
+            }
         }
         Write-Host "Results and pictures: $($run.FullName)"
     }

@@ -181,7 +181,8 @@ namespace PerkeleRim
         // A tyre's health (a rim's Use :: TireHealth, 0 to 100, the wheel's Condition wears it with slip): under 1 it
         // punctures. Some of the starter save's rims are saved with old tyres at about 1.1 (FR 1.09, RL 1.13),
         // so a little slip let one go flat; "satsuma ready" puts them at 100, as MSC's own tyre change does
-        // (Use :: Reset).
+        // (Use :: Reset), and sends the rim's Use RESETWHEEL, as taking the wheel off does: the Use checks wear only as
+        // the wheel goes on, so the health alone left a flat tyre flat.
         public const float TyreHealth = 100f;
 
         public static readonly Fill[] Fills =
