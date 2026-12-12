@@ -40,11 +40,17 @@
     -Slope runs scenarios/satsuma-slope.json instead (the car summoned onto the Satsuma's ramp by the garage, stripped,
     then full) into out/<time>-satsuma-slope/, printing and failing as -StrippedFull does, and failing too when the hold
     didn't tilt the car with the ramp.
+    -HalfFit runs scenarios/satsuma-half-fit.json instead (stripped over its pit, half built from bare so the build ends
+    with no wheel on and leaves the car up on its stand, then the four wheels fitted outside a build onto its bare hubs)
+    into out/<time>-satsuma-half-fit/, printing and failing as -StrippedFull does, with the joints watched from the half
+    build's start, and failing too when the build didn't leave the car on its stand or the fourth wheel let it down onto
+    hubs with no brake (no "on hubs not ready" line).
     -Seated runs scenarios/load-refits-seated.json instead (stripped and built whole, saved; Kumpo into the
     driver's seat, the bumper off, the save loaded) into out/<time>-load-refits-seated/, and fails when the load's refit
     held the car with him in it or didn't say it left the hold out.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
-    already falling or turning when the hold caught it).
+    already falling or turning when the hold caught it), and when the car spun faster than 0.75 rad/s in the 3 s after a
+    let-down onto its wheels (it tipped onto them: it may still end upright).
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
@@ -56,6 +62,7 @@
     scripts/satsuma-test.ps1 -StrippedFull
     scripts/satsuma-test.ps1 -Stand
     scripts/satsuma-test.ps1 -StandRestart
+    scripts/satsuma-test.ps1 -HalfFit
     scripts/satsuma-test.ps1 -Seated
     scripts/satsuma-test.ps1 -Slope
 #>
@@ -68,6 +75,7 @@ param(
     [switch] $StrippedFull,
     [switch] $Stand,
     [switch] $StandRestart,
+    [switch] $HalfFit,
     [switch] $Seated,
     [switch] $Slope,
     [int] $TimeoutSeconds = 300,
@@ -80,10 +88,10 @@ $ErrorActionPreference = 'Stop'
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
 if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
-$holdRun = $StrippedFull -or $Stand -or $StandRestart -or $Slope  # runs whose start is the build's hold, not ready's
+$holdRun = $StrippedFull -or $Stand -or $StandRestart -or $HalfFit -or $Slope  # runs whose start is the build's hold, not ready's
 $readyRun = $ReadyDoorOpen -or $ReadyFlipped -or $holdRun
 if (($readyRun -or $Seated) -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # a whole build, then a load
-$scenario = if ($Seated) { 'load-refits-seated' } elseif ($StandRestart) { 'satsuma-stand-restart' } elseif ($Stand) { 'satsuma-stand' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$scenario = if ($Seated) { 'load-refits-seated' } elseif ($StandRestart) { 'satsuma-stand-restart' } elseif ($Stand) { 'satsuma-stand' } elseif ($HalfFit) { 'satsuma-half-fit' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
 $views = if ($HalfMounted -or $readyRun -or $Seated) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
 $file = Join-Path $RepoRoot "scenarios/$(if ($StandRestart) { 'satsuma-stand-restart-load' } else { $scenario }).json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
@@ -170,16 +178,23 @@ try {
             $bad = @($lines | Where-Object {
                 ($_ -match 'satsuma: hold: at the end the lowest part, .*, ([-+]\d+[.,]\d+) m over' -and [double]($Matches[1] -replace ',', '.') -lt -0.1) -or
                 ($_ -match 'satsuma: hold: at the end .* the car up (-?\d+[.,]\d+)' -and [double]($Matches[1] -replace ',', '.') -lt 0.95) -or
+                # Tipped onto its wheels as it was let down (upright again by the end, maybe, the "car up" check above passing).
+                ($_ -match 'satsuma: hold: at the end .*, at most (\d+[.,]\d+) m/s and (\d+[.,]\d+) rad/s in the \d+ s after it was let down' -and
+                    [double]($Matches[2] -replace ',', '.') -gt 0.75) -or
                 $_ -match 'satsuma: hold: .*(the build stopped stepping|the build ended with the car held)|without its wheel|didn.t turn all the way in: .*oil' -or
                 # Caught again while already falling or turning: the hold had let it go for a moment.
                 ($_ -match 'satsuma: hold: .* at (\d+[.,]\d+) m/s, (\d+[.,]\d+) rad/s: held again' -and
                     ([double]($Matches[1] -replace ',', '.') -gt 0 -or [double]($Matches[2] -replace ',', '.') -gt 0))
             })
             if (-not ($lines -match 'satsuma: hold: at the end the lowest part')) { $bad += 'the build never said where it left the car (no "satsuma: hold: at the end" line)' }
-            if ($Stand -or $StandRestart) {
+            if ($Stand -or $StandRestart -or $HalfFit) {
                 if (-not (@($lines) + @($saveLines) -match 'satsuma: hold: the build done with [0-3] of 4 wheels on: the car left up on its stand')) { $bad += 'the build didn''t leave the car on its stand (no "left up on its stand" line)' }
-                if (-not ($lines -match 'satsuma: hold: the car put back up on the stand it was saved on')) { $bad += 'the load didn''t put the car back up on its stand (no "put back up on the stand it was saved on" line)' }
-                if (-not ($lines -match 'satsuma: hold: all four wheels on, off its stand: the car let down onto its 4 wheels')) { $bad += 'the fourth wheel didn''t let the car down off its stand' }
+                if (-not $HalfFit -and -not ($lines -match 'satsuma: hold: the car put back up on the stand it was saved on')) { $bad += 'the load didn''t put the car back up on its stand (no "put back up on the stand it was saved on" line)' }
+                if ($HalfFit) {
+                    if (-not ($lines -match 'satsuma: hold: all four wheels on, but on hubs not ready for them')) { $bad += 'the wheels on bare hubs didn''t keep the car on its stand (no "on hubs not ready" line)' }
+                    if ($lines -match 'satsuma: hold: all four wheels on, off its stand') { $bad += 'the car was let down onto wheels on bare hubs' }
+                }
+                elseif (-not ($lines -match 'satsuma: hold: all four wheels on, off its stand: the car let down onto its 4 wheels')) { $bad += 'the fourth wheel didn''t let the car down off its stand' }
             }
             if ($StandRestart) {
                 $newRun = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)

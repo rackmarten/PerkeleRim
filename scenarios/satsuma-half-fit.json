@@ -1,0 +1,42 @@
+// A half build, then its wheels put on outside a build (SatsumaParts.OffTheStand, docs/DESIGN.md "The Satsuma's build
+// hold"): stripped over its pit and half built from bare (body panels, seats, bumpers, bootlid: no wheel goes on, none of
+// them bolted), so the build leaves the car up on its stand; then the four wheels put on through MSC's own assembly
+// (`fit`), onto bare hubs: a half build from bare has no brakes, struts or wishbones, and a player's wheel goes on only
+// a bolted brake. Wheels like that don't carry the car, so the stand keeps it up. Let down onto them, it sank 25 cm, its
+// body through the island's ground until the front bumper hit it, and the fenders and the bumper broke off (main, with
+// no stand, leaves the car on its belly through all this and keeps them). scripts/satsuma-test.ps1 -HalfFit prints the
+// hold's lines and fails the run when the build didn't leave the car on its stand, the fourth wheel let it down anyway
+// or didn't say why not, or a joint broke after the half build started.
+// Needs a fresh session (the Satsuma stays built); about 5 min.
+{
+  "name": "satsuma-half-fit",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49 },
+    { "label": "stripped: every part off, the wheels too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "label": "the parts home to their shelves", "cmd": "pr.garage.ask", "what": "parts" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "half built: a build that puts no wheel on", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "no wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == false"] },
+    { "label": "up on its stand, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+
+    // Onto bare hubs: the stand keeps the car up, as it does for fewer than four.
+    { "label": "the four wheels put on", "cmd": "pr.send", "line": "fit TriggerWheelFL_New TriggerWheelFR_New TriggerWheelRL_New TriggerWheelRR_New" },
+    { "cmd": "wait", "seconds": 40 },
+    { "label": "the left front wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true"] },
+    { "label": "the right rear wheel on", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true"] },
+    { "label": "still up on its stand, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "the left fender still on", "cmd": "pr.part", "name": "fender_left", "expect": ["installed == true", "attached == true"] },
+    { "label": "the right fender still on", "cmd": "pr.part", "name": "fender_right", "expect": ["installed == true", "attached == true"] },
+    { "label": "the front bumper still on", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true"] },
+    { "label": "the rear bumper still on", "cmd": "pr.part", "name": "bumper_rear", "expect": ["installed == true", "attached == true"] },
+    { "label": "the bootlid still on", "cmd": "pr.part", "name": "bootlid", "expect": ["installed == true", "attached == true"] },
+    { "label": "the driver's seat still on", "cmd": "pr.part", "name": "seat_driver", "expect": ["installed == true", "attached == true"] },
+    { "label": "the passenger seat still on", "cmd": "pr.part", "name": "seat_passenger", "expect": ["installed == true", "attached == true"] },
+    { "label": "on its stand, its wheels on", "cmd": "screenshot", "name": "half-fit-on-stand", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
