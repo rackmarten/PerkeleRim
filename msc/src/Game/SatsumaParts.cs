@@ -824,13 +824,16 @@ namespace PerkeleRim.Game
                 var byPath = new Dictionary<string, Transform>();
                 for (int i = 0; i < paths.Count; i++) byPath[paths[i]] = on[i];
                 // A part that can't come off (the block: held by _Motor's bolts, no Removal of its own) keeps what's on it
-                // too: stripping it would leave a bare block in the car and its parts loose (SatsumaPlan.Removal).
+                // too: stripping it would leave a bare block in the car and its parts loose. The parts it sits on stay (the
+                // sub frame: off, it switched its copy off with the block in it, lost to the restores after; SatsumaPlan.Removal).
                 var staying = new List<string>();
+                var holding = new List<string>();
                 Func<string, string, bool> under = (child, parent) =>
                     byPath[child] != null && byPath[parent] != null && byPath[child].IsChildOf(byPath[parent]);
                 var removal = SatsumaPlan.Removal(plan.Remove.FindAll(p => byPath[p] != null), p => RemovePart(byPath[p]) != null,
-                    under, staying);
+                    under, staying, holding, p => SatsumaPlan.LastName(p) == EngineBlock);
                 foreach (var p in staying) left.Add($"{SatsumaPlan.LastName(p)} and what's on it (stays on: no Remove part)");
+                foreach (var p in holding) left.Add($"{SatsumaPlan.LastName(p)} (stays on: a part that stays sits on it)");
                 var removing = new List<Transform>();
                 var bolts = new List<Bolt>();
                 foreach (var p in removal)  // deepest first
@@ -865,11 +868,11 @@ namespace PerkeleRim.Game
                 {
                     var t = byPath[p];
                     if (t == null || !t.IsChildOf(car) || !t.gameObject.activeInHierarchy) continue;
-                    if (staying.Exists(st => p == st || under(p, st))) stayed++;
+                    if (holding.Contains(p) || staying.Exists(st => p == st || under(p, st))) stayed++;
                     else stillOn.Add(p);
                 }
                 off = plan.Remove.Count - stayed - stillOn.Count;
-                if (stayed > staying.Count) left.Add($"those {staying.Count} stay on with {stayed - staying.Count} more on them");
+                if (stayed > staying.Count + holding.Count) left.Add($"those {staying.Count} stay on with {stayed - staying.Count - holding.Count} more on them");
                 if (stillOn.Count > 0)
                 {
                     var tops = SatsumaPlan.Tops(stillOn, under);
@@ -1481,8 +1484,31 @@ namespace PerkeleRim.Game
                 if (p == null || p.Value == null) { log($"satsuma: full: engine: {f.name} names no point of the block"); yield break; }
                 points.Add(p.Value.transform);
             }
-            if (points[0].IsChildOf(car)) { result[0] = 1; yield break; }  // the block is in already
-            engineTries++;
+            // The block on the car but switched off: an older restore took the sub frame off with the block in it (MSC
+            // still has it fitted), and the sub frame went on again without it. Taken out where it is and switched on, it
+            // goes in as a loose one would; put back as it was, switched off on the car, if it doesn't.
+            Transform lost = null, lostParent = null;
+            bool lostOn = true;
+            if (points[0].IsChildOf(car))
+            {
+                var fitted = points[0];
+                while (fitted != null && fitted != car && fitted.name != EngineBlock) fitted = fitted.parent;
+                if (fitted == null || fitted == car || fitted.gameObject.activeInHierarchy) { result[0] = 1; yield break; }  // the block is in already
+                engineTries++;
+                var where = $"{fitted.name} switched off on the car under {ModelSender.PathBelow(car, fitted.parent)} ({(fitted.gameObject.activeSelf ? "its parents off" : "itself off")})";
+                if (LooseBody(fitted) != fitted || !own(fitted.position))
+                {
+                    log($"satsuma: full: engine: {where}: left there ({(LooseBody(fitted) != fitted ? "no body of its own, or not tagged a part" : "not the player's")})");
+                    yield break;
+                }
+                log($"satsuma: full: engine: {where}: taken out and switched on to go in again");
+                lost = fitted;
+                lostParent = fitted.parent;
+                lostOn = fitted.gameObject.activeSelf;
+                lost.SetParent(null, true);
+                lost.gameObject.SetActive(true);  // held still below before a physics step drops it
+            }
+            else engineTries++;
             var block = LooseBody(points[0]);
             if (block == null || !own(block.position))
             {
@@ -1527,10 +1553,11 @@ namespace PerkeleRim.Game
             if (hung) Released(block, body, kinematic);
             if (block != null && !hung)
             {
-                block.SetParent(parent, true);
+                block.SetParent(lost == block ? lostParent : parent, true);
                 block.position = position;
                 block.rotation = rotation;
                 if (body != null) body.isKinematic = kinematic;
+                if (lost == block && !lostOn) block.gameObject.SetActive(false);
             }
             result[0] = hung ? 1 : 0;
             var dbBlock = mounts[0] != null ? mounts[0].FsmVariables.FindFsmGameObject("db_Block") : null;
@@ -1538,7 +1565,7 @@ namespace PerkeleRim.Game
             var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
             var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
             log($"satsuma: full: engine (t={Time.realtimeSinceStartup:0.0}): mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
-                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : "not hung on the car: put back where it lay")}, " +
+                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : lost == block ? "not hung on the car: put back switched off where it was" : "not hung on the car: put back where it lay")}, " +
                 $"its joint {(block != null && block.GetComponent<Joint>() != null ? "there" : "none")}, its body {(body == null ? "none" : body.isKinematic ? "kinematic" : "dynamic")}");
         }
 
@@ -3255,6 +3282,7 @@ namespace PerkeleRim.Game
             public Vector3 HandAt;
             public readonly List<KeyValuePair<Collider, Collider>> Ignored = new List<KeyValuePair<Collider, Collider>>();
             public bool HandBack;
+            public Transform Car;  // the car the ignores are with (braced before they end), null for a loose part's body
 
             public void Undo()
             {
@@ -3267,6 +3295,9 @@ namespace PerkeleRim.Game
             // refuses the call for it).
             public void Collide()
             {
+                // The car's shapes filtered again put a spike through the joints hanging parts on it: a fender just put on
+                // broke at 1.1e9 as its bolts turned, hitting nothing (VehicleTune.Brace).
+                if (Ignored.Count > 0 && Car != null) VehicleTune.BraceFor(Car, "a fitted part meets it again");
                 foreach (var pair in Ignored)
                     if (Live(pair.Key) && Live(pair.Value)) Physics.IgnoreCollision(pair.Key, pair.Value, false);
                 Ignored.Clear();
@@ -3315,6 +3346,7 @@ namespace PerkeleRim.Game
             Transform onto = car != null && fsm.transform.IsChildOf(car) ? car : null;
             if (onto == null) { var b = fsm.GetComponentInParent<Rigidbody>(); onto = b != null ? b.transform : null; }
             var ontoColliders = onto != null ? onto.GetComponentsInChildren<Collider>() : new Collider[0];
+            if (onto == car && car != null) { guard.Car = car; VehicleTune.BraceFor(car, "a part to fit ignores it"); }
             if (onto != null)
                 foreach (var mine in part.GetComponentsInChildren<Collider>())
                 {
