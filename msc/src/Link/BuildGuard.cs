@@ -177,6 +177,80 @@ namespace PerkeleRim
 
         public static bool OffTheStand(int fittedWheels) => fittedWheels >= StandWheels;
 
+        // The set-down onto its wheels, step by step, from each fitted tyre's room over the ground by a raycast from its rim
+        // (rooms: one per tyre the ray found ground under, m, under 0 sunk in) and MSC's own contact flags (flagged, -1
+        // unread). Let go once TyresDown(fitted) tyres are within TyreContact by their raycasts; whenever that many have a
+        // reading the flags count for nothing (they lagged: four flagged with the tyres 48 cm up, and two flagged with a
+        // third sunk 3 cm and the fourth in the air, let go there the car tipped onto it and the battery's joint broke). A
+        // tyre TyreSink into the ground with fewer down: the car stood out of line with the ground, turned level with it
+        // again (Relevel) up to MaxRelevels times, then let go. Lowered past its floor (overFloor, its height over From)
+        // PastFloor at most while fewer are down, then let go. With fewer readings, the flags' rule as before: that many
+        // flagged and no tyre clearly off the ground (TyreOffGround), or one sunk, or down at its floor.
+        public const float TyreContact = 0.01f;   // m
+        public const float TyreSink = 0.03f;      // m
+        public const float TyreOffGround = 0.05f; // m
+        public const float PastFloor = 0.15f;     // m
+        public const float AtFloor = 0.002f;      // m
+        public const int MaxRelevels = 2;
+
+        public enum LetDown { Lower, Relevel, LetGoTyres, LetGoFlags, LetGoSunk, LetGoFloor, LetGoBelly }
+
+        public static int TyresDown(int fitted) => Math.Min(3, fitted);
+
+        public static LetDown NextLetDown(float[] rooms, int fitted, int flagged, float overFloor, int relevels)
+        {
+            int need = TyresDown(fitted), down = 0;
+            float least = float.NaN;
+            foreach (var r in rooms)
+            {
+                if (r <= TyreContact) down++;
+                if (float.IsNaN(least) || r < least) least = r;
+            }
+            if (need > 0 && rooms.Length >= need)
+            {
+                if (down >= need) return LetDown.LetGoTyres;
+                if (least <= -TyreSink) return relevels < MaxRelevels ? LetDown.Relevel : LetDown.LetGoSunk;
+                return overFloor <= -PastFloor + AtFloor ? LetDown.LetGoFloor : LetDown.Lower;
+            }
+            bool clear = !float.IsNaN(least) && least > TyreOffGround;
+            if (need > 0 && flagged >= need && !clear) return LetDown.LetGoFlags;
+            if (!float.IsNaN(least) && least <= -TyreSink) return LetDown.LetGoSunk;
+            return overFloor <= AtFloor ? LetDown.LetGoFloor : LetDown.Lower;
+        }
+
+        // How far it may still be lowered for the rule above: past its floor by PastFloor once enough tyres have readings.
+        public static float RoomToLower(int readings, int fitted, float overFloor)
+        {
+            int need = TyresDown(fitted);
+            return need > 0 && readings >= need ? overFloor + PastFloor : overFloor;
+        }
+
+        // Before the set-down: lifted while a tyre is near or in the ground by its raycast (its spring pressed: let go there
+        // the car shot up), or, with too few readings, while MSC flags one touching and none is clearly off the ground.
+        public static bool RaiseFirst(float[] rooms, int fitted, int flagged)
+        {
+            int need = TyresDown(fitted);
+            float least = float.NaN;
+            foreach (var r in rooms) if (float.IsNaN(least) || r < least) least = r;
+            bool clear = !float.IsNaN(least) && least > TyreOffGround;
+            if (need > 0 && rooms.Length >= need) return !clear;
+            return flagged > 0 && !clear;
+        }
+
+        // The car turned level with the ground under its tyres: the rooms as a plane over the rims' x, z (GroundPlane, all four
+        // read, within PlaneResidual of it), tipped by at most RelevelDegrees. Turning it up onto (b, 1, c) about its middle
+        // (x0, z0) moves each rim by -(b dx + c dz) and leaves every tyre the room at its middle, returned in atMiddle.
+        public const float RelevelDegrees = 5f;
+
+        public static bool Relevel(float[] x, float[] room, float[] z, float x0, float z0, out float b, out float c, out float atMiddle)
+        {
+            float a;
+            atMiddle = 0f;
+            if (!GroundPlane(x, room, z, out a, out b, out c) || PlaneDegrees(b, c) > RelevelDegrees) { b = c = 0f; return false; }
+            atMiddle = a + b * x0 + c * z0;
+            return true;
+        }
+
         // The hold's log lines per build, HoldLines at most: OneOffLines said once each (taken, lifted, set down or left on its
         // stand or let go, where it ended), and the first of the repeated ones (held again, put back, carried off, the ground
         // came up, turned with the ground); the rest are only counted, in the set-down's line. The stand's own set-down, once

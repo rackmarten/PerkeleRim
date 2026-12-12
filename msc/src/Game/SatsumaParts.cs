@@ -1913,7 +1913,6 @@ namespace PerkeleRim.Game
                                           // joints (the battery's held at about 400: a lift from rest to 0.66 m/s in one step broke it)
         const float JackAccel = 0.5f;     // m/s2 down, and down to rest
         const float JackSpeed = 0.25f;    // m/s down at most
-        const float JackSink = 0.03f;     // m: a rim's tyre this far into the ground by its raycast stops the descent too
         const float JackCreep = 0.03f;    // m/s down over the last stretch (the battery's joint, 400 until its cables are
                                           // bolted, broke as the car dropped the last 1.8 cm onto its springs)
         const float StockTireRadius = 0.2715f;  // the wheel places' TireRadius for the stock rim
@@ -1930,6 +1929,7 @@ namespace PerkeleRim.Game
             public bool Lifted;       // up at its height (not when no ground was found under it)
             public bool Moving;       // a coroutine moves At (the lift, the set-down): no height check meanwhile
             public bool Stand;        // the build ended with no wheel on: held up there until all four are or a build takes it
+            public string BareHub;    // the last thing a wheel on a bare hub was said to wait for (WheelsWaitFor), said once
             public bool FromGuessed;  // From a jack's lift below where it was (no ground found yet): set again once there is
             public float NextCheck;
             public int GroundUp, Tilted;  // looks in a row that found the ground under its wheels higher, or sloped otherwise
@@ -1945,7 +1945,7 @@ namespace PerkeleRim.Game
         public Func<bool> YieldHold;
         public Func<bool> KeepHeld;
         // TakeKept: a body the vehicle link held still (lying loose on the car) taken from it as it goes on the car, true
-        // when it held it; it leaves any body given here be for a few frames (VehicleLink.Release).
+        // when it held it; it leaves any body given here be for half a second (VehicleLink.Release).
         public Func<Rigidbody, bool> TakeKept;
 
         // The car up on the stand a build left it on (SaveSync saves it, and a load puts it up there again: Restand).
@@ -2013,6 +2013,40 @@ namespace PerkeleRim.Game
             return fitted;
         }
 
+        // What a fitted wheel's place still waits for (WaitsFor: its brake on and bolted), or null when all four can carry the
+        // car; looked at once a second at most. Only the spike's "fit" puts a wheel on a bare hub (a player's wheel goes on
+        // its bolted brake): a half build from bare has no brakes, struts or wishbones, and let down onto wheels hung so the
+        // car sank 25 cm through them, its body through the island's ground until the front bumper hit it, and the fenders
+        // and the bumper broke off. The stand holds it up until they are on.
+        string bareHub;
+        float bareHubAt = -1f;
+        string WheelsWaitFor()
+        {
+            if (bareHubAt >= 0f && Time.time - bareHubAt < 1f) return bareHub;
+            bareHubAt = Time.time;
+            bareHub = null;
+            FindWheels(false);
+            foreach (var t in wheelPlaces)
+            {
+                var f = t != null ? Fsm(t, "Assembly") : null;
+                if (f == null) continue;  // every place, not only a build's: after a load nothing says which part is whose
+                var waits = WaitsFor(f);
+                if (waits != null) { bareHub = $"{t.name} waits for {waits}"; break; }
+            }
+            return bareHub;
+        }
+
+        // Off its stand with all four wheels on, each able to carry it; a wheel on a bare hub said once.
+        bool OffTheStand(Hold h, int fitted)
+        {
+            if (!BuildGuard.OffTheStand(fitted)) return false;
+            var waits = WheelsWaitFor();
+            if (waits == null) return true;
+            if (waits != h.BareHub) log($"satsuma: hold: all four wheels on, but on hubs not ready for them ({waits}): the car left up on its stand until they can carry it");
+            h.BareHub = waits;
+            return false;
+        }
+
         bool WheelsReady(List<PlayMakerFSM> places)
         {
             foreach (var f in places)
@@ -2031,6 +2065,7 @@ namespace PerkeleRim.Game
             while (Paused && car != null) yield return null;  // MSC's pause: a physics step every few minutes
             if (car == null || body == null) yield break;
             holdLines = 0;
+            bareHubAt = -1f;
             var old = hold;
             hold = null;
             foreach (var hook in car.GetComponents<BuildHold>()) { hook.Step = null; UnityEngine.Object.Destroy(hook); }
@@ -2199,7 +2234,7 @@ namespace PerkeleRim.Game
                     }
                 }
                 else h.GroundUp = h.Tilted = 0;
-                if (h.Stand && BuildGuard.OffTheStand(FittedWheels()))
+                if (h.Stand && OffTheStand(h, FittedWheels()))
                 {
                     h.Moving = true;
                     // On a host of its own: letting go destroys the hold's hook, which would stop it before its last line. Its
@@ -2254,13 +2289,16 @@ namespace PerkeleRim.Game
         {
             var h = hold;
             if (h == null) yield break;
+            bareHubAt = -1f;  // what the build just fitted, not a second-old look
             int fitted = FittedWheels();
             if (!h.Lifted || h.Body == null) LetGo(h, $"the build done, the car let go of where it is ({HoldCounts(h)})");
-            else if (BuildGuard.OffTheStand(fitted)) foreach (var step in SetDown(h)) yield return step;
+            else if (OffTheStand(h, fitted)) foreach (var step in SetDown(h)) yield return step;
             else
             {
                 h.Stand = true;
-                log($"satsuma: hold: the build done with {fitted} of {BuildGuard.StandWheels} wheels on: the car left up on its stand until all four are on ({HoldCounts(h)})");
+                log(fitted >= BuildGuard.StandWheels
+                    ? $"satsuma: hold: the build done with all four wheels on, on hubs not ready for them: the car left up on its stand until they can carry it ({HoldCounts(h)})"
+                    : $"satsuma: hold: the build done with {fitted} of {BuildGuard.StandWheels} wheels on: the car left up on its stand until all four are on ({HoldCounts(h)})");
             }
             LogLowestPart();
         }
@@ -2269,6 +2307,8 @@ namespace PerkeleRim.Game
         // the floor, a fender let down onto it on its joint, shows under 0), and how upright it stands.
         void LogLowestPart()
         {
+            var after = settled;
+            settled = "";
             if (car == null) return;
             float groundY;
             if (!GroundUnder(car.position, out groundY)) return;  // its layer: the ground under its middle (the pit's floor over the bay)
@@ -2288,7 +2328,7 @@ namespace PerkeleRim.Game
             }
             if (lowest != null)
                 log($"satsuma: hold: at the end the lowest part, {lowest.name} ({LayerMask.LayerToName(lowest.gameObject.layer)}), {low:+0.00;-0.00} m " +
-                    $"over the ground under its wheels, the car up {car.up.y:0.000}{(own != null && !own.isKinematic ? $", {own.velocity.magnitude:0.00} m/s, {own.angularVelocity.magnitude:0.00} rad/s" : ", held")}");
+                    $"over the ground under its wheels, the car up {car.up.y:0.000}{(own != null && !own.isKinematic ? $", {own.velocity.magnitude:0.00} m/s, {own.angularVelocity.magnitude:0.00} rad/s" : ", held")}{after}");
         }
 
         // A build stopped from inside (an exception, a load): the car let go of rather than left held (never the stand,
@@ -2451,6 +2491,20 @@ namespace PerkeleRim.Game
             return low < float.MaxValue ? low : car != null ? car.position.y : 0f;
         }
 
+        // The room under the body's lowest collider (LowestPoint's) to the ground under it; +inf with no ground found.
+        float BellyRoom()
+        {
+            var own = car != null ? car.GetComponent<Rigidbody>() : null;
+            if (own == null) return float.PositiveInfinity;
+            Collider lowest = null;
+            foreach (var c in car.GetComponentsInChildren<Collider>())
+                if (OnTheGround(c, own) && c.attachedRigidbody == own && (lowest == null || c.bounds.min.y < lowest.bounds.min.y)) lowest = c;
+            float ground;
+            if (lowest == null) return float.PositiveInfinity;
+            var b = lowest.bounds;
+            return GroundUnder(new Vector3(b.center.x, b.min.y, b.center.z), out ground) ? b.min.y - ground : float.PositiveInfinity;
+        }
+
         // The lowest wheel place's height in the car's own frame (its hubs; the places are there with or without a wheel).
         float LowestHub()
         {
@@ -2468,25 +2522,29 @@ namespace PerkeleRim.Game
         static float Roll(Quaternion q) { var z = q.eulerAngles.z; return z > 180f ? z - 360f : z; }
         static float Pitch(Quaternion q) { var x = q.eulerAngles.x; return x > 180f ? x - 360f : x; }
 
-        // Let down onto its wheels as MSC's own wheels feel the ground (Wheel.onGroundDown, by reflection as GarageMover reads
-        // it): first up, slowly, until no fitted wheel touches (a wheel still touching at the top has its spring pressed, and
-        // let go there the car shot up at over 1 m/s and the battery's joint broke), then down, creeping over the last few cm,
-        // until three do (or a tyre's rim is JackSink into the ground), then let go: it sinks onto its springs. Where MSC's
-        // flag can't be read, the tyres' room over the ground (a raycast from each rim) stands in. Never below From. The hold
-        // moves it (At), so it stays kinematic and upright all the way down.
+        // Let down onto its wheels by its tyres' room over the ground (a raycast from each fitted rim, TyreRooms); MSC's own
+        // flags (Wheel.onGroundDown, by reflection as GarageMover reads it) count only where too few tyres are read
+        // (BuildGuard.NextLetDown: they lagged, four flagged with the tyres 48 cm up). First up, slowly, while a tyre is near
+        // the ground (its spring pressed: let go there the car shot up at over 1 m/s and the battery's joint broke); then
+        // turned level with the ground under its tyres, their rooms as a plane (LevelWithTyres: a tyre sunk 3 cm while
+        // another hung in the air tipped the car onto it as it was let go); then down, creeping over the last few cm, until
+        // three tyres are within TyreContact of the ground, turned level again if one sinks in before that, then let go: it
+        // sinks onto its springs. With its tyres read it may go PastFloor below From, never further. The hold moves it (At,
+        // Turn), so it stays kinematic all the way down; how hard it moved over the next Settling seconds goes in
+        // LogLowestPart's line (a tip shows as a spin there, while it may still end upright).
         IEnumerable SetDown(Hold h, string why = "")
         {
             if (h == null || h.Body == null || car == null) yield break;
             h.Moving = true;
+            settled = "";
             Doing("letting the car down onto its wheels");
             int fitted, touching = WheelsTouching(out fitted);
-            int firstTouching = touching, tyres;
-            float clear = TyreClearance(out tyres), firstClear = clear, up = h.At.y - h.From.y;
+            int firstTouching = touching;
+            float clear = TyreRooms(), up = h.At.y - h.From.y;
+            string firstRooms = RoomsText();
             float speed = 0f, raised = 0f;
             // By physics steps (never a clock that runs on through MSC's pause: let go mid-air, it would drop onto its wheels).
-            // MSC's flags can lag behind (a stand let down after `fit`: all four still touching with the tyres 48 cm up, and let
-            // go there the car dropped and every joint on it broke): the tyres' room by their raycasts overrules them.
-            for (int i = 0; i < 1500 && touching > 0 && raised < 0.5f && !Clear(clear); i++)
+            for (int i = 0; i < 1500 && raised < 0.5f && BuildGuard.RaiseFirst(tyreRooms.ToArray(), fitted, touching); i++)
             {
                 while (Paused && hold == h) yield return null;
                 if (hold != h || car == null) yield break;
@@ -2496,42 +2554,127 @@ namespace PerkeleRim.Game
                 yield return new WaitForFixedUpdate();
                 if (hold != h || car == null) yield break;
                 touching = WheelsTouching(out fitted);
-                clear = TyreClearance(out tyres);
+                clear = TyreRooms();
             }
+            foreach (var step in LevelWithTyres(h)) yield return step;
+            if (hold != h || car == null) yield break;
+            float firstLevel = levelled;
+            int relevels = 0;
+            var rule = BuildGuard.LetDown.Lower;
             for (int i = 0; i < 3000; i++)
             {
                 while (Paused && hold == h) yield return null;
                 if (hold != h || car == null) yield break;
                 touching = WheelsTouching(out fitted);
-                clear = TyreClearance(out tyres);
-                float room = h.At.y - h.From.y;
-                // Three wheels touching (a stand it can't tip off), crept onto; or, MSC's flag unread or late, a tyre's rim JackSink
-                // into the ground. Waiting for all four flags had the tyres 5.6 cm into the ground by their rims, and let go there
-                // the car sprang up and the battery swung into the front at 1 m/s; let go at the first, it tipped onto the others.
-                bool down = touching >= Mathf.Min(3, fitted) && fitted > 0 && !Clear(clear) || (!float.IsNaN(clear) && clear <= -JackSink);
-                if (down || room <= 0.002f) break;
+                clear = TyreRooms();
+                float overFloor = h.At.y - h.From.y;
+                rule = BuildGuard.NextLetDown(tyreRooms.ToArray(), fitted, touching, overFloor, relevels);
+                if (rule == BuildGuard.LetDown.Relevel)
+                {
+                    relevels++;
+                    speed = 0f;
+                    foreach (var step in LevelWithTyres(h)) yield return step;
+                    if (hold != h || car == null) yield break;
+                    // Not a plane, or hardly turned (twisted ground, a tyre hanging lower than the rest: it would sink the same
+                    // tyre again): let go there.
+                    if (levelled < LevelEnough) { rule = BuildGuard.LetDown.LetGoSunk; break; }
+                    continue;
+                }
+                if (rule != BuildGuard.LetDown.Lower) break;
+                if (overFloor < 0f && BellyRoom() < BellyClear) { rule = BuildGuard.LetDown.LetGoBelly; break; }
                 // Speeding up, and creeping once the tyres are near: what hangs on it never feels a jerk.
                 float dt = Time.fixedDeltaTime;
+                float room = Mathf.Max(BuildGuard.RoomToLower(tyreRooms.Count, fitted, overFloor), 0f);
                 float near = float.IsNaN(clear) ? room : Mathf.Max(clear, 0f);
                 speed = Mathf.Min(speed + JackAccel * dt, JackSpeed, Mathf.Max(JackCreep, Mathf.Sqrt(2f * JackAccel * Mathf.Max(near - 0.03f, 0f))));
                 h.At += Vector3.down * Mathf.Min(room, speed * dt);
                 yield return new WaitForFixedUpdate();
             }
+            // Onto its springs: on from tyre contact a little further under the hold, not let go with them hanging at full
+            // droop (let go there with all four tyres 1 cm off, it dropped at over 1 m/s and the battery's joint broke).
+            // Stops early once a tyre reads TyreSink in (its rim not rising: its spring at its end) or the body nears the ground.
+            float pressed = 0f;
+            if (rule == BuildGuard.LetDown.LetGoTyres)
+                for (int i = 0; i < 1500 && pressed < OntoSprings; i++)
+                {
+                    while (Paused && hold == h) yield return null;
+                    if (hold != h || car == null) yield break;
+                    TyreRooms();
+                    bool sunk = false;
+                    foreach (var r in tyreRooms) sunk |= r <= -BuildGuard.TyreSink;
+                    if (sunk || BellyRoom() < BellyClear) break;
+                    float step = Mathf.Min(OntoSprings - pressed, JackCreep * Time.fixedDeltaTime);
+                    h.At += Vector3.down * step;
+                    pressed += step;
+                    yield return new WaitForFixedUpdate();
+                }
+            if (hold != h || car == null) yield break;
+            touching = WheelsTouching(out fitted);
+            TyreRooms();
             while (Paused && hold == h) yield return null;
             if (hold != h || h.Body == null) yield break;
             var body = h.Body;
             LetGo(h, null);
-            log($"satsuma: hold: {why}the car let down onto its {fitted} wheels{(fitted < 4 ? " (the others' corners on bare hubs)" : "")} from {up:0.00} m up " +
-                $"({(firstTouching < 0 ? "contact unread" : firstTouching + " touching")} and the lowest tyre {firstClear * 100f:0.0} cm off the ground at first; " +
-                $"{(touching < 0 ? "contact unread" : touching + " touching")}, " +
-                $"{(float.IsNaN(clear) ? "no ground found under them" : $"the lowest tyre {clear * 100f:0.0} cm off the ground by its rim")}, raised {raised:0.00} m first, " +
-                $"{body.position.y - h.From.y:0.00} m above its floor; {HoldCounts(h)})");
-            for (float until = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < until && car != null; ) yield return null;  // settled before the next part
+            if (!body.isKinematic) SoftLanding.Begin(body);
+            string because =
+                rule == BuildGuard.LetDown.LetGoTyres ? $"{BuildGuard.TyresDown(fitted)} tyres down by their raycasts, pressed {pressed * 100f:0.0} cm onto its springs" :
+                rule == BuildGuard.LetDown.LetGoFlags ? $"MSC's flags, {tyreRooms.Count} tyres read" :
+                rule == BuildGuard.LetDown.LetGoSunk ? $"a tyre sunk in with fewer down, levelled {relevels} times" :
+                rule == BuildGuard.LetDown.LetGoFloor ? "down at its floor" :
+                rule == BuildGuard.LetDown.LetGoBelly ? $"its body {BellyClear * 100f:0} cm over the ground, below its floor" : "out of steps";
+            log($"satsuma: hold: {why}the car let down onto its {fitted} wheels{(fitted < 4 ? " (the others' corners on bare hubs)" : "")} from {up:0.00} m up, let go on {because} " +
+                $"(at first {(firstTouching < 0 ? "contact unread" : firstTouching + " touching")}, the tyres {firstRooms} off the ground; " +
+                $"raised {raised:0.00} m, {(firstLevel < 0f ? "not levelled with its tyres" : $"turned {firstLevel:0.0} degrees level with its tyres")}; " +
+                $"at the end {(touching < 0 ? "contact unread" : touching + " touching")}, the tyres {RoomsText()} off the ground by their rims, " +
+                $"{body.position.y - h.From.y:+0.00;-0.00} m over its floor; {HoldCounts(h)})");
+            // Settled before the next part, its peak speed and spin meanwhile (left held by its vehicle link: none).
+            float peakSpeed = 0f, peakSpin = 0f;
+            for (float until = Time.realtimeSinceStartup + Settling; Time.realtimeSinceStartup < until && car != null; )
+            {
+                if (body != null && !body.isKinematic)
+                {
+                    peakSpeed = Mathf.Max(peakSpeed, body.velocity.magnitude);
+                    peakSpin = Mathf.Max(peakSpin, body.angularVelocity.magnitude);
+                }
+                yield return null;
+            }
+            settled = $", at most {peakSpeed:0.00} m/s and {peakSpin:0.00} rad/s in the {Settling:0} s after it was let down";
         }
 
-        // Every tyre with a rim on clearly off the ground by its raycast (TyreClearance), whatever MSC's flags say.
-        static bool Clear(float clear) => !float.IsNaN(clear) && clear > TyreOffGround;
-        const float TyreOffGround = 0.05f;  // m
+        const float Settling = 3f;  // s
+        string settled = "";        // the last set-down's peak speed and spin, for LogLowestPart's line
+        float levelled;             // degrees LevelWithTyres last turned the car, -1 when its tyres' rooms weren't a plane
+        const float LevelEnough = 0.1f;  // degrees: a turn less than this is level already
+        const float BellyClear = 0.03f;  // m: lowered past its floor, never closer than this over the ground by its body
+        const float OntoSprings = 0.04f; // m: on down past tyre contact before letting go (its static sag is about 5 cm)
+
+        // The car turned level with the ground under its tyres (BuildGuard.Relevel: their rooms as a plane over the rims),
+        // about its middle, eased at HoldTurnEase with the descent paused, and raised as far as that leaves every tyre in
+        // the ground. levelled: the degrees turned, -1 when the rooms weren't a plane (fewer than four read, a pit's edge).
+        IEnumerable LevelWithTyres(Hold h)
+        {
+            levelled = -1f;
+            TyreRooms();
+            float b, c, mid;
+            var pivot = h.Body.position;
+            if (!BuildGuard.Relevel(tyreX.ToArray(), tyreRooms.ToArray(), tyreZ.ToArray(), pivot.x, pivot.z, out b, out c, out mid)) yield break;
+            var to = Quaternion.FromToRotation(Vector3.up, new Vector3(b, 1f, c).normalized) * h.Turn;
+            levelled = Quaternion.Angle(to, h.Turn);
+            float rise = Mathf.Max(0f, -mid), risen = 0f;
+            bool turned = levelled < LevelEnough;  // Quaternion.Angle reads a few hundredths of a degree between near-equal turns
+            for (int i = 0; i < 1500 && (!turned || risen < rise); i++)
+            {
+                while (Paused && hold == h) yield return null;
+                if (hold != h || car == null) yield break;
+                float dt = Time.fixedDeltaTime, ease = BuildGuard.HoldTurnEase * dt;
+                turned = turned || Quaternion.Angle(h.Turn, to) <= ease;
+                h.Turn = turned ? to : Quaternion.RotateTowards(h.Turn, to, ease);
+                float step = Mathf.Min(rise - risen, 0.1f * dt);  // 10 cm/s, as the raise
+                h.At += Vector3.up * step;
+                risen += step;
+                yield return new WaitForFixedUpdate();
+            }
+        }
 
         // How many of the wheels with a rim on touch the ground (MSC's Wheel.onGroundDown), -1 when unreadable; fitted: those
         // with a rim on.
@@ -2553,18 +2696,24 @@ namespace PerkeleRim.Game
             return read ? touching : -1;
         }
 
-        // The least room under a fitted rim's tyre (its centre less the stock tyre radius, down to the first collider that
-        // isn't the car's), NaN with none fitted or no ground found.
-        float TyreClearance(out int tyres)
+        // The room under each fitted rim's tyre (its centre less the stock tyre radius, down to the first collider that isn't
+        // the car's), with the rim's world x and z, for each the ray found ground under; tyreRooms empty with none. Returns
+        // the least, NaN with none.
+        readonly List<float> tyreRooms = new List<float>();
+        readonly List<float> tyreX = new List<float>();
+        readonly List<float> tyreZ = new List<float>();
+
+        float TyreRooms()
         {
-            tyres = 0;
+            tyreRooms.Clear();
+            tyreX.Clear();
+            tyreZ.Clear();
             float least = float.NaN;
             FindWheels(false);
             foreach (var c in wheelParts)
             {
                 var t = c != null && c.gameObject.activeInHierarchy ? Rim(c) : null;
                 if (t == null) continue;
-                tyres++;
                 var from = t.position + Vector3.up * 0.5f;
                 float ground = float.NaN;
                 foreach (var hit in Physics.RaycastAll(from, Vector3.down, 3f))
@@ -2576,9 +2725,19 @@ namespace PerkeleRim.Game
                 }
                 if (float.IsNaN(ground)) continue;
                 float room = ground - 0.5f - StockTireRadius;
+                tyreRooms.Add(room);
+                tyreX.Add(t.position.x);
+                tyreZ.Add(t.position.z);
                 if (float.IsNaN(least) || room < least) least = room;
             }
             return least;
+        }
+
+        string RoomsText()
+        {
+            var cm = new List<string>();
+            foreach (var r in tyreRooms) cm.Add((r * 100f).ToString("0.0"));
+            return cm.Count > 0 ? string.Join(", ", cm.ToArray()) + " cm" : "none read";
         }
 
         // The valve clearances set as a player sets them with the wrench on the rocker shaft's adjusting bolts (each
@@ -3182,7 +3341,7 @@ namespace PerkeleRim.Game
                 if (part != null && !part.IsChildOf(pivot))
                 {
                     // Held still by the vehicle link (lying loose on the car, the island not all there): the build's now.
-                    if (TakeKept != null && TakeKept(body)) kinematic = false;  // and left be a few frames as it goes in (KeepLoose)
+                    if (TakeKept != null && TakeKept(body)) kinematic = false;  // and left be half a second as it goes in (KeepLoose)
                     Released(part, body, kinematic);
                     break;
                 }

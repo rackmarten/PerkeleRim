@@ -230,6 +230,79 @@ namespace PerkeleRim.Tests
             Assert.That(BuildGuard.OffTheStand(4));
         }
 
+        static readonly float[] None = new float[0];
+
+        [Test]
+        public void TheCarIsLetGoOnceThreeTyresAreDownByTheirRaycastsWhateverTheFlagsSay()
+        {
+            Assert.That(BuildGuard.NextLetDown(new[] { 0.005f, 0.008f, 0.01f, 0.03f }, 4, 0, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.LetGoTyres));
+            Assert.That(BuildGuard.NextLetDown(new[] { 0.48f, 0.48f, 0.49f, 0.5f }, 4, 4, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));   // four flagged, 48 cm up
+            Assert.That(BuildGuard.NextLetDown(new[] { 0.02f, 0.02f, 0.03f, 0.04f }, 4, 4, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));
+        }
+
+        [Test]
+        public void OneTyreSunkWithFewerDownTurnsTheCarLevelAgainThenLetsGo()
+        {
+            // The stand's let-down after a restart: two flagged, one tyre 3 cm in, the others up.
+            var tipping = new[] { -0.03f, 0.005f, 0.04f, 0.06f };
+            Assert.That(BuildGuard.NextLetDown(tipping, 4, 2, 0.34f, 0), Is.EqualTo(BuildGuard.LetDown.Relevel));
+            Assert.That(BuildGuard.NextLetDown(tipping, 4, 2, 0.34f, 1), Is.EqualTo(BuildGuard.LetDown.Relevel));
+            Assert.That(BuildGuard.NextLetDown(tipping, 4, 2, 0.34f, BuildGuard.MaxRelevels), Is.EqualTo(BuildGuard.LetDown.LetGoSunk));
+            // Sunk with three down: down.
+            Assert.That(BuildGuard.NextLetDown(new[] { -0.03f, 0.005f, 0.01f, 0.06f }, 4, 2, 0.34f, 0), Is.EqualTo(BuildGuard.LetDown.LetGoTyres));
+        }
+
+        [Test]
+        public void ItIsLoweredPastItsFloorWhileFewerAreDownButNoFurtherThanPastFloor()
+        {
+            var up = new[] { 0.05f, 0.05f, 0.06f, 0.07f };
+            Assert.That(BuildGuard.NextLetDown(up, 4, 0, 0f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));
+            Assert.That(BuildGuard.NextLetDown(up, 4, 0, -0.1f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));
+            Assert.That(BuildGuard.NextLetDown(up, 4, 0, -BuildGuard.PastFloor, 0), Is.EqualTo(BuildGuard.LetDown.LetGoFloor));
+            Assert.That(BuildGuard.RoomToLower(4, 4, 0.2f), Is.EqualTo(0.2f + BuildGuard.PastFloor).Within(1e-6));
+            Assert.That(BuildGuard.RoomToLower(2, 4, 0.2f), Is.EqualTo(0.2f).Within(1e-6));
+        }
+
+        [Test]
+        public void WithTooFewReadingsTheFlagsDecideAsBefore()
+        {
+            Assert.That(BuildGuard.NextLetDown(None, 4, 3, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.LetGoFlags));
+            Assert.That(BuildGuard.NextLetDown(None, 4, 2, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));
+            Assert.That(BuildGuard.NextLetDown(new[] { 0.2f, 0.2f }, 4, 3, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));  // two read, clearly up
+            Assert.That(BuildGuard.NextLetDown(new[] { -0.04f }, 4, 1, 0.3f, 0), Is.EqualTo(BuildGuard.LetDown.LetGoSunk));
+            Assert.That(BuildGuard.NextLetDown(None, 4, -1, 0.001f, 0), Is.EqualTo(BuildGuard.LetDown.LetGoFloor));
+            Assert.That(BuildGuard.NextLetDown(None, 4, -1, 0.1f, 0), Is.EqualTo(BuildGuard.LetDown.Lower));
+        }
+
+        [Test]
+        public void ItIsRaisedFirstWhileATyreIsNearTheGroundByItsRaycast()
+        {
+            Assert.That(BuildGuard.RaiseFirst(new[] { 0.02f, 0.2f, 0.2f, 0.2f }, 4, 0));
+            Assert.That(BuildGuard.RaiseFirst(new[] { 0.06f, 0.2f, 0.2f, 0.2f }, 4, 4), Is.False);  // the flags lag: clear by the rays
+            Assert.That(BuildGuard.RaiseFirst(None, 4, 1));
+            Assert.That(BuildGuard.RaiseFirst(None, 4, 0), Is.False);
+        }
+
+        [Test]
+        public void ReleveledTheTyresAllHaveTheRoomAtItsMiddle()
+        {
+            // Rims at (+-0.65, +-1.2) about (10, 20); the room rising 2 cm per m across x.
+            var x = new[] { 9.35f, 10.65f, 9.35f, 10.65f };
+            var z = new[] { 18.8f, 18.8f, 21.2f, 21.2f };
+            var room = new float[4];
+            for (int i = 0; i < 4; i++) room[i] = 0.05f + 0.02f * (x[i] - 10f);
+            float b, c, mid;
+            Assert.That(BuildGuard.Relevel(x, room, z, 10f, 20f, out b, out c, out mid));
+            Assert.That(b, Is.EqualTo(0.02f).Within(1e-4));
+            Assert.That(c, Is.EqualTo(0f).Within(1e-4));
+            Assert.That(mid, Is.EqualTo(0.05f).Within(1e-4));
+            for (int i = 0; i < 4; i++) Assert.That(room[i] - (b * (x[i] - 10f) + c * (z[i] - 20f)), Is.EqualTo(mid).Within(1e-4));
+            // Steeper than RelevelDegrees, or three read: left as it is.
+            for (int i = 0; i < 4; i++) room[i] = 0.05f + 0.2f * (x[i] - 10f);
+            Assert.That(BuildGuard.Relevel(x, room, z, 10f, 20f, out b, out c, out mid), Is.False);
+            Assert.That(BuildGuard.Relevel(new[] { 9.35f, 10.65f, 9.35f }, new[] { 0f, 0f, 0f }, new[] { 18.8f, 18.8f, 21.2f }, 10f, 20f, out b, out c, out mid), Is.False);
+        }
+
         [Test]
         public void LooseLightBodiesAreClearedTheCarsPartsTheHandsAndTheToolsAreNot()
         {
