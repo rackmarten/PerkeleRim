@@ -49,8 +49,11 @@
     driver's seat, the bumper off, the save loaded) into out/<time>-load-refits-seated/, and fails when the load's refit
     held the car with him in it or didn't say it left the hold out.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
-    already falling or turning when the hold caught it), and when the car spun faster than 0.75 rad/s in the 3 s after a
-    let-down onto its wheels (it tipped onto them: it may still end upright).
+    already falling or turning when the hold caught it), when the car spun faster than 0.75 rad/s in the 3 s after a
+    let-down onto its wheels (it tipped onto them: it may still end upright), and on a let-down that ran out of steps.
+    On flat ground (every run but -Slope, where the car rolls off the ramp once let down) it fails too on a let-down
+    that let go by any rule but its tyres' raycasts (three down), and when the car tipped more than 2 degrees from how
+    it was let go in those 3 s (a tip's spin is damped as it lands, so the spin check alone missed one at 0.56 rad/s).
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
@@ -181,6 +184,12 @@ try {
                 # Tipped onto its wheels as it was let down (upright again by the end, maybe, the "car up" check above passing).
                 ($_ -match 'satsuma: hold: at the end .*, at most (\d+[.,]\d+) m/s and (\d+[.,]\d+) rad/s in the \d+ s after it was let down' -and
                     [double]($Matches[2] -replace ',', '.') -gt 0.75) -or
+                # On flat ground: let go by its tyres' raycasts only (the other rules are for a pit's edge, a twisted
+                # ramp, lagging flags), and not tipped from how it was let go.
+                (-not $Slope -and $_ -match 'satsuma: hold: .*the car let down onto its \d wheels.* let go on (?!\d tyres down by their raycasts)') -or
+                (-not $Slope -and $_ -match 'satsuma: hold: at the end .*, tipped at most (\d+[.,]\d+) degrees from how it was let go' -and
+                    [double]($Matches[1] -replace ',', '.') -gt 2) -or
+                $_ -match 'satsuma: hold: .*the car not let down: out of steps' -or
                 $_ -match 'satsuma: hold: .*(the build stopped stepping|the build ended with the car held)|without its wheel|didn.t turn all the way in: .*oil' -or
                 # Caught again while already falling or turning: the hold had let it go for a moment.
                 ($_ -match 'satsuma: hold: .* at (\d+[.,]\d+) m/s, (\d+[.,]\d+) rad/s: held again' -and
