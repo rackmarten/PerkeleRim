@@ -31,21 +31,6 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void TheBlowupTripsTheGuardTheCarSettlingDoesNot()
-        {
-            // Let down onto its springs, a corner thrown up as a wheel goes on.
-            Assert.That(BuildGuard.Blowup(0f, 0f, 0.6f, 1.2f), Is.False);
-            Assert.That(BuildGuard.Blowup(0.6f, 1.2f, 0.3f, 0.5f), Is.False);
-            // The playtest's: 86 m/s and 147 rad/s in one step.
-            Assert.That(BuildGuard.Blowup(0f, 0f, 86f, 147f));
-            // A jump that hasn't reached the limits yet.
-            Assert.That(BuildGuard.Blowup(0.1f, 0f, 3.5f, 0f));
-            Assert.That(BuildGuard.Blowup(0f, 0.2f, 0f, 4.5f));
-            // Fast but steady (never during a build, but no jump either way): still over the limit.
-            Assert.That(BuildGuard.Blowup(7f, 0f, 7f, 0f));
-        }
-
-        [Test]
         public void ACarOnItsSideOrRoofStandsUprightBeforeItsWheelsASlopeDoesNot()
         {
             Assert.That(BuildGuard.UprightFirst(1f), Is.False);
@@ -108,11 +93,83 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void TheGuardHoldsLongerTheMoreItTrips()
+        public void ALevelCarIsLiftedStraightATiltedOneHigherToLevelIt()
         {
-            Assert.That(BuildGuard.HoldFor(1), Is.EqualTo(BuildGuard.HoldSteps));
-            Assert.That(BuildGuard.HoldFor(3), Is.EqualTo(3 * BuildGuard.HoldSteps));
-            Assert.That(BuildGuard.HoldFor(100), Is.EqualTo(BuildGuard.MaxTrips * BuildGuard.HoldSteps));
+            Assert.That(BuildGuard.LevelRise(1f), Is.EqualTo(0f).Within(1e-4f));
+            // 5 degrees: one end turns down about 18 cm as it is levelled.
+            Assert.That(BuildGuard.LevelRise(0.9962f), Is.EqualTo(BuildGuard.HalfLength * 0.0872f).Within(2e-3f));
+            Assert.That(BuildGuard.LevelRise(0.5f), Is.EqualTo(BuildGuard.MaxLevelRise));
+            // No rise: straight up to its height, then levelled there (nothing left to come down).
+            float y, turn;
+            BuildGuard.TurnPath(1f / 3f, 10f, 10.4f, 0f, out y, out turn);
+            Assert.That(y, Is.EqualTo(10.4f).Within(1e-4f));
+            Assert.That(turn, Is.EqualTo(0f).Within(1e-4f));
+            BuildGuard.TurnPath(1f, 10f, 10.4f, 0f, out y, out turn);
+            Assert.That(y, Is.EqualTo(10.4f).Within(1e-4f));
+            Assert.That(turn, Is.EqualTo(1f));
+            // The rolled car's path is the same with UprightRise.
+            float y2, turn2;
+            BuildGuard.UprightPath(0.5f, 10f, 10.4f, out y, out turn);
+            BuildGuard.TurnPath(0.5f, 10f, 10.4f, BuildGuard.UprightRise, out y2, out turn2);
+            Assert.That(y, Is.EqualTo(y2));
+            Assert.That(turn, Is.EqualTo(turn2));
+        }
+
+        [Test]
+        public void TheHoldLiftsFromTheGroundUnderItsWheelPlacesNotThePitFloor()
+        {
+            // Over the bay's pit: the wheel places' ground is the floor at 5, the ray from the middle found the pit at 3.5.
+            float over = BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 4.7f, -0.3f, 4.9f, false);
+            Assert.That(over, Is.EqualTo(BuildGuard.JackHeight(5f, -0.1f, 0.2715f)).Within(1e-4f));
+            Assert.That(over - 0.2715f + -0.1f, Is.EqualTo(5f + BuildGuard.HubClearance).Within(1e-4f));
+            // Up on something higher already: never pushed down into it.
+            Assert.That(BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 4.7f, -0.3f, 6f, false), Is.EqualTo(6f));
+            // Rolled: stood upright at its height wherever its origin lay, its belly never under the floor it lay on.
+            Assert.That(BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 5f, -0.3f, 6f, true), Is.EqualTo(BuildGuard.UprightHeight(5f, -0.1f, 0.2715f, 5f, -0.3f)).Within(1e-4f));
+            Assert.That(BuildGuard.HoldHeight(3.5f, -0.1f, 0.2715f, 5f, -0.6f, 5.2f, true), Is.EqualTo(5f + BuildGuard.HubClearance + 0.6f).Within(1e-4f));
+        }
+
+        [Test]
+        public void TheHoldLetsGoOnceTheBuildStopsSteppingButNotInMscsPause()
+        {
+            Assert.That(BuildGuard.HoldOn(100f, 99f, 5f, 60, false));
+            Assert.That(BuildGuard.HoldOn(100f, 94f, 5f, 300, false), Is.False);
+            // A build that ended (buildingAt back at -10) or never stepped.
+            Assert.That(BuildGuard.HoldOn(100f, -10f, 5f, 300, false), Is.False);
+            // MSC's pause: its physics steps every few minutes, the build with them.
+            Assert.That(BuildGuard.HoldOn(100f, 20f, 5f, 300, true));
+            // A hitch of over idle seconds in one frame: the build hasn't had the frames to step yet.
+            Assert.That(BuildGuard.HoldOn(100f, 90f, 5f, 1, false));
+            Assert.That(BuildGuard.HoldOn(100f, 90f, 5f, BuildGuard.IdleFrames, false), Is.False);
+        }
+
+        [Test]
+        public void AHeldCarNudgedIsPutBackOneCarriedOffIsHeldWhereItWent()
+        {
+            Assert.That(BuildGuard.Moved(0f, 0.01f, 0f), Is.EqualTo(BuildGuard.Drift.None));
+            Assert.That(BuildGuard.Moved(0.03f, 0f, 0f), Is.EqualTo(BuildGuard.Drift.PutBack));
+            Assert.That(BuildGuard.Moved(0f, -0.4f, 0f), Is.EqualTo(BuildGuard.Drift.PutBack));
+            // Straight down a long way: put away below the map (VehicleLink), held where it went.
+            Assert.That(BuildGuard.Moved(0f, -3f, 0f), Is.EqualTo(BuildGuard.Drift.Rebase));
+            Assert.That(BuildGuard.Moved(0f, 4000f, 0f), Is.EqualTo(BuildGuard.Drift.Rebase));
+            Assert.That(BuildGuard.Moved(0.4f, 0f, 0.4f), Is.EqualTo(BuildGuard.Drift.Rebase));
+        }
+
+        [Test]
+        public void TheHoldSaysOnlyItsFirstRepeatedLineSoABuildLogsFiveAtMost()
+        {
+            Assert.That(BuildGuard.SayRepeat(0));
+            Assert.That(BuildGuard.SayRepeat(1), Is.False);
+        }
+
+        [Test]
+        public void TheCarIsSetDownOnceAWheelIsOnAndLeavesTheStandWithAllFour()
+        {
+            Assert.That(BuildGuard.SetDownAtEnd(0), Is.False);
+            Assert.That(BuildGuard.SetDownAtEnd(1));
+            Assert.That(BuildGuard.SetDownAtEnd(4));
+            Assert.That(BuildGuard.OffTheStand(3), Is.False);
+            Assert.That(BuildGuard.OffTheStand(4));
         }
 
         [Test]

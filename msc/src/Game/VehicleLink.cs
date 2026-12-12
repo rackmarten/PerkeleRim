@@ -1117,8 +1117,44 @@ namespace PerkeleRim.Game
             RestoreEngine(b);
         }
 
-        // Its body held still by something other than this link (a stand, a build's jack): not this link's own hold.
-        public bool HeldByOther => body != null && body.isKinematic && !held;
+        // Its body held still by something other than this link (a stand, a build's hold): not this link's own hold.
+        public bool HeldByOther => body != null && (HeldByBuild != null && HeldByBuild() || body.isKinematic && !held);
+
+        // A scripted build holds the car (SatsumaParts.Holding): this link's own hold and its rescue of a sunk car stay out.
+        public Func<bool> HeldByBuild;
+        bool islandWants;  // the island hold's last say (IslandHold.Hold), for KeepHeld
+
+        // The build takes the car: this link's own hold (the island not all there) let go of, what hangs on it freed at
+        // rest (the build moves the car itself and puts parts on). True when it held the car.
+        public bool YieldHold()
+        {
+            if (body == null || !held) return false;
+            held = false;
+            foreach (var b in heldHung)
+            {
+                if (b == null || !b.isKinematic || OnPlayer(b.transform)) continue;
+                b.isKinematic = false;
+                b.velocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+            }
+            heldHung.Clear();
+            heldVelocity = heldAngular = Vector3.zero;
+            log($"vehicle: the {driverName} handed over to a build's hold");
+            return true;
+        }
+
+        // The build lets go of the car: kept held (this link's own hold, at rest, what hangs on it held still too) when the
+        // island still isn't all there under it, or it was put away far below the island meanwhile.
+        public bool KeepHeld()
+        {
+            if (body == null || !(islandWants || away)) return false;
+            held = false;
+            body.isKinematic = false;  // the build's hold had it: Hold takes over only a body nobody else holds
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            Hold(true, $"the {driverName} let go of by a build {(away ? "while put away" : "with the island not all there")}");
+            return held;
+        }
 
         // True when moving the vehicle also moves the player (sitting in it, parented to it).
         public bool Carries(Transform player) => car != null && PlayerDriving && player.IsChildOf(car);
@@ -1346,6 +1382,7 @@ namespace PerkeleRim.Game
                 // Held while the island isn't all there under it: no ground under its middle, or a chunk around it still
                 // to come or dropped (IslandHold).
                 bool hold = IslandHold.Hold(driven, ground.HasValue, ground.HasValue && ChunksAround());
+                islandWants = hold;
                 if (hold && ground.HasValue)
                 {
                     if (held && !waitLogged) log($"vehicle: ground under the middle of the {driverName}, holding it until the island all around it has come");
@@ -1355,9 +1392,9 @@ namespace PerkeleRim.Game
                 Hold(hold, ground.HasValue ? $"the island not all there around the {driverName}" : null);
                 if (ground.HasValue)
                 {
-                    // Never while something else holds it kinematic (a build's jack, the bay's stand): it can't sink then,
+                    // Never while something else holds it kinematic (a build's hold, the bay's stand): it can't sink then,
                     // and a Satsuma stood upright from its roof over the bay's pit was put back on top again and again
-                    // against the jack moving it, which broke its doors off.
+                    // against the build moving it, which broke its doors off.
                     if (ground.Value.y - car.position.y > FellThroughDepth) { if (!HeldByOther) PutBackAfterSinking(ground.Value); }
                     else RememberStood(ground.Value);
                 }
@@ -1494,7 +1531,7 @@ namespace PerkeleRim.Game
         // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a
         // part on a joint, and one MSC left lying on the car without its joint (the battery in its tray after its Remove
         // part), which held loose fell through the cleared island while the car waited, and was carried to the new spot
-        // metres below the car. Not a car something else holds still (satsuma full's jack): letting go of that one
+        // metres below the car. Not a car something else holds still (a build's hold): letting go of that one
         // dropped the car off the jack.
         readonly List<Rigidbody> heldHung = new List<Rigidbody>();
 
@@ -1509,6 +1546,7 @@ namespace PerkeleRim.Game
         {
             if (body == null || hold == held) return;
             if (hold && body.isKinematic) return;  // someone else's hold; theirs to let go
+            if (HeldByBuild != null && HeldByBuild()) return;  // the build's hold has it (YieldHold, KeepHeld)
             held = hold;
             Moves++;
             if (hold)

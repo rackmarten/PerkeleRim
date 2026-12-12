@@ -207,6 +207,9 @@ namespace PerkeleRim.Game
             upkeep = new SatsumaUpkeep(log);
             autoDrive = new AutoDrive(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
+            satsuma.HeldByBuild = () => satsumaParts.Holding;
+            satsumaParts.YieldHold = satsuma.YieldHold;
+            satsumaParts.KeepHeld = satsuma.KeepHeld;
             beer = new BeerGift(log);
             shelves = new ShelfStocker(island, ground, log);
             garage = new GarageMover(island, ground, () => satsuma, () => vehicles, () => player, log);
