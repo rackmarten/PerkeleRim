@@ -1156,21 +1156,22 @@ namespace PerkeleRim.Game
             if (b == null) return false;
             if (released.Count >= 64)  // bodies KeepLoose didn't meet again (destroyed, gone off the car)
                 foreach (var old in new List<Rigidbody>(released.Keys))
-                    if (old == null || Time.frameCount - released[old] >= ReleasedFrames) released.Remove(old);
-            released[b] = Time.frameCount;
+                    if (old == null || Time.time - released[old] >= ReleasedSeconds) released.Remove(old);
+            released[b] = Time.time;
             return heldHung.Remove(b);
         }
 
-        // The frame each body was taken by the build (Release): KeepLoose leaves it a few frames, as it goes into its place
-        // (its joint still coming, or MSC's hand letting go of it). Held still then, it froze in mid-air off the car.
-        readonly Dictionary<Rigidbody, int> released = new Dictionary<Rigidbody, int>();
-        const int ReleasedFrames = 10;
+        // When each body was taken by the build (Release): KeepLoose leaves it half a second, as it goes into its place
+        // (its joint still coming, or MSC's hand letting go of it). Held still then, it froze in mid-air off the car. By
+        // time, not frames: KeepLoose looks only every GroundCheckEvery, so ten frames were often gone before it looked.
+        readonly Dictionary<Rigidbody, float> released = new Dictionary<Rigidbody, float>();
+        const float ReleasedSeconds = 0.5f;
 
         bool JustReleased(Rigidbody b)
         {
-            int at;
+            float at;
             if (!released.TryGetValue(b, out at)) return false;
-            if (Time.frameCount - at < ReleasedFrames) return true;
+            if (Time.time - at < ReleasedSeconds) return true;
             released.Remove(b);
             return false;
         }
