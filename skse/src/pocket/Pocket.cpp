@@ -271,9 +271,12 @@ namespace PerkeleRim::Pocket
         }
     }
 
-    bool SipWater(float a_level, bool a_crouched, bool a_onFoot)
+    bool SipWater(float a_level, bool a_onFoot)
     {
-        if (!Loaded() || !Food::Water::CanSip(a_level, a_crouched, a_onFoot, state.sinceSip)) {
+        if (!Loaded() || !Food::Water::CanSip(a_level, a_onFoot, state.sinceSip)) {
+            if (Loaded() && a_onFoot && a_level > 0.0f && !Food::Water::Drinkable(a_level, a_onFoot)) {
+                SKSE::log::info("food: no sip, {:.0f}% under water is too shallow to drink from", a_level * 100.0f);
+            }
             return false;
         }
         state.sinceSip = 0.0f;
@@ -282,6 +285,11 @@ namespace PerkeleRim::Pocket
             audio->Play(Food::kSoundSoup);
         }
         return true;
+    }
+
+    bool CanDrinkWater(float a_level, bool a_onFoot)
+    {
+        return Loaded() && Food::Water::Drinkable(a_level, a_onFoot);
     }
 
     void Update(RE::PlayerCharacter* a_player, float a_delta)

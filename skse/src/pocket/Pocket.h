@@ -8,7 +8,7 @@
 //    spent or earned in MSC);
 //  - the counts go back to MSC as PocketCounts when they change, whoever changed them;
 //  - food and drink Kumpo uses in Skyrim go to MSC's needs as a ConsumeEvent (protocol/cpp/food.h),
-//    and a bottle of alcohol leaves its own empty bottle; crouched in water, E is a sip;
+//    and a bottle of alcohol leaves its own empty bottle; in water he can reach, E is a sip;
 //  - number keys 1 to 8 while MSC has the player do what Skyrim's favorites hotkeys hold
 //    (protocol/cpp/hotbar.h); the player gets the ESP's three hotbar powers to bind.
 // Without the ESP loaded all of it stays off. Main thread only.
@@ -22,8 +22,13 @@ namespace PerkeleRim::Pocket
     void OnChange(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size);  // PocketChange
 
     // E while MSC has the player and nothing is under either crosshair: a sip of water when Kumpo is
-    // crouched in water (food.h's Water). True when he drank, and E is used up.
-    bool SipWater(float a_level, bool a_crouched, bool a_onFoot);
+    // on foot in water about knee deep or deeper; E leans him over it (food.h's Water). True when he
+    // drank, and E is used up.
+    bool SipWater(float a_level, bool a_onFoot);
+
+    // Kumpo stands in water he could sip from (and the ESP is loaded, so he can): the HUD's
+    // "drink water", and thirst doesn't drain his health in it.
+    bool CanDrinkWater(float a_level, bool a_onFoot);
 
     // Kumpo's money for the HUD: Skyrim's gold, -1 without the ESP.
     std::int64_t Money(RE::PlayerCharacter* a_player);
