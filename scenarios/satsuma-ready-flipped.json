@@ -1,8 +1,8 @@
 // "satsuma ready" on a half-built car lying on its roof with its right door bolted and swung open on its hinge: the car
-// is stood upright on the jack before full's first pass shuts its lids (ShutLids) and stays there until its wheels are on.
+// is stood upright by the build's hold before full's first pass shuts its lids (ShutLids) and held up until the end.
 // satsuma-ready-door-open.json's door is unbolted first, so opening it breaks it off; here it stays on its hinge.
-// scripts/satsuma-test.ps1 -ReadyFlipped prints the lids full shut, the upright, the blowup guard's trips, the wheels it
-// couldn't fit and the tyres, and fails the run when the guard tripped, the car was left held, a wheel stayed off, the oil
+// scripts/satsuma-test.ps1 -ReadyFlipped prints the lids full shut, the hold's lines, the wheels it
+// couldn't fit and the tyres, and fails the run when the hold let go mid-build (the build stopped stepping or ended with the car still held), it ended under 0.95 up, a wheel stayed off, the oil
 // filter didn't screw in or a part's joint broke after ready started. A part moved out of a place is printed, not failed.
 // Needs a fresh session (the Satsuma stays built); about 15 min, most of it the build.
 {

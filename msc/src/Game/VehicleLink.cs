@@ -161,6 +161,7 @@ namespace PerkeleRim.Game
             placedGeneration = 0;
             held = false;
             heldHung.Clear();
+            released.Clear();
             float rest;
             Ground = ColliderBelow(car, out rest);
             clearance = Ground != null ? Mathf.Clamp(rest + RestMargin, ParkClearance, 3f) : ParkClearance;
@@ -1117,8 +1118,109 @@ namespace PerkeleRim.Game
             RestoreEngine(b);
         }
 
-        // Its body held still by something other than this link (a stand, a build's jack): not this link's own hold.
-        public bool HeldByOther => body != null && body.isKinematic && !held;
+        // Its body held still by something other than this link (a stand, a build's hold): not this link's own hold.
+        public bool HeldByOther => body != null && (HeldByBuild != null && HeldByBuild() || body.isKinematic && !held);
+
+        // A scripted build holds the car (SatsumaParts.Holding): this link's own hold and its rescue of a sunk car stay out.
+        public Func<bool> HeldByBuild;
+        bool islandWants;  // the island hold's last say (IslandHold.Hold), for KeepHeld
+
+        // The build takes the car: this link's own hold (the island not all there) let go of, what hangs on it by a joint
+        // freed at rest (the build moves the car itself and puts parts on). What lies on it loose (the battery in its tray
+        // without its joint, a part in the trunk) stays held still until the island is all there or the build lets go
+        // (Hold, KeepHeld): freed with the island not all there it fell through the floor. True when it held the car.
+        public bool YieldHold()
+        {
+            if (body == null || !held) return false;
+            held = false;
+            int freed = 0;
+            heldHung.RemoveAll(b =>
+            {
+                if (b == null || !b.isKinematic || OnPlayer(b.transform)) return true;
+                if (b.GetComponent<Joint>() == null) return false;  // loose: kept
+                b.isKinematic = false;
+                b.velocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+                freed++;
+                return true;
+            });
+            heldVelocity = heldAngular = Vector3.zero;
+            log($"vehicle: the {driverName} handed over to a build's hold{(freed > 0 || heldHung.Count > 0 ? $", {freed} bodies on joints freed, {heldHung.Count} lying loose on it held still" : "")}");
+            return true;
+        }
+
+        // A body this link holds still taken by the build (it puts it on the car): out of the list, so nothing here frees
+        // it later. True when it was held here.
+        public bool Release(Rigidbody b)
+        {
+            if (b == null) return false;
+            if (released.Count >= 64)  // bodies KeepLoose didn't meet again (destroyed, gone off the car)
+                foreach (var old in new List<Rigidbody>(released.Keys))
+                    if (old == null || Time.time - released[old] >= ReleasedSeconds) released.Remove(old);
+            released[b] = Time.time;
+            return heldHung.Remove(b);
+        }
+
+        // When each body was taken by the build (Release): KeepLoose leaves it half a second, as it goes into its place
+        // (its joint still coming, or MSC's hand letting go of it). Held still then, it froze in mid-air off the car. By
+        // time, not frames: KeepLoose looks only every GroundCheckEvery, so ten frames were often gone before it looked.
+        readonly Dictionary<Rigidbody, float> released = new Dictionary<Rigidbody, float>();
+        const float ReleasedSeconds = 0.5f;
+
+        bool JustReleased(Rigidbody b)
+        {
+            float at;
+            if (!released.TryGetValue(b, out at)) return false;
+            if (Time.time - at < ReleasedSeconds) return true;
+            released.Remove(b);
+            return false;
+        }
+
+        // While a build holds the car (or its stand): what lies on it loose (no joint) held still too, unless the player
+        // has it. Logged when it adds some.
+        void KeepLoose(string why)
+        {
+            int added = 0;
+            foreach (var b in car.GetComponentsInChildren<Rigidbody>())
+            {
+                if (b == body || b.isKinematic || b.GetComponent<Joint>() != null || OnPlayer(b.transform) || heldHung.Contains(b) || JustReleased(b)) continue;
+                b.isKinematic = true;
+                heldHung.Add(b);
+                added++;
+            }
+            if (added > 0) log($"vehicle: {why ?? "no ground under the " + driverName}, the build holding it: {added} bodies lying loose on it held still");
+        }
+
+        // The loose bodies held still while a build held the car freed at rest (the island all there again, the build let go).
+        void FreeLoose()
+        {
+            if (heldHung.Count == 0) return;
+            int freed = 0;
+            foreach (var b in heldHung)
+            {
+                if (b == null || !b.isKinematic || OnPlayer(b.transform)) continue;
+                b.isKinematic = false;
+                b.velocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+                freed++;
+            }
+            heldHung.Clear();
+            if (freed > 0) log($"vehicle: ground under the {driverName}, {freed} bodies lying loose on it let go");
+        }
+
+        // The build lets go of the car: kept held (this link's own hold, at rest, what hangs on it held still too) when the
+        // island still isn't all there under it, or it was put away far below the island meanwhile.
+        public bool KeepHeld()
+        {
+            if (body == null) return false;
+            if (!(islandWants || away)) { FreeLoose(); return false; }
+            held = false;
+            body.isKinematic = false;  // the build's hold had it: Hold takes over only a body nobody else holds
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            Hold(true, $"the {driverName} let go of by a build {(away ? "while put away" : "with the island not all there")}");
+            return held;
+        }
 
         // True when moving the vehicle also moves the player (sitting in it, parented to it).
         public bool Carries(Transform player) => car != null && PlayerDriving && player.IsChildOf(car);
@@ -1346,6 +1448,7 @@ namespace PerkeleRim.Game
                 // Held while the island isn't all there under it: no ground under its middle, or a chunk around it still
                 // to come or dropped (IslandHold).
                 bool hold = IslandHold.Hold(driven, ground.HasValue, ground.HasValue && ChunksAround());
+                islandWants = hold;
                 if (hold && ground.HasValue)
                 {
                     if (held && !waitLogged) log($"vehicle: ground under the middle of the {driverName}, holding it until the island all around it has come");
@@ -1355,9 +1458,9 @@ namespace PerkeleRim.Game
                 Hold(hold, ground.HasValue ? $"the island not all there around the {driverName}" : null);
                 if (ground.HasValue)
                 {
-                    // Never while something else holds it kinematic (a build's jack, the bay's stand): it can't sink then,
+                    // Never while something else holds it kinematic (a build's hold, the bay's stand): it can't sink then,
                     // and a Satsuma stood upright from its roof over the bay's pit was put back on top again and again
-                    // against the jack moving it, which broke its doors off.
+                    // against the build moving it, which broke its doors off.
                     if (ground.Value.y - car.position.y > FellThroughDepth) { if (!HeldByOther) PutBackAfterSinking(ground.Value); }
                     else RememberStood(ground.Value);
                 }
@@ -1494,7 +1597,7 @@ namespace PerkeleRim.Game
         // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a
         // part on a joint, and one MSC left lying on the car without its joint (the battery in its tray after its Remove
         // part), which held loose fell through the cleared island while the car waited, and was carried to the new spot
-        // metres below the car. Not a car something else holds still (satsuma full's jack): letting go of that one
+        // metres below the car. Not a car something else holds still (a build's hold): letting go of that one
         // dropped the car off the jack.
         readonly List<Rigidbody> heldHung = new List<Rigidbody>();
 
@@ -1507,7 +1610,16 @@ namespace PerkeleRim.Game
 
         void Hold(bool hold, string why = null)
         {
-            if (body == null || hold == held) return;
+            if (body == null) return;
+            if (HeldByBuild != null && HeldByBuild())
+            {
+                // The build's hold (or its stand) has the car (YieldHold, KeepHeld): only what lies on it loose is this
+                // link's, held still while the island isn't all there or it is put away (PutAway, Stash).
+                if (hold) KeepLoose(why);
+                else if (!away) FreeLoose();
+                return;
+            }
+            if (hold == held) return;
             if (hold && body.isKinematic) return;  // someone else's hold; theirs to let go
             held = hold;
             Moves++;
@@ -1516,7 +1628,8 @@ namespace PerkeleRim.Game
                 heldVelocity = body.velocity;
                 heldAngular = body.angularVelocity;
                 body.isKinematic = true;
-                heldHung.Clear();
+                // Added to what is held still already (the loose bodies kept while a build held the car, KeepLoose).
+                heldHung.RemoveAll(b => b == null || !b.isKinematic);
                 foreach (var b in car.GetComponentsInChildren<Rigidbody>())
                 {
                     if (b == body || b.isKinematic || OnPlayer(b.transform)) continue;  // not the player sat in it, nor what he holds

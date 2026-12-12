@@ -138,6 +138,7 @@ namespace PerkeleRim.Game
         readonly JointBrace<Joint> brace = new JointBrace<Joint>();
         readonly System.Collections.Generic.List<Joint> braceKeep = new System.Collections.Generic.List<Joint>();
         int braceLogs;
+        int fitBraceLogs;
         int touchLogs;
         float nextTouchLog;
         TouchProbe touches;
@@ -779,9 +780,10 @@ namespace PerkeleRim.Game
         // with nothing hitting it and fell through the floor; a door with its bolts out swung off its bolts' reach). Each
         // of those joints MSC can break is held unbreakable for JointBrace.Seconds of physics time from the last batch,
         // then breaks as before (KeepBrace). Not a tow or the world (another body), nor the player's own.
-        void Brace(string why)
+        // Returns how many joints it braced when it starts a brace, else 0. quiet: not logged here (BraceFor's own cap).
+        int Brace(string why, bool quiet = false)
         {
-            if (car == null) return;
+            if (car == null) return 0;
             int n = 0;
             bool started = !brace.Active;  // logged as it starts, not for each chunk built while it lasts
             float now = Time.fixedTime;
@@ -802,11 +804,31 @@ namespace PerkeleRim.Game
                 joint.breakTorque = torque;
                 n++;
             }
-            if (n > 0 && started && braceLogs < 40)
+            if (n > 0 && started && !quiet && braceLogs < 40)
             {
                 braceLogs++;
                 log($"vehicle tune: {name} {why}: {n} joints of its parts held unbreakable for {JointBrace<Joint>.Seconds:0.0} s while its colliders are filtered again");
             }
+            return started ? n : 0;
+        }
+
+        // A Physics.IgnoreCollision batch someone else runs on a vehicle's colliders (SatsumaParts fitting a part: the part
+        // ignores the car while held at its place, then meets it again): the same brace, for the vehicle whose root that is.
+        // A build braces for every part it fits: logged 5 times per vehicle, so the island's braces keep their own log.
+        public static void BraceFor(Transform car, string why)
+        {
+            if (car == null) return;
+            foreach (var tune in all)
+                if (tune.car == car)
+                {
+                    int n = tune.Brace(why, true);
+                    if (n > 0 && tune.fitBraceLogs < 5)
+                    {
+                        tune.fitBraceLogs++;
+                        tune.log($"vehicle tune: {tune.name} {why}: {n} joints of its parts held unbreakable for {JointBrace<Joint>.Seconds:0.0} s while its colliders are filtered again");
+                    }
+                    return;
+                }
         }
 
         // A joint braced on any vehicle, handed over to SatsumaHold (holding it from now on, or settling its car): what it
