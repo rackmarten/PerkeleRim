@@ -1264,6 +1264,11 @@ namespace PerkeleRim.Game
                         waits = "every wheel's brake on and bolted, to fit the four on one lift";
                         wheelsWaited = true;
                     }
+                    if (waits == null && !wheelsAnyway && Array.IndexOf(OffTheGround, fsm.name) >= 0 && OnItsBelly(places))
+                    {
+                        waits = "the car on its wheels or the jack (lying on its belly, it reaches the ground)";
+                        wheelsWaited = true;
+                    }
                     if (waits != null) { build.Tried(id, SatsumaBuild.Outcome.Waiting, waits); continue; }
                     if (wheel && jack == null) foreach (var step in JackUp()) yield return step;
                     if (fsm.name == CamshaftChainPlace && !CamshaftTimed(fsm)) foreach (var step in TimeCamshaft(fsm)) yield return step;
@@ -1779,14 +1784,15 @@ namespace PerkeleRim.Game
             return false;
         }
 
-        // A part's colliders' world bounds, in its own frame (at its pose then).
-        static Bounds LocalBox(Transform part)
+        // A part's colliders' world bounds, in its own frame (at its pose then). With `own`, only the colliders on that body
+        // (the car's own and its bolted parts', never a loose part still under it or one hanging on a joint).
+        static Bounds LocalBox(Transform part, Rigidbody own = null)
         {
             var box = new Bounds();
             bool any = false;
             foreach (var c in part.GetComponentsInChildren<Collider>())
             {
-                if (c == null || !c.enabled || c.isTrigger) continue;
+                if (c == null || !c.enabled || c.isTrigger || (own != null && c.attachedRigidbody != own)) continue;
                 var b = c.bounds;
                 for (int i = 0; i < 8; i++)
                 {
@@ -1896,8 +1902,10 @@ namespace PerkeleRim.Game
                 // The ground where its wheels will stand (over the bay's pit the ray from its middle finds the pit's floor),
                 // and never its belly below the floor it lay on (BuildGuard.UprightHeight).
                 float wheelGround = WheelGround(fromAt, toTurn, groundY);
-                lying = LowestPoint();
-                float belly = LocalBox(car).min.y;  // as it lies: a first guess, measured again upright
+                // The floor it lay on: its body's own lowest point, or the ground under it if lower (lying on a lid or a
+                // fender hanging on a joint, its own colliders stay a few cm over the floor).
+                lying = Mathf.Min(LowestPoint(), groundY);
+                float belly = LocalBox(car, body).min.y;  // as it lies: a first guess, measured again upright
                 toAt = new Vector3(fromAt.x, BuildGuard.UprightHeight(wheelGround, LowestHub(), StockTireRadius, lying, belly), fromAt.z);
                 from = new Vector3(toAt.x, BuildGuard.UprightFloor(toAt.y, JackLift, lying, belly), toAt.z);
             }
@@ -1970,13 +1978,16 @@ namespace PerkeleRim.Game
             return best > float.MinValue ? best : fallback;
         }
 
-        // The car's lowest point as it lies: its colliders' lowest world height (the floor it lies on).
+        // The car's lowest point as it lies: the lowest world height of its body's own colliders (the floor it lies on). A
+        // fender broken off and still under the car, or a door lagging on its hinge, would put it on the floor wherever the
+        // car is, and the jack would let go with its tyres in the air.
         float LowestPoint()
         {
             float low = float.MaxValue;
+            var own = car != null ? car.GetComponent<Rigidbody>() : null;
             if (car != null)
                 foreach (var c in car.GetComponentsInChildren<Collider>())
-                    if (c != null && c.enabled && !c.isTrigger) low = Mathf.Min(low, c.bounds.min.y);
+                    if (c != null && c.enabled && !c.isTrigger && (own == null || c.attachedRigidbody == own)) low = Mathf.Min(low, c.bounds.min.y);
             return low < float.MaxValue ? low : car != null ? car.position.y : 0f;
         }
 
@@ -2193,6 +2204,22 @@ namespace PerkeleRim.Game
         // the oil pan under the pistons', the gearbox over the clutch cover plate's six, and the car revved in gear
         // without moving).
         static readonly string[] BoltUpFirst = { "trigger_camshaft gear", "trigger_oilpan", "trigger_gearbox" };
+
+        // Places whose part hangs below the sills at a front wheel arch: on a car lying on its belly without wheels it
+        // reaches into the ground there (the island's ground under the bay), and its joint broke the step it went on (the
+        // left fender three times, the front left mudflap with it). They wait until the car stands on a wheel or is up on
+        // the jack, as a player fits them, unless nothing else is left to do (OnItsBelly).
+        static readonly string[] OffTheGround = { "trigger_fender_left", "trigger_fender_right", "trigger_mudflap_fl", "trigger_mudflap_fr" };
+
+        // The car lying on its belly: no wheel on any of its wheel places, and not held up on the jack.
+        bool OnItsBelly(List<PlayMakerFSM> places)
+        {
+            if (jack != null) return false;
+            foreach (var f in places)
+                if (f != null && f.gameObject.activeInHierarchy && f.name.StartsWith(WheelPlace, StringComparison.Ordinal) && HasItsPart(f))
+                    return false;
+            return true;
+        }
 
         // Parts that must wait for another to go on first, by their database object, with that other's name: a place
         // whose Assembly has db_NotInstalled* variables refuses its part once those are installed (the flywheel once the
