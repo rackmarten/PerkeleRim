@@ -29,7 +29,9 @@
     { "label": "toe off", "cmd": "pr.send", "line": "fsmvar SteeringRod_FL Data Alignment 3" },
     { "cmd": "wait", "seconds": 5 },
 
-    // A piston worn but not damaged, as a car carried over from a played save has it: topped up, one wear line.
+    // A piston worn but not damaged, as a car carried over from a played save has it: topped up. Its one wear line may
+    // already be in the log from the upkeep's first look (a new car's pistons roll 20 to 60); the proof here is
+    // WearPiston1 back at 100 in the MechanicalWear dump at the end.
     { "label": "a worn piston", "cmd": "pr.send", "line": "fsmvar MechanicalWear Data WearPiston1 27" },
     { "cmd": "wait", "seconds": 5 },
 
