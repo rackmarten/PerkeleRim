@@ -32,9 +32,17 @@
     wheels fitted outside a build) into out/<time>-satsuma-stand/, printing and failing as -StrippedFull does, with the
     joints watched from the half build's start, and failing too when the build didn't leave the car on its stand, the
     load didn't put it back up there or the fourth wheel didn't let it down.
+    -StandRestart does the same across an MSC restart: scenarios/satsuma-stand-restart-save.json (the stand build, saved),
+    then both games restarted (skytest session -Restart, a new MSC run), then scenarios/satsuma-stand-restart-load.json
+    (the save loaded, the half build put back onto the car from the save, then the four wheels fitted) into
+    out/<time>-satsuma-stand-restart/, with the first MSC run's log beside it as msc-save.log. Fails as -Stand does, and
+    prints what the vehicle link and the hold did with the Satsuma from the new MSC run's start to the handover.
     -Slope runs scenarios/satsuma-slope.json instead (the car summoned onto the Satsuma's ramp by the garage, stripped,
     then full) into out/<time>-satsuma-slope/, printing and failing as -StrippedFull does, and failing too when the hold
     didn't tilt the car with the ramp.
+    -Seated runs scenarios/load-refits-seated.json instead (stripped and built whole, saved; Kumpo into the
+    driver's seat, the bumper off, the save loaded) into out/<time>-load-refits-seated/, and fails when the load's refit
+    held the car with him in it or didn't say it left the hold out.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
     already falling or turning when the hold caught it).
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
@@ -47,6 +55,8 @@
     scripts/satsuma-test.ps1 -ReadyFlipped
     scripts/satsuma-test.ps1 -StrippedFull
     scripts/satsuma-test.ps1 -Stand
+    scripts/satsuma-test.ps1 -StandRestart
+    scripts/satsuma-test.ps1 -Seated
     scripts/satsuma-test.ps1 -Slope
 #>
 param(
@@ -57,6 +67,8 @@ param(
     [switch] $ReadyFlipped,
     [switch] $StrippedFull,
     [switch] $Stand,
+    [switch] $StandRestart,
+    [switch] $Seated,
     [switch] $Slope,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
@@ -68,12 +80,12 @@ $ErrorActionPreference = 'Stop'
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
 if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
-$holdRun = $StrippedFull -or $Stand -or $Slope  # runs whose start is the build's hold, not ready's
+$holdRun = $StrippedFull -or $Stand -or $StandRestart -or $Slope  # runs whose start is the build's hold, not ready's
 $readyRun = $ReadyDoorOpen -or $ReadyFlipped -or $holdRun
-if ($readyRun -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # half, then ready
-$scenario = if ($Stand) { 'satsuma-stand' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
-$views = if ($HalfMounted -or $readyRun) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
-$file = Join-Path $RepoRoot "scenarios/$scenario.json"
+if (($readyRun -or $Seated) -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # a whole build, then a load
+$scenario = if ($Seated) { 'load-refits-seated' } elseif ($StandRestart) { 'satsuma-stand-restart' } elseif ($Stand) { 'satsuma-stand' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$views = if ($HalfMounted -or $readyRun -or $Seated) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
+$file = Join-Path $RepoRoot "scenarios/$(if ($StandRestart) { 'satsuma-stand-restart-load' } else { $scenario }).json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
 $setSave = $false
@@ -102,6 +114,23 @@ try {
     $ranAt = Get-Date
     $mscLog = Join-Path $msc 'output_log.txt'
     $logFrom = if (Test-Path $mscLog) { @(Get-Content $mscLog).Count } else { 0 }  # a reused session's MSC log has earlier runs in it
+    $saveLines = @()
+    if ($StandRestart) {
+        # The stand build saved, then a new MSC run (both games restarted: skytest restarts them together) for the load.
+        & $skytest run (Join-Path $RepoRoot 'scenarios/satsuma-stand-restart-save.json') -Timeout $TimeoutSeconds
+        $code = $LASTEXITCODE
+        $saveRun = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter '*-satsuma-stand-restart-save' -ErrorAction SilentlyContinue |
+            Where-Object CreationTime -GE $ranAt.AddSeconds(-1) | Sort-Object CreationTime | Select-Object -Last 1
+        $saveLines = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
+        if ($saveRun -and (Test-Path $mscLog)) { Copy-Item -Force $mscLog (Join-Path $saveRun.FullName 'msc.log') }
+        if ($code -ne 0) { throw "the stand save run failed (exit $code): $(if ($saveRun) { $saveRun.FullName })" }
+        Write-Host 'Restarting both games for a new MSC run.'
+        $json = & $skytest session -Restart -Json -WaitForLock $WaitForLock
+        if ($LASTEXITCODE) { $code = $LASTEXITCODE; throw 'the session did not start again' }
+        $session = $json | ConvertFrom-Json
+        $ranAt = Get-Date
+        $logFrom = 0  # a new MSC run: a new log
+    }
     & $skytest run $file -Timeout $TimeoutSeconds
     $code = $LASTEXITCODE
     $run = Get-ChildItem (Join-Path $RepoRoot 'out') -Directory -Filter "*-$scenario" -ErrorAction SilentlyContinue |
@@ -114,6 +143,7 @@ try {
         }
         $log = Join-Path $msc 'output_log.txt'
         if (Test-Path $log) { Copy-Item -Force $log (Join-Path $run.FullName 'msc.log') }
+        if ($saveLines) { $saveLines | Set-Content -Encoding utf8 (Join-Path $run.FullName 'msc-save.log') }
         Get-Content (Join-Path $msc 'output_log.txt') -ErrorAction SilentlyContinue | Select-String 'PerkeleRim: satsuma: ' | Select-Object -Last 30 | ForEach-Object { $_.Line }
         # The joint watch: a fitted part whose joint broke, what hit it, and parts that came off (none in a good build).
         $joints = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
@@ -146,10 +176,20 @@ try {
                     ([double]($Matches[1] -replace ',', '.') -gt 0 -or [double]($Matches[2] -replace ',', '.') -gt 0))
             })
             if (-not ($lines -match 'satsuma: hold: at the end the lowest part')) { $bad += 'the build never said where it left the car (no "satsuma: hold: at the end" line)' }
-            if ($Stand) {
-                if (-not ($lines -match 'satsuma: hold: the build done with [0-3] of 4 wheels on: the car left up on its stand')) { $bad += 'the build didn''t leave the car on its stand (no "left up on its stand" line)' }
+            if ($Stand -or $StandRestart) {
+                if (-not (@($lines) + @($saveLines) -match 'satsuma: hold: the build done with [0-3] of 4 wheels on: the car left up on its stand')) { $bad += 'the build didn''t leave the car on its stand (no "left up on its stand" line)' }
                 if (-not ($lines -match 'satsuma: hold: the car put back up on the stand it was saved on')) { $bad += 'the load didn''t put the car back up on its stand (no "put back up on the stand it was saved on" line)' }
                 if (-not ($lines -match 'satsuma: hold: all four wheels on, off its stand: the car let down onto its 4 wheels')) { $bad += 'the fourth wheel didn''t let the car down off its stand' }
+            }
+            if ($StandRestart) {
+                $newRun = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
+                if (-not ($newRun -match 'PerkeleRim: load: the Satsuma at the save, from another MSC run')) { $bad += 'the load didn''t rebuild the Satsuma from another MSC run (no "from another MSC run" line)' }
+                # From the new MSC run's start to the handover's stand: did the car drop onto its belly meanwhile?
+                $handover = -1
+                for ($i = 0; $i -lt $newRun.Count; $i++) { if ($newRun[$i] -match 'satsuma: hold: the car put back up on the stand it was saved on') { $handover = $i; break } }
+                Write-Host 'The Satsuma from the new MSC run''s start to its stand at the handover:'
+                @($newRun[0..([math]::Max(0, $(if ($handover -ge 0) { $handover } else { $newRun.Count - 1 })))] |
+                    Where-Object { $_ -match 'PerkeleRim: (vehicle: .*(Satsuma|satsuma)|load: |satsuma: hold: )' }) | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" }
             }
             if ($Slope) {
                 $tilt = @($lines | ForEach-Object {
@@ -175,8 +215,30 @@ try {
                 if ($code -eq 0) { $code = 1 }
             }
         }
+        if ($Seated) {
+            # From the bumper coming off (Kumpo in the seat by then) on: the refit leaves the hold out, never takes the car.
+            $after = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
+            $off = -1
+            for ($i = 0; $i -lt $after.Count; $i++) { if ($after[$i] -match 'PerkeleRim: satsuma remove: took off') { $off = $i; break } }
+            $bad = @()
+            if ($off -lt 0) { $bad += 'the bumper never came off (no "satsuma remove: took off" line)' }
+            else {
+                $lines = @($after[$off..($after.Count - 1)] | Where-Object { $_ -match 'PerkeleRim: (satsuma: hold: |satsuma: refit|load: )' })
+                $lines | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }
+                if (-not ($lines -match 'satsuma: hold: Kumpo sits in the car: the build goes on without holding it')) { $bad += 'the refit didn''t say it left the hold out for Kumpo in the car' }
+                $bad += @($lines | Where-Object { $_ -match 'satsuma: hold: the car taken for the build' })
+            }
+            if ($bad) {
+                Write-Host "The seated refit isn't clean:" -ForegroundColor Red
+                $bad | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                if ($code -eq 0) { $code = 1 }
+            }
+        }
         Write-Host "Results and pictures: $($run.FullName)"
     }
+} catch {
+    Write-Host "FAILED: $_" -ForegroundColor Red  # exit with the run's own code (2: a game crashed)
+    if ($code -eq 0) { $code = 1 }
 } finally {
     if (($ours -and -not $Keep) -or $code -eq 2) { & $skytest stop }
     if ($setSave) { Remove-Item Env:PERKELERIM_MSC_SAVE -ErrorAction SilentlyContinue }

@@ -1,0 +1,32 @@
+// The second half of the build's stand across an MSC restart (scripts/satsuma-test.ps1 -StandRestart, after
+// satsuma-stand-restart-save.json and a restart of both games): the save loaded in a new MSC run, so the load puts the
+// car back where it was saved, up on its stand again (SaveSync's Restand), and rebuilds the half build onto it from
+// the save (Rebuild); it stays up there with no wheel on, then the four wheels put on through MSC's own assembly
+// (`fit`) let it down onto them. The script fails the run when the load didn't put it back on its stand or the fourth
+// wheel didn't let it down, and prints what the vehicle link and the hold did with the Satsuma from MSC's start to the
+// handover.
+// About 8 min.
+{
+  "name": "satsuma-stand-restart",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "the stand save loaded in a new MSC run", "cmd": "pr.load", "save": "PerkeleRimStandRestart" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "upright soon after the handover", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "soon after the load", "cmd": "screenshot", "name": "stand-restart-early", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+    { "label": "the rebuild done (107 parts and their bolts from the starter's car: 2 to 3 min; `fit` waits for no build)", "cmd": "wait", "seconds": 200 },
+    { "label": "no wheel on after the rebuild", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == false"] },
+    { "label": "still up on its stand, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "on the stand after the load", "cmd": "screenshot", "name": "stand-restart-after-load", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+
+    { "label": "the four wheels put on", "cmd": "pr.send", "line": "fit TriggerWheelFL_New TriggerWheelFR_New TriggerWheelRL_New TriggerWheelRR_New" },
+    { "cmd": "wait", "seconds": 40 },
+    { "label": "the left front wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true"] },
+    { "label": "the right rear wheel on", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true"] },
+    { "label": "let down onto its wheels, upright", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "on its wheels", "cmd": "screenshot", "name": "stand-restart-set-down", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=10" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
