@@ -292,6 +292,11 @@ namespace PerkeleRim::Pocket
         return Loaded() && Food::Water::Drinkable(a_level, a_onFoot);
     }
 
+    bool SipReady(float a_level, bool a_onFoot)
+    {
+        return Loaded() && Food::Water::CanSip(a_level, a_onFoot, state.sinceSip);
+    }
+
     void Update(RE::PlayerCharacter* a_player, float a_delta)
     {
         if (!Loaded() || !a_player) {

@@ -282,12 +282,12 @@ namespace PerkeleRim::Food
     }
 
     // Drinking water: E with nothing under either crosshair is a sip (kWater), at most one every
-    // kSipSeconds, in water about knee deep or deeper. E is MSC's lean right as well, so pressing it
+    // kSipSeconds, in water from about shin deep. E is MSC's lean right as well, so pressing it
     // leans him over the water whether he stands or crouches: that's how his mouth reaches it. Levels
     // are the fraction of him under water at his feet (GetSubmergeLevel, 0 to 1).
     namespace Water
     {
-        inline constexpr float kSipLevel = 0.2f;     // about knee deep
+        inline constexpr float kSipLevel = 0.2f;     // a fifth of his height, about shin deep (lenient on purpose)
         inline constexpr float kSipSeconds = 1.5f;   // a sip's length: holding or mashing E doesn't drink a lake
 
         // Water he can drink from: thirst doesn't kill him while he stands in it.

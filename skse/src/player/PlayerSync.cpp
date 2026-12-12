@@ -1037,9 +1037,10 @@ namespace PerkeleRim::PlayerSync
             hud.label = partNameLine ? std::string() : state.lookAt;
             hud.partName = partNameLine ? state.lookAt : std::string();
             hud.icon = LookAt::IconFor(state.lookAtFlags);
-            // In water he can drink from, with nothing of MSC's or Skyrim's to use in view, E is a sip: say so.
+            // When E would sip now (as ActivateHook decides it: Drive runs only while owned, and waterLevel is 0
+            // unless valid and on foot), with nothing of MSC's or Skyrim's to use in view: say so.
             if (valid && !seated && !LookAt::Claims(state.lookAt, state.lookAtFlags) &&
-                Pocket::CanDrinkWater(state.waterLevel, true) && !CrosshairTarget()) {
+                Pocket::SipReady(state.waterLevel, true) && !CrosshairTarget()) {
                 hud.label = "drink water";
                 hud.partName.clear();
                 hud.icon = LookAt::Icon::Hand;
@@ -1109,7 +1110,7 @@ namespace PerkeleRim::PlayerSync
         // E is Skyrim's activate and MSC's lean right (and MSC's use key on some things). While MSC's
         // crosshair is on something of its own (its prompt or hand icon is up), E is MSC's alone;
         // otherwise it activates in Skyrim: doors, people, quest items. With nothing under Skyrim's
-        // crosshair either, in water about knee deep or deeper it's a sip (Pocket::SipWater; E's lean
+        // crosshair either, in water from about shin deep it's a sip (Pocket::SipWater; E's lean
         // bends him over the water).
         struct ActivateHook
         {
@@ -1128,6 +1129,7 @@ namespace PerkeleRim::PlayerSync
                 return original(a_handler, a_event);
             }
 
+            // The press only (IsDown: held 0 s), never its key repeats, so a sip or its log line is one a press.
             static bool ActivatePressed(RE::InputEvent* a_event)
             {
                 auto* button = a_event ? a_event->AsButtonEvent() : nullptr;

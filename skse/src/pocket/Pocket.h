@@ -22,13 +22,16 @@ namespace PerkeleRim::Pocket
     void OnChange(RE::PlayerCharacter* a_player, const std::uint8_t* a_data, std::uint32_t a_size);  // PocketChange
 
     // E while MSC has the player and nothing is under either crosshair: a sip of water when Kumpo is
-    // on foot in water about knee deep or deeper; E leans him over it (food.h's Water). True when he
+    // on foot in water from about shin deep; E leans him over it (food.h's Water). True when he
     // drank, and E is used up.
     bool SipWater(float a_level, bool a_onFoot);
 
-    // Kumpo stands in water he could sip from (and the ESP is loaded, so he can): the HUD's
-    // "drink water", and thirst doesn't drain his health in it.
+    // Kumpo stands in water he could sip from (and the ESP is loaded, so he can): thirst doesn't
+    // drain his health in it.
     bool CanDrinkWater(float a_level, bool a_onFoot);
+
+    // E would sip now: CanDrinkWater and the last sip is over (the HUD's "drink water").
+    bool SipReady(float a_level, bool a_onFoot);
 
     // Kumpo's money for the HUD: Skyrim's gold, -1 without the ESP.
     std::int64_t Money(RE::PlayerCharacter* a_player);
