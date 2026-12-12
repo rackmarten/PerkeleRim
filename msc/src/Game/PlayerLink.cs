@@ -726,7 +726,7 @@ namespace PerkeleRim.Game
             // else an item of its own (ItemLink: a bolt on a loose part).
             var boltMesh = playing ? bolt.Mesh() : null;
             satsumaParts.Update(link, playing && satsuma.OnIsland, island.Generation, models, player, boltMesh);
-            upkeep.Update(satsuma.Car);
+            if (playing) upkeep.Update(satsuma.Car);  // not while MSC loads or Skyrim has the player
             if (playing && Driven() == null && cInput.GetKeyDown("Push"))
                 foreach (var v in vehicles) if (v.RightIfRolled(player)) break;
             if (playing && Driven() == null)

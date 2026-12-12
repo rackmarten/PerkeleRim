@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace PerkeleRim
@@ -18,6 +19,11 @@ namespace PerkeleRim
         // A part mended again within this long (seconds) isn't logged again, so one that keeps coming back damaged
         // doesn't fill the log.
         public const float RepeatLog = 60f;
+        // A part damaged again within BackSoon of being mended, TriesBack times running, is left damaged for HoldOff
+        // (one line said), rather than mended every look while MSC breaks it again (an engine kept overheating).
+        public const float BackSoon = 10f;
+        public const int TriesBack = 2;
+        public const float HoldOff = 300f;
 
         // A rim's tyre (its Use :: TireHealth, 0 to 100; the wheel's Condition wears it with slip, and under 1 it
         // goes flat): put back at SatsumaFluids.TyreHealth once it drops under TyreFloor, so the little wear of a
@@ -34,16 +40,9 @@ namespace PerkeleRim
         // wheelset boxes, nor loose aftermarket rims.
         public static bool RimKept(bool onCar, string name) => onCar || SatsumaBay.IsRim(name);
 
-        // The events a rim's Use FSM takes: RESETWHEEL checks its corner and wear again (a flat one comes back
-        // round once its health is up), CHANGETIRE puts a new tyre on it (MSC's tyre change, Use :: Reset).
+        // A fitted rim's Use FSM takes RESETWHEEL, which checks its corner and wear again, as after a refit. The
+        // wheel's Condition FSM (above the rim) lets go of a flat by itself once the rim's TireHealth is over 1.1.
         public const string ResetWheel = "RESETWHEEL";
-        public const string ChangeTire = "CHANGETIRE";
-
-        // The wheel's Condition FSM (on wheelFL..wheelRR, above the rim) sits in this state while its tyre is flat,
-        // and goes back to State 1 by itself once the rim's TireHealth is over 1.1. Still there a look after the
-        // health went back up, the rim gets CHANGETIRE.
-        public const string ConditionFsm = "Condition";
-        public const string FlatState = "Flat friction";
 
         // A part's database entry (Database/DatabaseBody|DatabaseMotor|DatabaseMechanics/<Name> :: Data) and its
         // Damaged bool, cleared the way MSC's own repairs clear it: Damaged set false, then REPAIR sent to the
@@ -53,6 +52,50 @@ namespace PerkeleRim
         public static readonly string[] DatabaseSections = { "DatabaseBody", "DatabaseMotor", "DatabaseMechanics" };
         public const string DataFsm = "Data";
         public const string Repair = "REPAIR";
+
+        // An engine part also wears (CarSimulation/MechanicalWear :: Data, a float Wear<Part> per part, 100 new),
+        // and once worn out MSC damages it again. The parts salesman's repair sets it to a fresh value before it
+        // clears Damaged; the upkeep puts it back at FreshWear, as Fleetari's work leaves a part.
+        public const string WearDatabase = "CarSimulation/MechanicalWear";
+        public const float FreshWear = 100f;
+
+        // The wear float of a database entry, among MechanicalWear's floats: Wear<Part> (case aside: RockerShaft is
+        // WearRockershaft), the clutch plate's WearClutch. Null: the part doesn't wear.
+        public static string WearVariable(string part, IEnumerable<string> floats)
+        {
+            if (string.IsNullOrEmpty(part)) return null;
+            string wanted = part == "ClutchPlate" ? "WearClutch" : "Wear" + part;
+            foreach (var f in floats)
+                if (string.Equals(f, wanted, StringComparison.OrdinalIgnoreCase)) return f;
+            return null;
+        }
+
+        // What the upkeep does with one part on a look, its Mend holding what happened before.
+        public enum MendStep { Leave, Mend, MendAndLog, GiveUp }
+
+        public sealed class Mend
+        {
+            public float Last = float.MinValue;    // when it was last mended
+            public float Logged = float.MinValue;  // when its last line was logged
+            public float Hold = float.MinValue;    // left damaged until then
+            public int Back;                       // times running it came back damaged within BackSoon
+        }
+
+        public static MendStep OnLook(Mend m, bool damaged, float now)
+        {
+            if (!damaged || now < m.Hold) return MendStep.Leave;
+            m.Back = now - m.Last <= BackSoon ? m.Back + 1 : 0;
+            if (m.Back >= TriesBack)
+            {
+                m.Back = 0;
+                m.Hold = now + HoldOff;
+                return MendStep.GiveUp;
+            }
+            m.Last = now;
+            if (now - m.Logged < RepeatLog) return MendStep.Mend;
+            m.Logged = now;
+            return MendStep.MendAndLog;
+        }
 
         // A front wheel's toe (its steering rod's database Alignment, in degrees) put back at 0 once it is off by
         // more than this; Fleetari's ToeAdjust leaves 0.
@@ -66,8 +109,10 @@ namespace PerkeleRim
 
         public static string ToeLine(string wheel, float was) => $"satsuma upkeep: {wheel} toe {N(was)} -> 0";
 
-        public static string DamageLine(string part) => $"satsuma upkeep: {part} damage cleared";
+        public static string DamageLine(string part, float? wear = null) =>
+            $"satsuma upkeep: {part} damage cleared" + (wear.HasValue ? $", wear {N(wear.Value)} -> {N(FreshWear)}" : "");
 
-        public static string RefitLine(string corner) => $"satsuma upkeep: {corner} still flat, tyre changed";
+        public static string GiveUpLine(string part) =>
+            $"satsuma upkeep: {part} damaged again straight after mending, left for {N(HoldOff / 60f)} min";
     }
 }

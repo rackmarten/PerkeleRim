@@ -1,10 +1,12 @@
 // The Satsuma doesn't wear out (msc/src/Game/SatsumaUpkeep.cs, msc/src/Link/SatsumaWear.cs): over its pit after the
 // handover, built ready, then worn the way a crash wears it through MSC's own FSM variables (the spike's fsmvar), and
 // put back within a few seconds with no refit. Every stock rim's tyre to 0 (flat), the front left toe to 3 degrees, the
-// head gasket and the block damaged (the coolant leaks through them; the radiator's own Damaged isn't read by MSC's
-// cooling). MSC's log has the "satsuma upkeep:" lines; the coolant before and after a minute is in the two dumps of
+// head gasket worn out and damaged and the block damaged (the coolant leaks through them; the radiator's own Damaged
+// isn't read by MSC's cooling). MSC's log has the "satsuma upkeep:" lines: each part's once, the head gasket's with its
+// wear put back, and no "damaged again" line. The coolant before and after a minute is in the two dumps of
 // DatabaseMechanics/Radiator (PerkeleRim_fsm_GAME_detail.txt in MSC's folder, the second one written over the first:
-// copy it out between them, or read the Water line in each). Needs a fresh session.
+// copy it out between them, or read the Water line in each); the second also has MechanicalWear, its WearHeadgasket
+// back at 100. Needs a fresh session.
 {
   "name": "satsuma-upkeep",
   "steps": [
@@ -27,12 +29,13 @@
     { "label": "toe off", "cmd": "pr.send", "line": "fsmvar SteeringRod_FL Data Alignment 3" },
     { "cmd": "wait", "seconds": 5 },
 
-    // The head gasket and the block damaged, as a crash or an overheat leaves them leaking coolant.
+    // The head gasket worn out and damaged, and the block damaged, as an overheat leaves them leaking coolant.
     { "cmd": "pr.send", "line": "dump DatabaseMechanics/Radiator Car/Cooling" },
+    { "label": "the head gasket worn out", "cmd": "pr.send", "line": "fsmvar MechanicalWear Data WearHeadgasket 0" },
     { "label": "the head gasket damaged", "cmd": "pr.send", "line": "fsmvar Headgasket Data Damaged true" },
     { "label": "the block damaged", "cmd": "pr.send", "line": "fsmvar Block Data Damaged true" },
     { "cmd": "wait", "seconds": 60 },
-    { "cmd": "pr.send", "line": "dump DatabaseMechanics/Radiator Car/Cooling" },
+    { "cmd": "pr.send", "line": "dump DatabaseMechanics/Radiator Car/Cooling MechanicalWear" },
     { "cmd": "wait", "seconds": 3 },
     { "cmd": "scene", "presets": "restore" }
   ]
