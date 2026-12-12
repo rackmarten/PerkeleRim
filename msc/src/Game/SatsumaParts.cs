@@ -1467,6 +1467,49 @@ namespace PerkeleRim.Game
         // is another matter. done[0]: the block's database entry says bolted.
         IEnumerable EngineIn(Predicate<Vector3> own, int[] result)
         {
+            var held = new BlockHeld { Car = car, Released = Released };
+            try { foreach (var step in EngineInSteps(own, result, held)) yield return step; }
+            finally { held.Undo(); }
+        }
+
+        // What a line-up changed on the block that must go back however it ends (a build stopped mid-turn disposes it
+        // here): its colliders on, and a block not hung on the car back as it lay (one taken out switched off goes back
+        // under its old parent, switched off again); one hung on the car gets its own body back (Released).
+        sealed class BlockHeld
+        {
+            public Transform Car, Block, Parent, Lost, LostParent;
+            public bool LostOn = true, Kinematic;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Rigidbody Body;
+            public readonly List<Collider> Colliders = new List<Collider>();
+            public Action<Transform, Rigidbody, bool> Released;
+            bool done;
+
+            // True: the block hangs on the car.
+            public bool Undo()
+            {
+                var b = Block != null ? Block : Lost;
+                bool hung = b != null && Car != null && b.IsChildOf(Car);
+                if (done) return hung;
+                done = true;
+                foreach (var c in Colliders) if (c != null) c.enabled = true;
+                if (hung && Block != null) Released?.Invoke(Block, Body, Kinematic);
+                if (b == null || hung) return hung;
+                b.SetParent(b == Lost ? LostParent : Parent, true);
+                if (Block != null)
+                {
+                    Block.position = Position;
+                    Block.rotation = Rotation;
+                    if (Body != null) Body.isKinematic = Kinematic;
+                }
+                if (b == Lost && !LostOn) b.gameObject.SetActive(false);
+                return false;
+            }
+        }
+
+        IEnumerable EngineInSteps(Predicate<Vector3> own, int[] result, BlockHeld held)
+        {
             result[0] = result[1] = 0;
             Doing("lining the engine up on its mounts");
             var mounts = new List<PlayMakerFSM>();
@@ -1486,27 +1529,43 @@ namespace PerkeleRim.Game
             }
             // The block on the car but switched off: an older restore took the sub frame off with the block in it (MSC
             // still has it fitted), and the sub frame went on again without it. Taken out where it is and switched on, it
-            // goes in as a loose one would; put back as it was, switched off on the car, if it doesn't.
-            Transform lost = null, lostParent = null;
-            bool lostOn = true;
+            // goes in as a loose one would; put back as it was, switched off on the car, if it doesn't. The log says which
+            // of it was off (itself, or a part above it) and why one is left there, for a playtest to tell which case it was.
             if (points[0].IsChildOf(car))
             {
                 var fitted = points[0];
                 while (fitted != null && fitted != car && fitted.name != EngineBlock) fitted = fitted.parent;
                 if (fitted == null || fitted == car || fitted.gameObject.activeInHierarchy) { result[0] = 1; yield break; }  // the block is in already
                 engineTries++;
-                var where = $"{fitted.name} switched off on the car under {ModelSender.PathBelow(car, fitted.parent)} ({(fitted.gameObject.activeSelf ? "its parents off" : "itself off")})";
-                if (LooseBody(fitted) != fitted || !own(fitted.position))
+                var off = new List<string>();
+                if (!fitted.gameObject.activeSelf) off.Add("itself off");
+                for (var a = fitted.parent; a != null && a != car; a = a.parent)
+                    if (!a.gameObject.activeSelf) { off.Add($"{a.name} above it off"); break; }
+                if (off.Count == 0) off.Add("the car's own part above it off");
+                var where = $"{fitted.name} switched off on the car under {ModelSender.PathBelow(car, fitted.parent)} ({string.Join(", ", off.ToArray())})";
+                bool tagged = fitted.CompareTag("PART"), hasBody = fitted.GetComponent<Rigidbody>() != null;
+                if (!tagged || !hasBody || !own(fitted.position))
                 {
-                    log($"satsuma: full: engine: {where}: left there ({(LooseBody(fitted) != fitted ? "no body of its own, or not tagged a part" : "not the player's")})");
+                    log($"satsuma: full: engine: {where}: left there ({(!tagged ? "tagged " + fitted.tag + ", not a part" : !hasBody ? "no body of its own" : "not the player's")})");
                     yield break;
                 }
-                log($"satsuma: full: engine: {where}: taken out and switched on to go in again");
-                lost = fitted;
-                lostParent = fitted.parent;
-                lostOn = fitted.gameObject.activeSelf;
-                lost.SetParent(null, true);
-                lost.gameObject.SetActive(true);  // held still below before a physics step drops it
+                // Its joint to the car (a fitted block hangs on one) stays on it switched off: switched on again out of
+                // the car it would tie the car to the block held still below, and a second one MSC adds as it hangs it
+                // again would leave Released reading the stale one. Gone before it is switched on.
+                int joints = 0, stale = 0;
+                foreach (var j in fitted.GetComponents<Joint>())
+                {
+                    joints++;
+                    if (j.connectedBody != null && j.connectedBody.transform.IsChildOf(fitted)) continue;
+                    UnityEngine.Object.DestroyImmediate(j);
+                    stale++;
+                }
+                log($"satsuma: full: engine: {where}: taken out and switched on to go in again ({joints} joints on it, {stale} to the car or the world taken off)");
+                held.Lost = fitted;
+                held.LostParent = fitted.parent;
+                held.LostOn = fitted.gameObject.activeSelf;
+                fitted.SetParent(null, true);
+                fitted.gameObject.SetActive(true);  // held still below before a physics step drops it
             }
             else engineTries++;
             var block = LooseBody(points[0]);
@@ -1516,15 +1575,16 @@ namespace PerkeleRim.Game
                 yield break;
             }
             // Held still with its colliders off while it moves (a solid block put into the bay shoves the body), and put
-            // back as it lay if it doesn't end up hung on the car.
-            var parent = block.parent;
-            var position = block.position;
-            var rotation = block.rotation;
+            // back as it lay if it doesn't end up hung on the car (BlockHeld).
+            held.Block = block;
+            held.Parent = block.parent;
+            held.Position = block.position;
+            held.Rotation = block.rotation;
             var body = block.GetComponent<Rigidbody>();
-            bool kinematic = body != null && body.isKinematic;
-            var colliders = new List<Collider>();
+            held.Body = body;
+            held.Kinematic = body != null && body.isKinematic;
             foreach (var c in block.GetComponentsInChildren<Collider>())
-                if (c.enabled && !c.isTrigger) { c.enabled = false; colliders.Add(c); }
+                if (c.enabled && !c.isTrigger) { c.enabled = false; held.Colliders.Add(c); }
             if (body != null) { body.isKinematic = true; body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
             // A frame on each set of three points: origin the first, forward to the second, up off the plane of the three.
             Quaternion Frame(Vector3 a, Vector3 b, Vector3 c) => Quaternion.LookRotation(b - a, Vector3.Cross(b - a, c - a));
@@ -1546,27 +1606,18 @@ namespace PerkeleRim.Game
             var counts = new int[2];
             foreach (var step in Turn(bolts, "TIGHTEN", counts)) yield return step;
             result[1] = counts[0];
-            bool hung = block != null && car != null && block.IsChildOf(car);
-            foreach (var c in colliders) if (c != null) c.enabled = true;
             // Hung on the car, it gets its own body back as MSC's hoist leaves it: held kinematic in the dynamic car, it
             // shoved what sits beside it hard enough to break the battery's joint (1.1e9).
-            if (hung) Released(block, body, kinematic);
-            if (block != null && !hung)
-            {
-                block.SetParent(lost == block ? lostParent : parent, true);
-                block.position = position;
-                block.rotation = rotation;
-                if (body != null) body.isKinematic = kinematic;
-                if (lost == block && !lostOn) block.gameObject.SetActive(false);
-            }
+            bool hung = held.Undo();
+            bool lost = held.Lost != null && held.Lost == block;
             result[0] = hung ? 1 : 0;
             var dbBlock = mounts[0] != null ? mounts[0].FsmVariables.FindFsmGameObject("db_Block") : null;
             var data = dbBlock != null && dbBlock.Value != null ? Fsm(dbBlock.Value.transform, "Data") : null;
             var bolted = data != null ? data.FsmVariables.FindFsmBool("Bolted") : null;
             var installed = data != null ? data.FsmVariables.FindFsmBool("Installed") : null;
             log($"satsuma: full: engine (t={Time.realtimeSinceStartup:0.0}): mounts {string.Join(", ", states.ToArray())}; {counts[0]} of {bolts.Count} mount bolts tightened; block " +
-                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : lost == block ? "not hung on the car: put back switched off where it was" : "not hung on the car: put back where it lay")}, " +
-                $"its joint {(block != null && block.GetComponent<Joint>() != null ? "there" : "none")}, its body {(body == null ? "none" : body.isKinematic ? "kinematic" : "dynamic")}");
+                $"installed {(installed != null && installed.Value)}, bolted {(bolted != null && bolted.Value)}, {(hung ? "hung on the car under " + block.parent.name : lost ? "not hung on the car: put back switched off where it was" : "not hung on the car: put back where it lay")}, " +
+                $"{(block != null ? block.GetComponents<Joint>().Length : 0)} joints on it, its body {(body == null ? "none" : body.isKinematic ? "kinematic" : "dynamic")}");
         }
 
         // The loose part a point belongs to: the nearest object at or above it tagged PART with a body (the loose block).
@@ -3460,7 +3511,10 @@ namespace PerkeleRim.Game
         }
 
         // Spike command "satsuma bare": takes every part with a Removal FSM off as MSC's Remove part state
-        // does (the copy switched off and the loose part back, or the part unhung), deepest first.
+        // does (the copy switched off and the loose part back, or the part unhung), deepest first. Unlike a restore
+        // (SatsumaPlan.Removal's anchors) it takes the sub frame off with the block in it too: a bare car is the point,
+        // and the next `full` puts the sub frame on again (its copy switched on, the block with it, or EngineIn takes the
+        // block out and lines it up again).
         public IEnumerator Strip() => Building(StripSteps());
 
         IEnumerator StripSteps()

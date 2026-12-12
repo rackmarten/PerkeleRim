@@ -139,6 +139,8 @@ namespace PerkeleRim.Game
         readonly System.Collections.Generic.List<Joint> braceKeep = new System.Collections.Generic.List<Joint>();
         int braceLogs;
         int fitBraceLogs;
+        // The brace now running was logged as it started: its end is logged too (a fit's brace past BraceFor's 5 isn't).
+        bool braceLogged;
         int touchLogs;
         float nextTouchLog;
         TouchProbe touches;
@@ -804,9 +806,11 @@ namespace PerkeleRim.Game
                 joint.breakTorque = torque;
                 n++;
             }
+            if (started) braceLogged = false;
             if (n > 0 && started && !quiet && braceLogs < 40)
             {
                 braceLogs++;
+                braceLogged = true;
                 log($"vehicle tune: {name} {why}: {n} joints of its parts held unbreakable for {JointBrace<Joint>.Seconds:0.0} s while its colliders are filtered again");
             }
             return started ? n : 0;
@@ -825,6 +829,7 @@ namespace PerkeleRim.Game
                     if (n > 0 && tune.fitBraceLogs < 5)
                     {
                         tune.fitBraceLogs++;
+                        tune.braceLogged = true;
                         tune.log($"vehicle tune: {tune.name} {why}: {n} joints of its parts held unbreakable for {JointBrace<Joint>.Seconds:0.0} s while its colliders are filtered again");
                     }
                     return;
@@ -865,7 +870,8 @@ namespace PerkeleRim.Game
             });
             if (n > 0)
             {
-                if (braceLogs < 40) log($"vehicle tune: {name} {n} joints of its parts break as before again");
+                if (braceLogged) log($"vehicle tune: {name} {n} joints of its parts break as before again");
+                braceLogged = false;
                 return;
             }
             if (brace.Active)
