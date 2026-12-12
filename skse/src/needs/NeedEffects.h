@@ -3,7 +3,8 @@
 #include <array>
 
 // What MSC's needs do to Kumpo in Skyrim while MSC has the player, by protocol/cpp/needs.h:
-// starving or dehydrated drains health (Death::Starve, which can kill), fatigue casts PerkeleRim.esp's
+// starving or dehydrated drains health (Death::Starve, which can kill; thirst not while he stands in
+// water he could drink from, food.h's Water::Drinkable), fatigue casts PerkeleRim.esp's
 // Tired (slower stamina regen), dirt raises Skyrim's barter factor (fBarterMin, fBarterMax), and the
 // hands shake the longer Kumpo has been dry (Hud::ShakeHands), with his last drink kept in the
 // cosave. Stress makes punches harder in Combat::OnPunch and a full bladder slows MSC's walk
@@ -13,7 +14,8 @@ namespace PerkeleRim::NeedEffects
     void OnDataLoaded();
 
     // Every frame MSC has the player: its needs (PlayerState.needs, kNeed* order), null when it sent none.
-    void Update(RE::PlayerCharacter* a_player, const std::array<float, 7>* a_needs, float a_delta);
+    // a_drinkableWater: he stands in water he could drink from, so thirst doesn't drain health.
+    void Update(RE::PlayerCharacter* a_player, const std::array<float, 7>* a_needs, bool a_drinkableWater, float a_delta);
 
     // Skyrim has the player back: everything off, prices back to Skyrim's.
     void Stop();

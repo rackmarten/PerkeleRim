@@ -811,6 +811,13 @@ namespace PerkeleRim::PlayerSync
             }
         }
 
+        // Something Skyrim's E would activate is under its crosshair.
+        bool CrosshairTarget()
+        {
+            auto* pick = RE::CrosshairPickData::GetSingleton();
+            return pick && static_cast<bool>(pick->GetActiveTarget());
+        }
+
         void Drive(RE::PlayerCharacter* a_player, float a_delta)
         {
             auto& link = LinkService::Get();
@@ -1012,7 +1019,7 @@ namespace PerkeleRim::PlayerSync
             HeldDrinkView::Update(a_player, posed && !chase, a_delta);
             Combat::Disarm(a_player);
             Combat::Drunk(a_player, state.hasNeeds ? state.needs[Protocol::kNeedDrunk] : 0.0f, a_delta);
-            NeedEffects::Update(a_player, state.hasNeeds ? &state.needs : nullptr, a_delta);
+            NeedEffects::Update(a_player, state.hasNeeds ? &state.needs : nullptr, Pocket::CanDrinkWater(state.waterLevel, valid && !seated), a_delta);
             Combat::Guard(a_player, valid && !seated && !menu && (pose.flags & Protocol::kPlayerBlocking) != 0, !menu);
             Combat::Shouts(a_player);
             Sprint(a_player, valid ? &pose : nullptr, seated, menu, a_delta);
@@ -1030,6 +1037,13 @@ namespace PerkeleRim::PlayerSync
             hud.label = partNameLine ? std::string() : state.lookAt;
             hud.partName = partNameLine ? state.lookAt : std::string();
             hud.icon = LookAt::IconFor(state.lookAtFlags);
+            // In water he can drink from, with nothing of MSC's or Skyrim's to use in view, E is a sip: say so.
+            if (valid && !seated && !LookAt::Claims(state.lookAt, state.lookAtFlags) &&
+                Pocket::CanDrinkWater(state.waterLevel, true) && !CrosshairTarget()) {
+                hud.label = "drink water";
+                hud.partName.clear();
+                hud.icon = LookAt::Icon::Hand;
+            }
             hud.subtitle = !state.subtitle.empty()        ? state.subtitle :
                            !Intro::Caption().empty() ? std::string(Intro::Caption()) :  // the shack's wake-up caption carries over the handover
                                                        Teimo::CurrentCaption();
@@ -1095,7 +1109,8 @@ namespace PerkeleRim::PlayerSync
         // E is Skyrim's activate and MSC's lean right (and MSC's use key on some things). While MSC's
         // crosshair is on something of its own (its prompt or hand icon is up), E is MSC's alone;
         // otherwise it activates in Skyrim: doors, people, quest items. With nothing under Skyrim's
-        // crosshair either, crouched in water it's a sip (Pocket::SipWater).
+        // crosshair either, in water about knee deep or deeper it's a sip (Pocket::SipWater; E's lean
+        // bends him over the water).
         struct ActivateHook
         {
             static bool thunk(RE::ActivateHandler* a_handler, RE::InputEvent* a_event)
@@ -1103,9 +1118,12 @@ namespace PerkeleRim::PlayerSync
                 if (state.owned && LookAt::Claims(state.lookAt, state.lookAtFlags)) {
                     return false;
                 }
-                if (state.owned && ActivatePressed(a_event) && !CrosshairTarget() &&
-                    Pocket::SipWater(state.waterLevel, state.sneak, !state.seated)) {
-                    return false;
+                if (state.owned && ActivatePressed(a_event) && state.waterLevel > 0.0f) {
+                    if (CrosshairTarget()) {
+                        SKSE::log::info("food: E in water activates what is under Skyrim's crosshair, no sip");
+                    } else if (Pocket::SipWater(state.waterLevel, !state.seated)) {
+                        return false;
+                    }
                 }
                 return original(a_handler, a_event);
             }
@@ -1115,12 +1133,6 @@ namespace PerkeleRim::PlayerSync
                 auto* button = a_event ? a_event->AsButtonEvent() : nullptr;
                 auto* events = RE::UserEvents::GetSingleton();
                 return button && events && button->IsDown() && button->QUserEvent() == events->activate;
-            }
-
-            static bool CrosshairTarget()
-            {
-                auto* pick = RE::CrosshairPickData::GetSingleton();
-                return pick && static_cast<bool>(pick->GetActiveTarget());
             }
             static inline REL::Relocation<decltype(thunk)> original;
         };

@@ -281,16 +281,24 @@ namespace PerkeleRim::Food
         return { -(10.0f + 17.5f * weight) };  // 10 for a crumb, 45 for a roast
     }
 
-    // Drinking water: crouched (MSC's crouch is Skyrim's sneak) in water at least ankle deep, E
-    // with nothing under Skyrim's crosshair is a sip (kWater), at most one every kSipSeconds.
+    // Drinking water: E with nothing under either crosshair is a sip (kWater), at most one every
+    // kSipSeconds, in water about knee deep or deeper. E is MSC's lean right as well, so pressing it
+    // leans him over the water whether he stands or crouches: that's how his mouth reaches it. Levels
+    // are the fraction of him under water at his feet (GetSubmergeLevel, 0 to 1).
     namespace Water
     {
-        inline constexpr float kSipLevel = 0.1f;    // submerged fraction at the feet (GetSubmergeLevel)
-        inline constexpr float kSipSeconds = 1.5f;  // a sip's length: holding or mashing E doesn't drink a lake
+        inline constexpr float kSipLevel = 0.2f;     // about knee deep
+        inline constexpr float kSipSeconds = 1.5f;   // a sip's length: holding or mashing E doesn't drink a lake
 
-        constexpr bool CanSip(float a_level, bool a_crouched, bool a_onFoot, float a_sinceLast)
+        // Water he can drink from: thirst doesn't kill him while he stands in it.
+        constexpr bool Drinkable(float a_level, bool a_onFoot)
         {
-            return a_onFoot && a_crouched && a_level >= kSipLevel && a_sinceLast >= kSipSeconds;
+            return a_onFoot && a_level >= kSipLevel;
+        }
+
+        constexpr bool CanSip(float a_level, bool a_onFoot, float a_sinceLast)
+        {
+            return Drinkable(a_level, a_onFoot) && a_sinceLast >= kSipSeconds;
         }
     }
 }
