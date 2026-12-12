@@ -126,6 +126,8 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 | `satsuma ready` | Builds the Satsuma where it stands, ready to drive: every part on and bolted, the battery in and wired, spark plugs, alternator belt and headlight bulbs fitted, oil, coolant, brake and clutch fluid and fuel filled, the battery charged, the carburettor and wheel alignment set |
 | `spawn <item> [count]` | One of Teimo's goods on the ground in front of Kumpo, free: `spawn Sparkplug 4`, `spawn Lightbulb 2`, `spawn Alternatorbelt`. Capitals matter |
 
+The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Bent body panels and bent suspension stay bent.
+
 Lost the spanner set? Pick "Bring loose car parts home" on the garage board: it puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay. If Kumpo is carrying one, drop it first.
 
 ## Roadmap
