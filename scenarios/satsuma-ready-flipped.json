@@ -1,5 +1,5 @@
-// "satsuma ready" on a half-built car lying on its roof with its right door bolted and swung open on its hinge: the
-// door hangs from the car as full shuts it (ShutLids), and the car is stood upright on the jack before its wheels go on.
+// "satsuma ready" on a half-built car lying on its roof with its right door bolted and swung open on its hinge: the car
+// is stood upright on the jack before full's first pass shuts its lids (ShutLids) and stays there until its wheels are on.
 // satsuma-ready-door-open.json's door is unbolted first, so opening it breaks it off; here it stays on its hinge.
 // scripts/satsuma-test.ps1 -ReadyFlipped prints the lids full shut, the upright, the blowup guard's trips, the wheels it
 // couldn't fit and the tyres, and fails the run when the guard tripped, the car was left held, a wheel stayed off, the oil
@@ -12,7 +12,10 @@
     { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     { "label": "half built: doors, front seats, bootlid, dashboard", "cmd": "pr.satsuma", "what": "half", "expect": ["drawn == true", "attached > 8"] },
-    { "label": "the right door on", "cmd": "pr.part", "name": "door_right", "expect": ["installed == true", "bolted == true"] },
+    { "label": "the right door on", "cmd": "pr.part", "name": "door_right", "expect": ["installed == true"] },
+    // Half leaves the door's bolts out: turned in, so the door hangs on its hinge without breaking off.
+    { "cmd": "pr.send", "line": "tighten door right(Clone)" },
+    { "label": "the right door bolted (a stage at a time)", "cmd": "wait", "until": "bolted == true", "for": "pr.part door_right", "timeout": 30 },
 
     // The right door swung open, still bolted: it hangs on its hinge.
     { "cmd": "pr.send", "line": "open door right(Clone)" },

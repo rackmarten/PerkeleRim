@@ -1355,7 +1355,10 @@ namespace PerkeleRim.Game
                 Hold(hold, ground.HasValue ? $"the island not all there around the {driverName}" : null);
                 if (ground.HasValue)
                 {
-                    if (ground.Value.y - car.position.y > FellThroughDepth) PutBackAfterSinking(ground.Value);
+                    // Never while something else holds it kinematic (a build's jack, the bay's stand): it can't sink then,
+                    // and a Satsuma stood upright from its roof over the bay's pit was put back on top again and again
+                    // against the jack moving it, which broke its doors off.
+                    if (ground.Value.y - car.position.y > FellThroughDepth) { if (!HeldByOther) PutBackAfterSinking(ground.Value); }
                     else RememberStood(ground.Value);
                 }
             }

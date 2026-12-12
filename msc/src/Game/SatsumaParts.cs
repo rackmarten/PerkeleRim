@@ -262,6 +262,7 @@ namespace PerkeleRim.Game
             }
             lastPlayer = player;
             Watch();
+            HoldJack();
             if (Time.realtimeSinceStartup >= nextScan)
             {
                 nextScan = Time.realtimeSinceStartup + ScanEvery;
@@ -1221,6 +1222,11 @@ namespace PerkeleRim.Game
                 Doing($"pass {pass}, looking for half-mounted parts");
                 foreach (var step in TakeOffHalfMounted(carparts, own, recovered)) yield return step;
                 if (car == null) break;
+                // A car lying on its roof or a side is stood upright on the jack before its lids are shut and its parts go
+                // on (it stays up there until its wheels are on): a door shut on a car on its roof met the car's own frame
+                // and its joint broke, and the build stopped.
+                if (guarding && jack == null && LiesRolled()) foreach (var step in JackUp()) yield return step;
+                if (car == null) break;
                 if (guarding) foreach (var step in ShutLids()) yield return step;
                 if (car == null) break;
                 Doing($"pass {pass}, choosing places");
@@ -1311,7 +1317,9 @@ namespace PerkeleRim.Game
                     if (chainPlace != null && chainPlace.name == CamshaftChainPlace && chainPlace.gameObject.activeInHierarchy && !HasItsPart(chainPlace)
                         && CamshaftGearBolted(chainPlace) && !CamshaftTimed(chainPlace))
                         foreach (var step in TimeCamshaft(chainPlace)) yield return step;
-                if (jack != null) foreach (var step in JackDown()) yield return step;  // the wheels on and their nuts in
+                // The wheels on and their nuts in. A car stood upright with none on yet stays on the jack for them: let down on
+                // its belly, its fenders would meet the floor.
+                if (jack != null && (!jack.Stood || FittedWheels() > 0)) foreach (var step in JackDown()) yield return step;
                 log($"satsuma: full, pass {pass}: {on} of {tried} parts put on, {bolts[0]} bolts tightened{(bolts[1] > 0 ? $", {bolts[1]} still loose" : "")}");
                 if (!engineIn && engineTries < MaxEngineTries)
                 {
@@ -1711,8 +1719,14 @@ namespace PerkeleRim.Game
                         HutongGames.PlayMaker.FsmState close = null;
                         foreach (var s in use.FsmStates) if (s.Name.StartsWith("Close ", StringComparison.Ordinal)) { close = s; break; }
                         if (close == null) continue;
-                        SaveSync.SwitchState.Invoke(use.Fsm, new object[] { close });
-                        latched = $", its Use FSM to {close.Name}";
+                        // Its Close state sets the hinge's limits: with the hinge gone (its joint broke) it throws, which ended
+                        // the whole build.
+                        try
+                        {
+                            SaveSync.SwitchState.Invoke(use.Fsm, new object[] { close });
+                            latched = $", its Use FSM to {close.Name}";
+                        }
+                        catch (Exception e) { latched = $", its Use FSM's {close.Name} failed: {(e.InnerException ?? e).Message}"; }
                         break;
                     }
                 }
@@ -1858,8 +1872,40 @@ namespace PerkeleRim.Game
         {
             public Rigidbody Body;
             public Vector3 From;  // where it lay
+            public bool Stood;    // stood upright from its roof or a side
         }
         Jack jack;
+        int jackLetGo;  // times something else let go of the car on the jack this build
+
+        // The car on the jack let go of by something other than JackDown or LetGoOfJack (which clear jack first): held
+        // again where it is, and said with what the build was doing. MSC's own Assemble of the seats, the bootlid and the
+        // bumpers sets the car's body dynamic; let go up there, it swung on its springs, and the driver's seat and the
+        // battery broke their joints as they went on.
+        void HoldJack()
+        {
+            var j = jack;
+            if (j == null || j.Body == null || j.Body.isKinematic) return;
+            if (++jackLetGo <= 5)
+                log($"satsuma: full: jack: the car was let go of by something else ({DoingNow()}, t={Time.realtimeSinceStartup:0.0}), " +
+                    $"at {j.Body.velocity.magnitude:0.00} m/s, {j.Body.angularVelocity.magnitude:0.00} rad/s: held again");
+            j.Body.velocity = Vector3.zero;
+            j.Body.angularVelocity = Vector3.zero;
+            j.Body.isKinematic = true;
+        }
+
+        // Lying on its roof or a side, or pitched up on its nose or tail (JackUp stands it upright).
+        bool LiesRolled()
+        {
+            var body = car != null ? car.GetComponent<Rigidbody>() : null;
+            return body != null && BuildGuard.UprightFirst((body.rotation * Vector3.up).y);
+        }
+
+        int FittedWheels()
+        {
+            int fitted;
+            if (car != null) WheelsTouching(out fitted); else fitted = 0;
+            return fitted;
+        }
 
         bool WheelsReady(List<PlayMakerFSM> places)
         {
@@ -1910,7 +1956,8 @@ namespace PerkeleRim.Game
                 from = new Vector3(toAt.x, BuildGuard.UprightFloor(toAt.y, JackLift, lying, belly), toAt.z);
             }
             // Set before it's held: a build stopped from here on lets go of it (Guarded).
-            jack = new Jack { Body = body, From = from };
+            jack = new Jack { Body = body, From = from, Stood = stand };
+            jackLetGo = 0;
             body.isKinematic = true;
             // By physics steps, not real time: the body moves only on those, and fewer of them than frames made it jump.
             int steps = Mathf.Max(10, Mathf.CeilToInt(JackSeconds / Time.fixedDeltaTime)) * (stand ? 3 : 1);
