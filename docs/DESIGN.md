@@ -85,11 +85,14 @@ Alternatives considered: Motor Town (best trucks/drift, but early access and har
 
 ### The Satsuma's build hold
 
-Scripted builds (`satsuma ready`, `satsuma full`, a load's restore of a saved build) put parts on a car that may be stripped, on its belly or on its roof, so one owner holds the car for the whole build instead of several helpers taking turns (an earlier jack plus a blowup guard handed it back and forth, and a fender broke off at each handover):
+Scripted builds (`satsuma ready`, `full`, `half`, a load's restore of a saved build and its refit of parts that came off) put parts on a car that may be stripped, on its belly or on its roof, so one owner holds the car for the whole build instead of several helpers taking turns (an earlier jack plus a blowup guard handed it back and forth, and a fender broke off at each handover):
 
-- `SatsumaParts.HoldUp` makes the car kinematic, stands it upright and lifts it to its wheels' height over the ground under its wheel places (not the ground under its middle, which over the bay's pit is the pit's floor).
-- A `BuildHold` component puts it back every physics step and looks at its height and upright again every 0.5 s; anything that sets it dynamic mid-build (MSC's own Assemble does) is undone at once.
-- Only the build's end sets it down, onto its wheels. With no wheel on it stays up on a stand until four are on. A build stopped from outside lets go after 5 s (and a few frames) without a step.
+- `SatsumaParts.UnderHold` wraps each build: the outermost takes the hold at its top (a refit or a restore only once it has a part to move) and ends it; a build inside another (ready's `full`) runs under the outer one's hold.
+- `SatsumaParts.HoldUp` makes the car kinematic, stands it upright and lifts it to its wheels' height over the ground under its wheel places (not the ground under its middle, which over the bay's pit is the pit's floor). On a slope it tilts the car with the plane through the ground under its four wheel places, so no tyre ends up in the ramp.
+- Parts lying loose on the car that the vehicle link was holding still stay held until the island is all there; only the car's body goes over to the build.
+- A `BuildHold` component puts it back every physics step and looks at the ground under it again every 0.5 s; anything that sets it dynamic mid-build (MSC's own Assemble does) is undone at once. Ground that came up or sloped differently moves it only after two looks in a row, eased, and the player standing at a wheel place isn't taken for ground.
+- Only the build's end sets it down, onto its wheels. With fewer than four on it stays up on a stand until four are on, fitted by a later build or by hand, and the stand is saved with the game. A build stopped from outside lets go after 5 s (and a few frames) without a step.
+- `fit`, `bare` and `tip` aren't held: `fit` is a scenario's setup that must leave the car as it is, `bare` only takes parts off where the car stands, and `tip` throws it on purpose (it takes the car off its stand first).
 - While the hold has it, `VehicleLink`'s fall rescue and the island's hold keep off it (`HeldByBuild`) and a call is refused.
 
 The rules that need no game (heights, when the hold lasts, how far it may drift) are in `msc/src/Link/BuildGuard.cs` with tests; the details are in [PROTOCOL.md](PROTOCOL.md) under the Satsuma's spike commands.
