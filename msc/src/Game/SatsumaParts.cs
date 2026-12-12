@@ -1048,8 +1048,9 @@ namespace PerkeleRim.Game
         // off or go on, holdWanted, so a refit or a restore with nothing to put on leaves the car as it is) and set down
         // onto its wheels, or left on its stand, at the end (EndHold); stopped from inside (an exception, a load), let go
         // of where it is. A build run inside another's (Ready's AssembleAll, and its battery through Assemble) runs under
-        // that one's hold. Held: "satsuma half/full/ready", a refit and a restore after a load. Not held: "satsuma bare"
-        // (it takes parts off, the car stays on what it stands on), "satsuma tip" (it throws the car on purpose), "fit".
+        // that one's hold. Held: "satsuma half/full/ready", a refit and a restore after a load (not with Kumpo in the
+        // driver's seat: Seated). Not held: "satsuma bare" (it takes parts off, the car stays on what it stands on),
+        // "satsuma tip" (it throws the car on purpose), "fit".
         int heldDepth;
         bool holdWanted;
 
@@ -1060,7 +1061,7 @@ namespace PerkeleRim.Game
                 while (steps.MoveNext()) yield return steps.Current;
                 yield break;
             }
-            bool took = false;
+            bool took = false, seated = false;
             holdWanted = false;
             try
             {
@@ -1071,10 +1072,14 @@ namespace PerkeleRim.Game
                 }
                 while (true)
                 {
-                    if (!took && holdWanted)
+                    if (!took && !seated && holdWanted)
                     {
-                        took = true;
-                        foreach (var step in HoldUp()) yield return step;
+                        if (Seated()) seated = true;
+                        else
+                        {
+                            took = true;
+                            foreach (var step in HoldUp()) yield return step;
+                        }
                     }
                     bool more;
                     heldDepth++;
@@ -1086,6 +1091,18 @@ namespace PerkeleRim.Game
                 if (took) foreach (var step in EndHold()) yield return step;  // set down, or left on its stand with a wheel off
             }
             finally { if (took) LetGoAtEnd(); }
+        }
+
+        // Kumpo sits in the driver's seat (a quickload on a road, the refit putting a lost bumper back on): a load's refit
+        // or restore goes on without the hold, as it did before it, rather than lifting the car with him in it. The debug
+        // builds (half, full, ready) hold it all the same.
+        public Func<bool> PlayerIn;
+
+        bool Seated()
+        {
+            if (PlayerIn == null || !PlayerIn()) return false;
+            log("satsuma: hold: Kumpo sits in the car: the build goes on without holding it");
+            return true;
         }
 
         // guarding: a full build (satsuma full/ready), not a load's restore, which keeps its old ways: the lids shut first
@@ -1913,6 +1930,7 @@ namespace PerkeleRim.Game
             public bool Lifted;       // up at its height (not when no ground was found under it)
             public bool Moving;       // a coroutine moves At (the lift, the set-down): no height check meanwhile
             public bool Stand;        // the build ended with no wheel on: held up there until all four are or a build takes it
+            public bool FromGuessed;  // From a jack's lift below where it was (no ground found yet): set again once there is
             public float NextCheck;
             public int GroundUp, Tilted;  // looks in a row that found the ground under its wheels higher, or sloped otherwise
             public int HeldAgain, PutBack, Carried;
@@ -1927,7 +1945,7 @@ namespace PerkeleRim.Game
         public Func<bool> YieldHold;
         public Func<bool> KeepHeld;
         // TakeKept: a body the vehicle link held still (lying loose on the car) taken from it as it goes on the car, true
-        // when it held it.
+        // when it held it; it leaves any body given here be for a few frames (VehicleLink.Release).
         public Func<Rigidbody, bool> TakeKept;
 
         // The car up on the stand a build left it on (SaveSync saves it, and a load puts it up there again: Restand).
@@ -1970,12 +1988,16 @@ namespace PerkeleRim.Game
             var h = new Hold { Body = body, At = at, Turn = body.rotation, Moved = at, From = at - Vector3.up * JackLift, Lifted = true, Stand = true };
             float groundY;
             bool ground = GroundUnder(at, out groundY);
-            if (ground) h.From = new Vector3(at.x, BuildGuard.UprightFloor(at.y, JackLift, groundY, LowestPoint() - at.y), at.z);
+            if (ground) h.From = StandFloor(at, groundY);
+            else h.FromGuessed = true;  // the island may still be filling in under it: HoldStep sets it once ground is found
             h.Hook = car.gameObject.AddComponent<BuildHold>();
             h.Hook.Step = () => HoldStep(h);
             hold = h;
             log($"satsuma: hold: the car put back up on the stand it was saved on{(ground ? $", its lowest part {LowestPoint() - groundY:0.00} m over the ground" : ", no ground under it")}, until all four wheels are on");
         }
+
+        // How low the stand may let the car down: its belly over the ground under it (BuildGuard.UprightFloor).
+        Vector3 StandFloor(Vector3 at, float groundY) => new Vector3(at.x, BuildGuard.UprightFloor(at.y, JackLift, groundY, LowestPoint() - at.y), at.z);
 
         void HoldLine(string line)
         {
@@ -2149,6 +2171,13 @@ namespace PerkeleRim.Game
                 float groundY;
                 if (h.Lifted && GroundUnder(h.At, out groundY))
                 {
+                    if (h.FromGuessed)
+                    {
+                        // Put back up on its stand with no ground under it yet (Restand): its floor from the ground found now.
+                        h.FromGuessed = false;
+                        h.From = StandFloor(h.At, groundY);
+                        HoldLine($"ground found under it at last, its lowest part {LowestPoint() - groundY:0.00} m over it: let down no lower than {h.From.y - groundY:0.00} m over it");
+                    }
                     Quaternion turn;
                     float tilt;
                     float want = HeldOn(h.At, Heading(h.Turn), groundY, out turn, out tilt);
@@ -3146,7 +3175,7 @@ namespace PerkeleRim.Game
                 if (part != null && !part.IsChildOf(pivot))
                 {
                     // Held still by the vehicle link (lying loose on the car, the island not all there): the build's now.
-                    if (kinematic && TakeKept != null && TakeKept(body)) kinematic = false;
+                    if (TakeKept != null && TakeKept(body)) kinematic = false;  // and left be a few frames as it goes in (KeepLoose)
                     Released(part, body, kinematic);
                     break;
                 }

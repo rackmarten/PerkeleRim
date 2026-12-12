@@ -165,6 +165,8 @@ namespace PerkeleRim.Game
                 s.Bolts.AddRange(heldBuild.Bolts);
                 s.Build = true;
                 s.Run = heldBuild.Run;
+                // And its stand: the parts saved are the load's, and the build putting them back may not hold it up yet.
+                s.Stand = heldBuild.Stand;
                 // Its parking brake too while its lever isn't on yet (-1 now): the restore sets it from that. A save while
                 // Skyrim has Kumpo has no vehicles, so no brake: a load of it leaves the brake as MSC has it.
                 var held = heldBuild.Vehicles.Find(b => b.Name == SatsumaModel.ObjectName);

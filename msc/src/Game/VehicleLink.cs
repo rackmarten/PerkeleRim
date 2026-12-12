@@ -161,6 +161,7 @@ namespace PerkeleRim.Game
             placedGeneration = 0;
             held = false;
             heldHung.Clear();
+            released.Clear();
             float rest;
             Ground = ColliderBelow(car, out rest);
             clearance = Ground != null ? Mathf.Clamp(rest + RestMargin, ParkClearance, 3f) : ParkClearance;
@@ -1150,7 +1151,29 @@ namespace PerkeleRim.Game
 
         // A body this link holds still taken by the build (it puts it on the car): out of the list, so nothing here frees
         // it later. True when it was held here.
-        public bool Release(Rigidbody b) => b != null && heldHung.Remove(b);
+        public bool Release(Rigidbody b)
+        {
+            if (b == null) return false;
+            if (released.Count >= 64)  // bodies KeepLoose didn't meet again (destroyed, gone off the car)
+                foreach (var old in new List<Rigidbody>(released.Keys))
+                    if (old == null || Time.frameCount - released[old] >= ReleasedFrames) released.Remove(old);
+            released[b] = Time.frameCount;
+            return heldHung.Remove(b);
+        }
+
+        // The frame each body was taken by the build (Release): KeepLoose leaves it a few frames, as it goes into its place
+        // (its joint still coming, or MSC's hand letting go of it). Held still then, it froze in mid-air off the car.
+        readonly Dictionary<Rigidbody, int> released = new Dictionary<Rigidbody, int>();
+        const int ReleasedFrames = 10;
+
+        bool JustReleased(Rigidbody b)
+        {
+            int at;
+            if (!released.TryGetValue(b, out at)) return false;
+            if (Time.frameCount - at < ReleasedFrames) return true;
+            released.Remove(b);
+            return false;
+        }
 
         // While a build holds the car (or its stand): what lies on it loose (no joint) held still too, unless the player
         // has it. Logged when it adds some.
@@ -1159,7 +1182,7 @@ namespace PerkeleRim.Game
             int added = 0;
             foreach (var b in car.GetComponentsInChildren<Rigidbody>())
             {
-                if (b == body || b.isKinematic || b.GetComponent<Joint>() != null || OnPlayer(b.transform) || heldHung.Contains(b)) continue;
+                if (b == body || b.isKinematic || b.GetComponent<Joint>() != null || OnPlayer(b.transform) || heldHung.Contains(b) || JustReleased(b)) continue;
                 b.isKinematic = true;
                 heldHung.Add(b);
                 added++;

@@ -81,8 +81,11 @@ namespace PerkeleRim
         // (7 degrees), its uphill tyre met the ramp long before the others and the car was let go on one wheel. Only with
         // PlaneWheels points (every place found), all within PlaneResidual of the plane (not one tyre over a pit's edge,
         // another over its floor) and the plane within MaxPlaneDegrees of level; else false, and the car is held level.
+        // Four points: one place off by d leaves each a quarter of d off the plane, so a rough Skyrim road (a place up to
+        // about 0.45 m off) still fits and a pit's edge (1.5 m: 0.37 m) doesn't. At 5 cm a rough road fell back to level
+        // and the uphill tyre met the ground first again.
         public const int PlaneWheels = 4;
-        public const float PlaneResidual = 0.05f;  // m
+        public const float PlaneResidual = 0.12f;  // m
         public const float MaxPlaneDegrees = 15f;
 
         public static bool GroundPlane(float[] x, float[] y, float[] z, out float a, out float b, out float c)

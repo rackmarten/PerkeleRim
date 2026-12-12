@@ -149,6 +149,12 @@ namespace PerkeleRim.Tests
             // Level ground: a level plane.
             Assert.That(BuildGuard.GroundPlane(x, new[] { 5f, 5f, 5f, 5f }, z, out a, out b, out c));
             Assert.That(BuildGuard.PlaneDegrees(b, c), Is.EqualTo(0f).Within(1e-4f));
+            // A rough road on the ramp: one place 0.24 m up on a stone, each place 0.06 m off the plane (5 cm fell back to
+            // level). Still a plane, tipped a few degrees more with the stone (11.3 on the 7.3 ramp).
+            for (int i = 0; i < 4; i++) y[i] = 10f - slope * x[i];
+            y[0] += 0.24f;
+            Assert.That(BuildGuard.GroundPlane(x, y, z, out a, out b, out c));
+            Assert.That(BuildGuard.PlaneDegrees(b, c), Is.EqualTo(11.3f).Within(0.5f));
             // A tyre over the pit's edge, its ray finding the pit's floor: no plane, held level.
             Assert.That(BuildGuard.GroundPlane(x, new[] { 5f, 5f, 5f, 3.5f }, z, out a, out b, out c), Is.False);
             // A place not found (three points), or the points in a line: no plane either.
