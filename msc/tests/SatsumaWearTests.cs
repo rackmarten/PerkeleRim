@@ -128,8 +128,70 @@ namespace PerkeleRim.Tests
             // left damaged, quietly, for HoldOff
             for (float t = 106f; t < 104f + SatsumaWear.HoldOff; t += SatsumaWear.Interval)
                 Assert.That(SatsumaWear.OnLook(m, true, t), Is.EqualTo(SatsumaWear.MendStep.Leave));
-            // then tried again
-            Assert.That(SatsumaWear.OnLook(m, true, 104f + SatsumaWear.HoldOff), Is.EqualTo(SatsumaWear.MendStep.MendAndLog));
+            // then tried again, quietly: the give-up line said it
+            float back = 104f + SatsumaWear.HoldOff;
+            Assert.That(SatsumaWear.OnLook(m, true, back), Is.EqualTo(SatsumaWear.MendStep.Mend));
+        }
+
+        [Test]
+        public void APartThatCantBeMendedLogsOneLinePerHold()
+        {
+            var m = new SatsumaWear.Mend();
+            var steps = new System.Collections.Generic.List<SatsumaWear.MendStep>();
+            for (float t = 0f; t < 3 * SatsumaWear.HoldOff + 60f; t += SatsumaWear.Interval)
+            {
+                // MSC damages it again straight after each mend, now and then seen undamaged for a look in between
+                bool damaged = (int)(t / SatsumaWear.Interval) % 3 != 1;
+                var step = SatsumaWear.OnLook(m, damaged, t);
+                if (step == SatsumaWear.MendStep.MendAndLog || step == SatsumaWear.MendStep.GiveUp) steps.Add(step);
+            }
+            Assert.That(steps, Is.EqualTo(new[] { SatsumaWear.MendStep.MendAndLog, SatsumaWear.MendStep.GiveUp,
+                SatsumaWear.MendStep.GiveUp, SatsumaWear.MendStep.GiveUp, SatsumaWear.MendStep.GiveUp }));
+        }
+
+        [Test]
+        public void APartThatStaysMendedAfterAHoldIsLoggedAgainNextTime()
+        {
+            var m = new SatsumaWear.Mend();
+            SatsumaWear.OnLook(m, true, 0f);
+            SatsumaWear.OnLook(m, true, 2f);
+            Assert.That(SatsumaWear.OnLook(m, true, 4f), Is.EqualTo(SatsumaWear.MendStep.GiveUp));
+            float back = 4f + SatsumaWear.HoldOff;
+            Assert.That(SatsumaWear.OnLook(m, true, back), Is.EqualTo(SatsumaWear.MendStep.Mend));
+            Assert.That(SatsumaWear.OnLook(m, false, back + SatsumaWear.BackSoon + 2f), Is.EqualTo(SatsumaWear.MendStep.Leave));
+            // broken in a crash much later: said again
+            Assert.That(SatsumaWear.OnLook(m, true, back + 600f), Is.EqualTo(SatsumaWear.MendStep.MendAndLog));
+        }
+
+        [Test]
+        public void OnlyTheGearboxHasADamageType()
+        {
+            Assert.That(SatsumaWear.DamageTypeVariable("Gearbox"), Is.EqualTo("GearboxDamageType"));
+            Assert.That(SatsumaWear.DamageTypeVariable("Headgasket"), Is.Null);
+        }
+
+        // MechanicalWear's 13 floats as MSC has them: each is a database part's.
+        static readonly string[] AllWear = { "WearAlternator", "WearClutch", "WearCrankshaft", "WearFuelpump", "WearGearbox",
+            "WearHeadgasket", "WearPiston1", "WearPiston2", "WearPiston3", "WearPiston4", "WearRockershaft", "WearStarter", "WearWaterpump" };
+
+        [Test]
+        public void EveryWearFloatHasItsPart()
+        {
+            string[] parts = { "Alternator", "ClutchPlate", "Crankshaft", "Fuelpump", "Gearbox", "Headgasket",
+                "Piston1", "Piston2", "Piston3", "Piston4", "RockerShaft", "Starter", "Waterpump" };
+            var found = new System.Collections.Generic.HashSet<string>();
+            foreach (var p in parts) found.Add(SatsumaWear.WearVariable(p, AllWear));
+            Assert.That(found, Is.EquivalentTo(AllWear));
+            Assert.That(SatsumaWear.WearVariable("Oilpan", AllWear), Is.Null);
+        }
+
+        [Test]
+        public void ALooseRimsUseFsmBelongsToTheRimItSitsUnder()
+        {
+            Assert.That(SatsumaWear.LooseRim(new[] { "wheel_regula" }), Is.EqualTo("wheel_regula"));
+            Assert.That(SatsumaWear.LooseRim(new[] { "Functions", "wheel_regula" }), Is.EqualTo("wheel_regula"));
+            Assert.That(SatsumaWear.LooseRim(new[] { "Functions", "door left(Clone)" }), Is.Null);
+            Assert.That(SatsumaWear.LooseRim(new string[0]), Is.Null);
         }
 
         [Test]

@@ -20,6 +20,7 @@ namespace PerkeleRim.Game
         class Rim
         {
             public PlayMakerFSM Use;
+            public string Name;  // the rim's own name (wheel_regula), its Use FSM maybe on an object under it
             public FsmFloat Health;
             public FsmInt Type;
             public FsmString Corner;
@@ -31,6 +32,7 @@ namespace PerkeleRim.Game
             public PlayMakerFSM Data;
             public FsmBool Damaged;
             public FsmFloat Wear;  // its MechanicalWear float, null for a part that doesn't wear
+            public FsmInt DamageType;  // the gearbox's GearboxDamageType there, null for any other part
             public bool Repairs;   // its FSM takes REPAIR (the engine parts)
             public SatsumaWear.Mend Mend;
         }
@@ -62,28 +64,37 @@ namespace PerkeleRim.Game
         }
 
         // Every rim with a tyre slot (a Use FSM with TireHealth): the ones on the car, found under it, and the loose
-        // stock ones (SatsumaWear.RimKept), found by their bodies rather than among every FSM in the scene.
+        // stock ones (SatsumaWear.LooseRims), found under their folder rather than among everything in the scene.
         void FindRims(Transform car)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int had = rims.Count;
             rims.Clear();
-            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>()) AddRim(f);
-            foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
-            {
-                if (!SatsumaWear.RimKept(false, body.name) || body.transform.IsChildOf(car)) continue;
-                foreach (var f in body.GetComponents<PlayMakerFSM>()) AddRim(f);
-            }
+            foreach (var f in car.GetComponentsInChildren<PlayMakerFSM>()) AddRim(f, f.name);
+            var folder = GameObject.Find(SatsumaWear.LooseRims);
+            if (folder != null)
+                foreach (var f in folder.GetComponentsInChildren<PlayMakerFSM>())
+                {
+                    if (f.FsmName != "Use") continue;
+                    var rim = SatsumaWear.LooseRim(Upward(f.transform, folder.transform));
+                    if (rim != null) AddRim(f, rim);
+                }
             if (rims.Count != had) log($"satsuma upkeep: {rims.Count} rims found in {watch.ElapsedMilliseconds} ms");
         }
 
-        void AddRim(PlayMakerFSM f)
+        // The names of an object and its parents, nearest first, short of the folder.
+        static IEnumerable<string> Upward(Transform t, Transform folder)
+        {
+            for (; t != null && t != folder; t = t.parent) yield return t.name;
+        }
+
+        void AddRim(PlayMakerFSM f, string name)
         {
             if (f.FsmName != "Use") return;
             var vars = f.FsmVariables;
             var health = vars.FindFsmFloat("TireHealth");
             if (health == null) return;
-            rims.Add(new Rim { Use = f, Health = health, Type = vars.FindFsmInt("TireType"), Corner = vars.FindFsmString("Corner") });
+            rims.Add(new Rim { Use = f, Name = name, Health = health, Type = vars.FindFsmInt("TireType"), Corner = vars.FindFsmString("Corner") });
         }
 
         // Every database entry with a Damaged bool, with its wear float if it has one. The root through a section: an
@@ -99,7 +110,8 @@ namespace PerkeleRim.Game
             int had = parts.Count, wearing = 0;
             var mends = new Dictionary<PlayMakerFSM, SatsumaWear.Mend>();
             foreach (var p in parts) if (p.Data != null) mends[p.Data] = p.Mend;
-            var wear = WearFloats(car);
+            FsmInt damageType;
+            var wear = WearFloats(car, out damageType);
             parts.Clear();
             foreach (var section in SatsumaWear.DatabaseSections)
             {
@@ -116,7 +128,8 @@ namespace PerkeleRim.Game
                         SatsumaWear.Mend mend;
                         var name = SatsumaWear.WearVariable(child.name, wear.Keys);
                         var p = new Part { Name = child.name, Data = f, Damaged = damaged, Repairs = HasEvent(f, SatsumaWear.Repair),
-                            Wear = name != null ? wear[name] : null, Mend = mends.TryGetValue(f, out mend) ? mend : new SatsumaWear.Mend() };
+                            Wear = name != null ? wear[name] : null, DamageType = SatsumaWear.DamageTypeVariable(child.name) != null ? damageType : null,
+                            Mend = mends.TryGetValue(f, out mend) ? mend : new SatsumaWear.Mend() };
                         if (p.Wear != null) wearing++;
                         parts.Add(p);
                         break;
@@ -126,16 +139,18 @@ namespace PerkeleRim.Game
             if (parts.Count != had) log($"satsuma upkeep: {parts.Count} parts that can be damaged, {wearing} of them wearing");
         }
 
-        // MechanicalWear's floats by name (WearHeadgasket, ...), none when it isn't found.
-        static Dictionary<string, FsmFloat> WearFloats(Transform car)
+        // MechanicalWear's floats by name (WearHeadgasket, ...), none when it isn't found, and the gearbox's damage type.
+        static Dictionary<string, FsmFloat> WearFloats(Transform car, out FsmInt gearboxDamage)
         {
             var floats = new Dictionary<string, FsmFloat>();
+            gearboxDamage = null;
             var t = car.Find(SatsumaWear.WearDatabase);
             if (t == null) return floats;
             foreach (var f in t.GetComponents<PlayMakerFSM>())
             {
                 if (f.FsmName != SatsumaWear.DataFsm) continue;
                 foreach (var v in f.FsmVariables.FloatVariables) floats[v.Name] = v;
+                gearboxDamage = f.FsmVariables.FindFsmInt(SatsumaWear.DamageTypeVariable("Gearbox"));
             }
             return floats;
         }
@@ -169,13 +184,13 @@ namespace PerkeleRim.Game
                 float was = r.Health.Value;
                 if (!SatsumaWear.TyreWorn(type, was)) continue;
                 bool fitted = r.Use.transform.IsChildOf(car);  // taken off or fitted since the scan, maybe
-                if (!SatsumaWear.RimKept(fitted, r.Use.name)) continue;
+                if (!SatsumaWear.RimKept(fitted, r.Name)) continue;
                 bool flat = SatsumaWear.Flat(was);
                 r.Health.Value = SatsumaFluids.TyreHealth;
                 // The wheel's Condition FSM lets go of a flat by itself once the health is over 1.1; the rim's own Use
                 // FSM checks its corner and wear again on RESETWHEEL, as after a refit.
                 if (flat && fitted) r.Use.SendEvent(SatsumaWear.ResetWheel);
-                log(SatsumaWear.TyreLine(fitted && r.Corner != null && r.Corner.Value.Length > 0 ? r.Corner.Value : r.Use.name, was, flat));
+                log(SatsumaWear.TyreLine(fitted && r.Corner != null && r.Corner.Value.Length > 0 ? r.Corner.Value : r.Name, was, flat));
             }
         }
 
@@ -185,7 +200,8 @@ namespace PerkeleRim.Game
             return false;
         }
 
-        // As the parts salesman's repair does it: its wear fresh, Damaged false, then REPAIR.
+        // As the parts salesman's repair does it: its wear fresh, Damaged false, then REPAIR. A part without a wear
+        // float doesn't wear (SatsumaWear.FreshWear): clearing Damaged is enough.
         void Damage(float now)
         {
             foreach (var p in parts)
@@ -199,6 +215,7 @@ namespace PerkeleRim.Game
                 {
                     wore = p.Wear.Value;
                     p.Wear.Value = SatsumaWear.FreshWear;
+                    if (p.DamageType != null) p.DamageType.Value = 0;
                 }
                 p.Damaged.Value = false;
                 if (p.Repairs) p.Data.SendEvent(SatsumaWear.Repair);
