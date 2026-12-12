@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 
 namespace PerkeleRim.Tests
@@ -74,10 +75,10 @@ namespace PerkeleRim.Tests
         public void StoodUprightOverThePitItNeverEndsInsideTheFloorItLayOn()
         {
             // Its wheel places over the floor at 5 (either side of the pit): as JackHeight.
-            float jack = BuildGuard.UprightHeight(5f, -0.1f, 0.2715f, 5f, -0.3f);
+            float jack = BuildGuard.UprightHeight(BuildGuard.JackHeight(5f, -0.1f, 0.2715f), 5f, -0.3f);
             Assert.That(jack, Is.EqualTo(BuildGuard.JackHeight(5f, -0.1f, 0.2715f)).Within(1e-4f));
             // The rays found only the pit's floor, 1.5 m down: its belly is still held over the floor it lay on.
-            jack = BuildGuard.UprightHeight(3.5f, -0.1f, 0.2715f, 5f, -0.4f);
+            jack = BuildGuard.UprightHeight(BuildGuard.JackHeight(3.5f, -0.1f, 0.2715f), 5f, -0.4f);
             Assert.That(jack - 0.4f, Is.GreaterThanOrEqualTo(5f + BuildGuard.HubClearance - 1e-4f));
         }
 
@@ -119,14 +120,66 @@ namespace PerkeleRim.Tests
         public void TheHoldLiftsFromTheGroundUnderItsWheelPlacesNotThePitFloor()
         {
             // Over the bay's pit: the wheel places' ground is the floor at 5, the ray from the middle found the pit at 3.5.
-            float over = BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 4.7f, -0.3f, 4.9f, false);
-            Assert.That(over, Is.EqualTo(BuildGuard.JackHeight(5f, -0.1f, 0.2715f)).Within(1e-4f));
+            float jack = BuildGuard.JackHeight(5f, -0.1f, 0.2715f);
+            float over = BuildGuard.HoldHeight(jack, 4.7f, -0.3f, 4.9f, false);
+            Assert.That(over, Is.EqualTo(jack).Within(1e-4f));
             Assert.That(over - 0.2715f + -0.1f, Is.EqualTo(5f + BuildGuard.HubClearance).Within(1e-4f));
             // Up on something higher already: never pushed down into it.
-            Assert.That(BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 4.7f, -0.3f, 6f, false), Is.EqualTo(6f));
+            Assert.That(BuildGuard.HoldHeight(jack, 4.7f, -0.3f, 6f, false), Is.EqualTo(6f));
             // Rolled: stood upright at its height wherever its origin lay, its belly never under the floor it lay on.
-            Assert.That(BuildGuard.HoldHeight(5f, -0.1f, 0.2715f, 5f, -0.3f, 6f, true), Is.EqualTo(BuildGuard.UprightHeight(5f, -0.1f, 0.2715f, 5f, -0.3f)).Within(1e-4f));
-            Assert.That(BuildGuard.HoldHeight(3.5f, -0.1f, 0.2715f, 5f, -0.6f, 5.2f, true), Is.EqualTo(5f + BuildGuard.HubClearance + 0.6f).Within(1e-4f));
+            Assert.That(BuildGuard.HoldHeight(jack, 5f, -0.3f, 6f, true), Is.EqualTo(BuildGuard.UprightHeight(jack, 5f, -0.3f)).Within(1e-4f));
+            Assert.That(BuildGuard.HoldHeight(BuildGuard.JackHeight(3.5f, -0.1f, 0.2715f), 5f, -0.6f, 5.2f, true), Is.EqualTo(5f + BuildGuard.HubClearance + 0.6f).Within(1e-4f));
+        }
+
+        [Test]
+        public void OnASlopeTheGroundUnderItsWheelsIsAPlaneItIsHeldTiltedTo()
+        {
+            // The bay's ramp: 7.3 degrees down along x, the wheel places 1.2 m either way along it and 0.65 m across.
+            float slope = (float)Math.Tan(7.3 * Math.PI / 180.0);
+            var x = new[] { -1.2f, -1.2f, 1.2f, 1.2f };
+            var z = new[] { -0.65f, 0.65f, -0.65f, 0.65f };
+            var y = new float[4];
+            for (int i = 0; i < 4; i++) y[i] = 10f - slope * x[i];
+            float a, b, c;
+            Assert.That(BuildGuard.GroundPlane(x, y, z, out a, out b, out c));
+            Assert.That(a, Is.EqualTo(10f).Within(1e-4f));
+            Assert.That(b, Is.EqualTo(-slope).Within(1e-4f));
+            Assert.That(c, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(BuildGuard.PlaneDegrees(b, c), Is.EqualTo(7.3f).Within(1e-3f));
+            // Level ground: a level plane.
+            Assert.That(BuildGuard.GroundPlane(x, new[] { 5f, 5f, 5f, 5f }, z, out a, out b, out c));
+            Assert.That(BuildGuard.PlaneDegrees(b, c), Is.EqualTo(0f).Within(1e-4f));
+            // A tyre over the pit's edge, its ray finding the pit's floor: no plane, held level.
+            Assert.That(BuildGuard.GroundPlane(x, new[] { 5f, 5f, 5f, 3.5f }, z, out a, out b, out c), Is.False);
+            // A place not found (three points), or the points in a line: no plane either.
+            Assert.That(BuildGuard.GroundPlane(new[] { -1.2f, 1.2f, 1.2f }, new[] { 5f, 5f, 5f }, new[] { 0f, -0.65f, 0.65f }, out a, out b, out c), Is.False);
+            Assert.That(BuildGuard.GroundPlane(new[] { 0f, 0f, 0f, 0f }, new[] { 5f, 5f, 5f, 5f }, new[] { -1f, 0f, 1f, 2f }, out a, out b, out c), Is.False);
+            // Steeper than MaxPlaneDegrees (a wall, a car's side): held level.
+            float steep = (float)Math.Tan(20 * Math.PI / 180.0);
+            for (int i = 0; i < 4; i++) y[i] = 10f - steep * x[i];
+            Assert.That(BuildGuard.GroundPlane(x, y, z, out a, out b, out c), Is.False);
+        }
+
+        [Test]
+        public void HeldTiltedEachHubHangsATyreAndClearanceOverTheGroundUnderIt()
+        {
+            // Turned with a 7.3 degree slope, the uphill hubs 0.15 m higher relative to the body's middle and the ground under
+            // them 0.15 m higher too: every tyre the same clearance over its ground.
+            var ground = new[] { 10.15f, 10.15f, 9.85f, 9.85f };
+            var hubs = new[] { 0.05f, 0.05f, -0.25f, -0.25f };
+            float y = BuildGuard.JackHeight(ground, hubs, 0.2715f);
+            for (int i = 0; i < 4; i++)
+                Assert.That(y + hubs[i] - 0.2715f - ground[i], Is.EqualTo(BuildGuard.HubClearance).Within(1e-4f));
+            // Uneven: the one that needs it highest decides, the others hang a little more.
+            ground[0] = 10.2f;
+            Assert.That(BuildGuard.JackHeight(ground, hubs, 0.2715f), Is.EqualTo(BuildGuard.JackHeight(10.2f, 0.05f, 0.2715f)).Within(1e-4f));
+        }
+
+        [Test]
+        public void TheGroundComingUpOrTiltingIsActedOnOnlyOnceTwoLooksSaySo()
+        {
+            Assert.That(BuildGuard.Steady(1), Is.False);
+            Assert.That(BuildGuard.Steady(BuildGuard.SteadyChecks));
         }
 
         [Test]
@@ -163,11 +216,10 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
-        public void TheCarIsSetDownOnceAWheelIsOnAndLeavesTheStandWithAllFour()
+        public void TheCarIsSetDownAtTheEndAndOffItsStandOnlyWithAllFourWheels()
         {
-            Assert.That(BuildGuard.SetDownAtEnd(0), Is.False);
-            Assert.That(BuildGuard.SetDownAtEnd(1));
-            Assert.That(BuildGuard.SetDownAtEnd(4));
+            Assert.That(BuildGuard.OffTheStand(0), Is.False);
+            Assert.That(BuildGuard.OffTheStand(1), Is.False);
             Assert.That(BuildGuard.OffTheStand(3), Is.False);
             Assert.That(BuildGuard.OffTheStand(4));
         }

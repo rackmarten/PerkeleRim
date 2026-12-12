@@ -103,6 +103,9 @@ namespace PerkeleRim
         // (false in older snapshots: the car is left as MSC has it); Parts, the parts on the car by their path below it;
         // Bolts, every bolt on the car and its stage.
         public bool Build;
+        // The Satsuma up on the build's stand at the save (a build ended with fewer than four wheels on it): a load
+        // takes it up there again rather than letting it fall onto its belly (false in older snapshots).
+        public bool Stand;
         public readonly List<string> Parts = new List<string>();
         public readonly List<BoltStage> Bolts = new List<BoltStage>();
 
@@ -136,7 +139,7 @@ namespace PerkeleRim
         // ---- Text ----
         // One record per line, tab separated (names have spaces): a header, "key", "world", then
         // "global", "fsm", "vehicle", "engine" (a vehicle's engine and parking brake), "radio" (its volume and tuner), "item" and "hung" lines, "run" (which
-        // MSC run took it), and "build", "part" and "bolt" (the Satsuma as built). Unknown lines are skipped, so an older
+        // MSC run took it), "build", "part" and "bolt" (the Satsuma as built) and "stand" (up on the build's stand). Unknown lines are skipped, so an older
         // reader skips the newer lines and a newer one reads an older file as it always did.
 
         public void Write(TextWriter w)
@@ -163,6 +166,7 @@ namespace PerkeleRim
             foreach (var h in HungParts)
                 w.WriteLine("hung\t" + h.Id.ToString(CultureInfo.InvariantCulture) + "\t" + h.Name + "\t" + (h.Tight ? "1" : "0"));
             if (Build) w.WriteLine("build\t1");
+            if (Stand) w.WriteLine("stand\t1");
             foreach (var p in Parts)
                 w.WriteLine("part\t" + p);
             foreach (var b in Bolts)
@@ -248,6 +252,9 @@ namespace PerkeleRim
                             break;
                         case "build":
                             s.Build = f.Length >= 2 && f[1] == "1";
+                            break;
+                        case "stand":
+                            s.Stand = f.Length >= 2 && f[1] == "1";
                             break;
                         case "part":
                             if (f.Length >= 2 && f[1].Length > 0) s.Parts.Add(f[1]);

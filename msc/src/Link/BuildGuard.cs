@@ -5,8 +5,9 @@ namespace PerkeleRim
     // What keeps the Satsuma's full build (satsuma full/ready, a restore) from blowing the car up: a door, the hood or the
     // bootlid left open (or a door hung on its hinge unbolted, which swings) shut before a pass puts parts on beside it; a
     // loose body lying in a part's place moved out before the part snaps in there (the part, kinematic in the hand, then
-    // jointed to the car inside it, threw the car at 86 m/s); the car held still, upright and lifted clear of the ground
-    // for the whole build (the build's hold) and set down onto its wheels at the end. Unity-free, so the tests cover it.
+    // jointed to the car inside it, threw the car at 86 m/s); the car held still, upright (tilted as the ground under its
+    // wheels is, on a slope) and lifted clear of the ground for the whole build (the build's hold) and set down onto its
+    // wheels at the end. Unity-free, so the tests cover it.
     public static class BuildGuard
     {
         // The parts that hang on the car by a hinge and swing open.
@@ -66,12 +67,58 @@ namespace PerkeleRim
         public static float JackHeight(float groundY, float lowestHubLocalY, float tyreRadius) =>
             groundY + tyreRadius + HubClearance - lowestHubLocalY;
 
-        // Stood upright: its height on the jack, from the ground under its wheel places (the highest found there: over the
-        // bay's pit the ground under the car's middle is the pit's floor, 1.5 m down, while its wheels stand on the floor
-        // either side), and never with its lowest point (bellyLocalY, in its own frame) below where its lowest point lay
-        // (lyingLowestY: the floor it lay on), whatever the rays found.
-        public static float UprightHeight(float wheelGroundY, float lowestHubLocalY, float tyreRadius, float lyingLowestY, float bellyLocalY) =>
-            Math.Max(JackHeight(wheelGroundY, lowestHubLocalY, tyreRadius), lyingLowestY + HubClearance - bellyLocalY);
+        // The same wheel by wheel, held tilted on a slope: each hub (hubDy, its height under the body's middle as turned) a
+        // tyre and clearance over the ground under it (groundY); the body's height the highest any of them needs.
+        public static float JackHeight(float[] groundY, float[] hubDy, float tyreRadius)
+        {
+            float y = float.MinValue;
+            for (int i = 0; i < groundY.Length && i < hubDy.Length; i++) y = Math.Max(y, JackHeight(groundY[i], hubDy[i], tyreRadius));
+            return y;
+        }
+
+        // The ground under the wheel places as a plane, y = a + b x + c z, least squares over the points found. The car is
+        // held tilted the same way, so its four tyres come down onto it together: held level over the bay's sloping ramp
+        // (7 degrees), its uphill tyre met the ramp long before the others and the car was let go on one wheel. Only with
+        // PlaneWheels points (every place found), all within PlaneResidual of the plane (not one tyre over a pit's edge,
+        // another over its floor) and the plane within MaxPlaneDegrees of level; else false, and the car is held level.
+        public const int PlaneWheels = 4;
+        public const float PlaneResidual = 0.05f;  // m
+        public const float MaxPlaneDegrees = 15f;
+
+        public static bool GroundPlane(float[] x, float[] y, float[] z, out float a, out float b, out float c)
+        {
+            a = b = c = 0f;
+            int n = x.Length;
+            if (n < PlaneWheels || y.Length != n || z.Length != n) return false;
+            double mx = 0, my = 0, mz = 0;
+            for (int i = 0; i < n; i++) { mx += x[i]; my += y[i]; mz += z[i]; }
+            mx /= n; my /= n; mz /= n;
+            double sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double dx = x[i] - mx, dy = y[i] - my, dz = z[i] - mz;
+                sxx += dx * dx; sxz += dx * dz; szz += dz * dz; sxy += dx * dy; szy += dz * dy;
+            }
+            double det = sxx * szz - sxz * sxz;
+            if (det < 1e-6) return false;  // the points in a line: no plane
+            double bb = (sxy * szz - szy * sxz) / det, cc = (szy * sxx - sxy * sxz) / det;
+            double aa = my - bb * mx - cc * mz;
+            for (int i = 0; i < n; i++)
+                if (Math.Abs(aa + bb * x[i] + cc * z[i] - y[i]) > PlaneResidual) return false;
+            if (PlaneDegrees((float)bb, (float)cc) > MaxPlaneDegrees) return false;
+            a = (float)aa; b = (float)bb; c = (float)cc;
+            return true;
+        }
+
+        // The plane's tilt off level, in degrees.
+        public static float PlaneDegrees(float b, float c) => (float)(Math.Atan(Math.Sqrt(b * b + c * c)) * 180.0 / Math.PI);
+
+        // Stood upright: its height on the jack (JackHeight, from the ground under its wheel places: over the bay's pit the
+        // ground under the car's middle is the pit's floor, 1.5 m down, while its wheels stand on the floor either side),
+        // and never with its lowest point (bellyLocalY, in its own frame) below where its lowest point lay (lyingLowestY:
+        // the floor it lay on), whatever the rays found.
+        public static float UprightHeight(float jackY, float lyingLowestY, float bellyLocalY) =>
+            Math.Max(jackY, lyingLowestY + HubClearance - bellyLocalY);
 
         // How low it may be let down from there: JackLift under it, but its lowest point never below where it lay (with
         // no wheels on, nothing else stops it).
@@ -81,12 +128,22 @@ namespace PerkeleRim
         // The build's hold (SatsumaParts.HoldUp): the car's height held for the build. Rolled, it stands upright at
         // UprightHeight. Upright, it is lifted to UprightHeight but never lowered (nowY: up on something already, a stand,
         // it would be pushed into it).
-        public static float HoldHeight(float wheelGroundY, float lowestHubLocalY, float tyreRadius, float lyingLowestY, float bellyLocalY,
-            float nowY, bool rolled)
+        public static float HoldHeight(float jackY, float lyingLowestY, float bellyLocalY, float nowY, bool rolled)
         {
-            float up = UprightHeight(wheelGroundY, lowestHubLocalY, tyreRadius, lyingLowestY, bellyLocalY);
+            float up = UprightHeight(jackY, lyingLowestY, bellyLocalY);
             return rolled ? up : Math.Max(up, nowY);
         }
+
+        // While it is held: the ground under its wheels found higher than it is held for, or the ground's tilt off how it is
+        // turned by more than TurnDegrees, acted on only once SteadyChecks looks in a row say so (one look's ray could
+        // find something passing under it), and then eased there at HoldEase (m/s) and HoldTurnEase (degrees/s), as is a
+        // nudge put back: a jump of a few cm in one step was enough to break the battery's joint.
+        public const int SteadyChecks = 2;
+        public const float TurnDegrees = 1f;
+        public const float HoldEase = 0.1f;
+        public const float HoldTurnEase = 10f;
+
+        public static bool Steady(int checksInARow) => checksInARow >= SteadyChecks;
 
         // The hold lasts while the build steps (its buildingAt within idle seconds) or MSC is paused (its physics steps every
         // few minutes there): a coroutine stopped from outside never runs its finally, so the hold lets go by itself. A hitch
@@ -110,17 +167,17 @@ namespace PerkeleRim
             return dx * dx + dy * dy + dz * dz > DriftDistance * DriftDistance ? Drift.PutBack : Drift.None;
         }
 
-        // At the end of the build: set down onto its wheels once one is on; with none it stays lifted (let down onto its
-        // belly, the fenders on their joints met the floor), until a later build takes it over or all StandWheels are on.
+        // At the end of the build, and while it stands on the stand the build left it on: set down onto its wheels once all
+        // StandWheels are on. With fewer it stays lifted (let down onto its belly, the fenders on their joints met the floor;
+        // on three, its bare hub's corner dropped onto the floor), until a later build takes it over or the last goes on.
         public const int StandWheels = 4;
-
-        public static bool SetDownAtEnd(int fittedWheels) => fittedWheels > 0;
 
         public static bool OffTheStand(int fittedWheels) => fittedWheels >= StandWheels;
 
         // The hold's log lines per build, HoldLines at most: OneOffLines said once each (taken, lifted, set down or left on its
         // stand or let go, where it ended), and the first of the repeated ones (held again, put back, carried off, the ground
-        // came up, stood upright again); the rest are only counted, in the set-down's line.
+        // came up, turned with the ground); the rest are only counted, in the set-down's line. The stand's own set-down, once
+        // the last wheel goes on after the build, is an event of its own: two lines (let down, where it ended).
         public const int HoldLines = 5;
         public const int OneOffLines = 4;
 

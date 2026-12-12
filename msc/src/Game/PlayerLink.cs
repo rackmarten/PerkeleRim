@@ -210,6 +210,7 @@ namespace PerkeleRim.Game
             satsuma.HeldByBuild = () => satsumaParts.Holding;
             satsumaParts.YieldHold = satsuma.YieldHold;
             satsumaParts.KeepHeld = satsuma.KeepHeld;
+            satsumaParts.TakeKept = satsuma.Release;
             beer = new BeerGift(log);
             shelves = new ShelfStocker(island, ground, log);
             garage = new GarageMover(island, ground, () => satsuma, () => vehicles, () => player, log);
@@ -257,6 +258,13 @@ namespace PerkeleRim.Game
                 satsumaParts.CaptureBuild(s);
             };
             saves.Rebuild = s => StartCoroutine(RestoreAfterLoad(s));
+            saves.OnStand = () => satsumaParts.OnStand;
+            saves.Restand = stand =>
+            {
+                satsuma.Find();
+                satsumaParts.Attach(satsuma.Car);
+                satsumaParts.Restand(stand);
+            };
             rest = new RestLink(log);
             blackout = new BlackoutLink(log);
         }
@@ -324,7 +332,8 @@ namespace PerkeleRim.Game
                 if (car == null) { log("satsuma: no Satsuma to tip"); return; }
                 float degrees = 90f;
                 if (what.Length > 4) float.TryParse(what.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out degrees);
-                satsuma.SetDown(car.position + Vector3.up, car.rotation * Quaternion.Euler(0f, 0f, -degrees));
+                float stood = satsumaParts.LeaveStand();  // a car up on a build's stand is thrown off it, from where it lay
+                satsuma.SetDown(car.position + Vector3.up * (1f - stood), car.rotation * Quaternion.Euler(0f, 0f, -degrees));
                 log($"satsuma: tipped {degrees:0} degrees at ({car.position.x:0.00},{car.position.y:0.00},{car.position.z:0.00})");
                 return;
             }
@@ -346,7 +355,7 @@ namespace PerkeleRim.Game
                 case "full probe": StartCoroutine(satsumaParts.AssembleAll(false, true)); break;
                 case "full noengine": StartCoroutine(satsumaParts.AssembleAll(false, false, false)); break;
                 case "bare": StartCoroutine(satsumaParts.Strip()); break;
-                case "ready": StartCoroutine(satsumaParts.Building(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll(), satsumaParts.Assemble))); break;
+                case "ready": StartCoroutine(satsumaParts.Building(satsumaParts.UnderHold(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll(), satsumaParts.Assemble)))); break;
                 default: satsumaParts.Dump(); break;
             }
         }
@@ -544,15 +553,15 @@ namespace PerkeleRim.Game
             return pivot != null && pivot.Value != null && pivot.Value.transform.childCount > 0;
         }
 
-        // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Assemble, as
-        // "satsuma half" does), for a scenario's setup (the brake a wheel wants).
+        // Spike command "fit <trigger> ...": those parts put on through MSC's own Assembly (SatsumaParts.Fit, as "satsuma
+        // half" does but with the car left as it is), for a scenario's setup (the brake a wheel wants, the Stand's wheels).
 
         public void FitParts(string[] triggers)
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
             if (satsumaParts.Busy) { log("satsuma: still building, fit not started"); return; }
-            StartCoroutine(satsumaParts.Assemble(triggers));
+            StartCoroutine(satsumaParts.Fit(triggers));
         }
         public void DumpParticles() => particles.Dump();
         public void PuffParticles(int count) => particles.Puff(count);

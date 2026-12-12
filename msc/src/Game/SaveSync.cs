@@ -89,6 +89,11 @@ namespace PerkeleRim.Game
         // (SatsumaParts.Restore): that run started from MSC's own save, which may have the car in pieces.
         public Action<Snapshot> CaptureBuild;
         public Action<Snapshot> Rebuild;
+        // The Satsuma up on the build's stand at the save (SatsumaParts.OnStand), and after a load put up on it again where
+        // the load put the car, or let go of a stand the save didn't have (SatsumaParts.Restand): without it the car fell
+        // onto its belly.
+        public Func<bool> OnStand;
+        public Action<bool> Restand;
         // A load's build from another run, from the load until it's put back (BuildPutBack): a Skyrim save meanwhile keeps
         // it, not the car as MSC has it then (in pieces, or half put back), and keeps its run so a load of that save puts
         // the build back too, whoever has Kumpo at that save.
@@ -149,6 +154,7 @@ namespace PerkeleRim.Game
                 }
                 s.Items.AddRange(items.Capture(who));
                 if (CaptureHung != null) s.HungParts.AddRange(CaptureHung());
+                if (OnStand != null) s.Stand = OnStand();
                 s.Run = Run;
             }
             if (heldBuild != null)
@@ -271,7 +277,12 @@ namespace PerkeleRim.Game
                     if (b.Driven != v.Carries(who))
                         log($"load: the player {(b.Driven ? "sat" : "didn't sit")} in the {v.Name} in the save, and that stays as it is now");
                     try { v.Restore(b); }
-                    catch (Exception e) { log($"load: the {v.Name} not put back: {e.Message}"); }
+                    catch (Exception e) { log($"load: the {v.Name} not put back: {e.Message}"); continue; }
+                    if (b.Name == SatsumaModel.ObjectName && Restand != null)
+                    {
+                        try { Restand(s.Stand); }
+                        catch (Exception e) { log($"load: the Satsuma's stand not put back: {e.Message}"); }
+                    }
                 }
             try { items.Restore(s.Items, who); }
             catch (Exception e) { log($"load: items not put back: {e.Message}"); }

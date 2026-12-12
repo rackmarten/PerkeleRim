@@ -305,6 +305,22 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void TheSatsumaOnItsStandStaysOnItAndAnOlderSnapshotHasNone()
+        {
+            var s = new Snapshot { Key = 1, World = true, Stand = true };
+            var w = new StringWriter();
+            s.Write(w);
+            Assert.That(w.ToString(), Does.Contain("stand\t1"));
+            Assert.That(Snapshot.Read(new StringReader(w.ToString())).Stand, Is.True);
+            w = new StringWriter();
+            new Snapshot { Key = 1, World = true }.Write(w);
+            Assert.That(w.ToString(), Does.Not.Contain("stand"));
+            Assert.That(Snapshot.Read(new StringReader(w.ToString())).Stand, Is.False);
+            Assert.That(Snapshot.Read(new StringReader("PerkeleRim snapshot 1\nkey\t2A\nstand\t0\n")).Stand, Is.False);
+            Assert.That(Snapshot.Read(new StringReader("PerkeleRim snapshot 1\nkey\t2A\nstand\n")).Stand, Is.False);
+        }
+
+        [Test]
         public void ADamagedBuildIsNotPutBack()
         {
             var text = "PerkeleRim snapshot 1\nkey\t2A\nbuild\t1\npart\t\npart\ta(xxxxx)\nbolt\ta(xxxxx)/bolt\tloose\nbolt\ta(xxxxx)/bolt#2\t8\nbolt\t\t4\n";
