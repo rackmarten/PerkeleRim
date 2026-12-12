@@ -16,13 +16,17 @@
     with the key) into out/<time>-satsuma-half-mounted/, and prints ready's lines and what full found half mounted.
     -ReadyDoorOpen runs scenarios/satsuma-ready-door-open.json instead (half built, the right door unbolted and swung
     open, then ready: the car must come out upright and whole) into out/<time>-satsuma-ready-door-open/, and prints the
-    lids full shut, what it moved out of a part's place, the blowup guard's trips, the wheels it couldn't fit and the
-    tyres; it fails too when the guard tripped, the car was left held, a wheel stayed off, the oil filter didn't screw in
-    or a part's joint broke after ready started. A part moved out of its place is printed but expected (opening the
-    loosened door breaks it and the right fender off).
+    lids full shut, what it moved out of a part's place, the build hold's lines (satsuma: hold: ...), the wheels it
+    couldn't fit and the tyres; it fails too when the hold let go of the car mid-build, a wheel stayed off, the oil
+    filter didn't screw in, the lowest part ended under the ground under the wheels or a part's joint broke after ready
+    started. A part moved out of its place is printed but expected (opening the loosened door breaks it and the right
+    fender off).
     -ReadyFlipped runs scenarios/satsuma-ready-flipped.json instead (half built, the right door swung open still bolted,
     the car tipped onto its roof, then ready: it must come out upright and whole) into out/<time>-satsuma-ready-flipped/,
     printing and failing as -ReadyDoorOpen does.
+    -StrippedFull runs scenarios/satsuma-stripped-full.json instead (stripped over its pit, no rims on it, then full: the
+    car must come out upright on its wheels with nothing in the floor) into out/<time>-satsuma-stripped-full/, printing
+    and failing as -ReadyDoorOpen does, with the joints watched from the build's start.
     Exit code: the scenario's (0 passed, 1 a check failed, 2 Skyrim crashed, exited or hung).
 .EXAMPLE
     scripts/satsuma-test.ps1
@@ -31,6 +35,7 @@
     scripts/satsuma-test.ps1 -HalfMounted
     scripts/satsuma-test.ps1 -ReadyDoorOpen
     scripts/satsuma-test.ps1 -ReadyFlipped
+    scripts/satsuma-test.ps1 -StrippedFull
 #>
 param(
     [switch] $Build,
@@ -38,6 +43,7 @@ param(
     [switch] $HalfMounted,
     [switch] $ReadyDoorOpen,
     [switch] $ReadyFlipped,
+    [switch] $StrippedFull,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
@@ -48,9 +54,9 @@ $ErrorActionPreference = 'Stop'
 $skytest = Join-Path $PSScriptRoot 'skytest.ps1'
 if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1500 }  # pr.satsuma full takes minutes
 if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
-$readyRun = $ReadyDoorOpen -or $ReadyFlipped
+$readyRun = $ReadyDoorOpen -or $ReadyFlipped -or $StrippedFull
 if ($readyRun -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # half, then ready
-$scenario = if ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$scenario = if ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
 $views = if ($HalfMounted -or $readyRun) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
 $file = Join-Path $RepoRoot "scenarios/$scenario.json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
@@ -109,23 +115,27 @@ try {
             # What full shut, moved out of the way and held still, the build's last line, the wheels it couldn't fit, bolts
             # that didn't turn (the oil filter's among them before), the tyres and ready's verdict.
             $lines = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom |
-                Select-String 'PerkeleRim: satsuma: full: .*(shut before the pass|out of its place before|blowup guard|stood upright on the jack|without its wheel|the blowup guard tripped|didn.t turn all the way)|PerkeleRim: satsuma ready: (FAILED|at the end|tyres)' |
+                Select-String 'PerkeleRim: satsuma: full: .*(shut before the pass|out of its place before|without its wheel|didn.t turn all the way|parts put on in)|PerkeleRim: satsuma: hold: |PerkeleRim: satsuma ready: (FAILED|at the end|tyres)' |
                 ForEach-Object { $_.Line })
             $lines | ForEach-Object { Write-Host "  $_" }
-            # Shut first, the door never knocks anything about: a trip of the guard, a car left held or a wheel left off
-            # means the blowup's cause is still there. A part moved out of its place is printed but expected: opening
-            # the loosened door breaks it and the right fender off before ready, and ready clears their places.
+            # Held upright and lifted for the whole build: the hold letting go mid-build, a wheel left off, or a part ending
+            # under the ground under the wheels (a fender let down into the floor) means the car wasn't. A part moved out
+            # of its place is printed but expected: opening the loosened door breaks it and the right fender off before
+            # ready, and ready clears their places.
             $bad = @($lines | Where-Object {
-                ($_ -match 'the blowup guard tripped (\d+) times' -and [int]$Matches[1] -gt 0) -or
-                $_ -match 'held still for the rest of the build|blowup guard: (the car at|off)|without its wheel|didn.t turn all the way in: .*oil'
+                ($_ -match 'satsuma: hold: at the end the lowest part, .*, ([-+]\d+[.,]\d+) m over' -and [double]($Matches[1] -replace ',', '.') -lt -0.1) -or
+                ($_ -match 'satsuma: hold: at the end .* the car up (-?\d+[.,]\d+)' -and [double]($Matches[1] -replace ',', '.') -lt 0.95) -or
+                $_ -match 'satsuma: hold: .*(the build stopped stepping|the build ended with the car held)|without its wheel|didn.t turn all the way in: .*oil'
             })
+            if (-not ($lines -match 'satsuma: hold: at the end the lowest part')) { $bad += 'the build never said where it left the car (no "satsuma: hold: at the end" line)' }
             # A joint that broke once ready started (its first line, the parts from the shop): a part knocked off by the
             # build itself (the left fender against the ground under a car on its belly). Breaks before it are the
             # scenario's own (the loosened door opened, the car tipped).
             $after = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
             $readyAt = -1
-            for ($i = 0; $i -lt $after.Count; $i++) { if ($after[$i] -match 'PerkeleRim: satsuma ready: (from the shop|nothing needed from the shop)') { $readyAt = $i; break } }
-            if ($readyAt -lt 0) { $bad += 'ready never started (no "satsuma ready: ... from the shop" line)' }
+            $start = if ($StrippedFull) { 'PerkeleRim: satsuma: hold: the car taken for the build' } else { 'PerkeleRim: satsuma ready: (from the shop|nothing needed from the shop)' }
+            for ($i = 0; $i -lt $after.Count; $i++) { if ($after[$i] -match $start) { $readyAt = $i; break } }
+            if ($readyAt -lt 0) { $bad += $(if ($StrippedFull) { 'the build never held the car (no "satsuma: hold: the car taken for the build" line)' } else { 'ready never started (no "satsuma ready: ... from the shop" line)' }) }
             else { $bad += @($after[$readyAt..($after.Count - 1)] | Where-Object { $_ -match 'PerkeleRim: satsuma: .*: its joint broke' }) }
             if ($bad) {
                 Write-Host "The $scenario build isn't clean:" -ForegroundColor Red

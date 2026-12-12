@@ -1,0 +1,31 @@
+// "satsuma full" on a stripped Satsuma over the bay's pit (no rims on it): the build holds the car upright and lifted over
+// the ground under its wheel places from before its first pass to the end (SatsumaParts.HoldUp; docs/PROTOCOL.md "The
+// Satsuma"), and lets it down onto its wheels once they are on. Over the pit the ground under its middle is the pit's
+// floor, so a lift measured from there would leave it too low: the fenders went on with the car on its belly and met the
+// floor. scripts/satsuma-test.ps1 -StrippedFull prints the hold's lines and fails the run when the hold let go of the car
+// mid-build, a wheel stayed off, the lowest part ended under the ground under the wheels or a joint broke after the strip.
+// Needs a fresh session (the Satsuma stays built); about 10 min, most of it the build.
+{
+  "name": "satsuma-stripped-full",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "stripped: every part off, the wheels and rims too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "no wheel on", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == false"] },
+    { "label": "stripped, from MSC's view", "cmd": "pr.mscshot", "name": "msc-stripped" },
+
+    { "label": "the whole stock car goes on and is bolted", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 105", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "upright on its wheels", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["upZ > 0.95"] },
+    { "label": "both fenders on", "cmd": "pr.part", "name": "fender_left", "expect": ["installed == true"] },
+    { "cmd": "pr.part", "name": "fender_right", "expect": ["installed == true"] },
+    { "label": "the left front wheel on, its nuts tight", "cmd": "pr.part", "name": "wheelfl", "expect": ["installed == true", "allTight == true"] },
+    { "label": "the right rear wheel on, its nuts tight", "cmd": "pr.part", "name": "wheelrr", "expect": ["installed == true", "allTight == true"] },
+    { "label": "MSC's database: the parts on the car, bolted", "cmd": "pr.part", "expect": ["installed > 105", "loose <= 1"] },
+    { "label": "MSC's view after the build", "cmd": "pr.mscshot", "name": "msc-full" },
+    { "label": "Skyrim's view from the right", "cmd": "screenshot", "name": "full-right", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=330 pitch=25" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
