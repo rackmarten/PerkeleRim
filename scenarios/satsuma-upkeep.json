@@ -29,6 +29,10 @@
     { "label": "toe off", "cmd": "pr.send", "line": "fsmvar SteeringRod_FL Data Alignment 3" },
     { "cmd": "wait", "seconds": 5 },
 
+    // A piston worn but not damaged, as a car carried over from a played save has it: topped up, one wear line.
+    { "label": "a worn piston", "cmd": "pr.send", "line": "fsmvar MechanicalWear Data WearPiston1 27" },
+    { "cmd": "wait", "seconds": 5 },
+
     // The head gasket worn out and damaged, and the block damaged, as an overheat leaves them leaking coolant.
     { "cmd": "pr.send", "line": "dump DatabaseMechanics/Radiator Car/Cooling" },
     { "label": "the head gasket worn out", "cmd": "pr.send", "line": "fsmvar MechanicalWear Data WearHeadgasket 0" },
