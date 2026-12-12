@@ -83,6 +83,17 @@ Alternatives considered: Motor Town (best trucks/drift, but early access and har
 - Chunks copy MSC's asphalt surface (layer, tag, physics material), which is where vehicle wheels take their grip from.
 - On worldspace or interior change (load doors), the island is rebuilt for the new space.
 
+### The Satsuma's build hold
+
+Scripted builds (`satsuma ready`, `satsuma full`, a load's restore of a saved build) put parts on a car that may be stripped, on its belly or on its roof, so one owner holds the car for the whole build instead of several helpers taking turns (an earlier jack plus a blowup guard handed it back and forth, and a fender broke off at each handover):
+
+- `SatsumaParts.HoldUp` makes the car kinematic, stands it upright and lifts it to its wheels' height over the ground under its wheel places (not the ground under its middle, which over the bay's pit is the pit's floor).
+- A `BuildHold` component puts it back every physics step and looks at its height and upright again every 0.5 s; anything that sets it dynamic mid-build (MSC's own Assemble does) is undone at once.
+- Only the build's end sets it down, onto its wheels. With no wheel on it stays up on a stand until four are on. A build stopped from outside lets go after 5 s (and a few frames) without a step.
+- While the hold has it, `VehicleLink`'s fall rescue and the island's hold keep off it (`HeldByBuild`) and a call is refused.
+
+The rules that need no game (heights, when the hold lasts, how far it may drift) are in `msc/src/Link/BuildGuard.cs` with tests; the details are in [PROTOCOL.md](PROTOCOL.md) under the Satsuma's spike commands.
+
 ### Coordinates
 
 - Skyrim: Z-up, game units (1 unit = 0.0142875 m, Havok's scale; about 70 per meter). Unity: Y-up, meters, left-handed.
