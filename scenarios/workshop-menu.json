@@ -1,0 +1,92 @@
+// The Workshop menu (skse/src/workshop/WorkshopMenu.cpp, protocol/cpp/workshop_menu.h, msc/src/Link/WorkshopOrders.cs,
+// docs/PROTOCOL.md "The Workshop menu"): `\` opens it anywhere, and pr.workshop clicks through its boxes as a player does.
+// Call a vehicle opens its submenu and Leave it closes it; Bring all vehicles home puts the van on its pit; the old call
+// key (] for the van) no longer calls it; the menu calls it in front of Kumpo on the grass south-east of the garage's
+// ramps; Fill needs takes thirst and hunger from high to their good end; Get the Satsuma ready builds and fills the car
+// over its pit, and its key then starts it (the crank as satsuma-drive.json does it).
+// scripts/skytest.ps1 run scenarios/workshop-menu.json, in a fresh session (the Satsuma stays built); about 15 min, most
+// of it the build. MSC is closed without saving.
+{
+  "name": "workshop-menu",
+  "steps": [
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 60 },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+
+    // The menu itself: the submenu opens, and Leave it closes it.
+    { "label": "Call a vehicle opens its submenu", "cmd": "pr.workshop", "entry": "vehicle", "expect": ["opened contains vehicle"] },
+    { "cmd": "wait", "seconds": 1 },
+
+    // The van home first, so it stands somewhere known.
+    { "label": "Bring all vehicles home", "cmd": "pr.workshop", "entry": "vehicles", "expect": ["last.vehicles >= 1"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the van is on the garage's pit", "cmd": "pr.vehicle", "vehicle": "van",
+      "expect": ["drawn == true", "position.x ~ 14556 +- 250", "position.y ~ -16265 +- 250"] },
+
+    // Kumpo on the grass south-east of the ramps, facing south-east, the island built around him.
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "the island built around him", "cmd": "wait", "seconds": 15 },
+
+    // The old key: ] (Unity KeyCode 93) called the van; now nothing happens and it stays on its pit.
+    { "label": "] pressed", "cmd": "pr.key", "key": 93, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the van is still on its pit", "cmd": "pr.vehicle", "vehicle": "van",
+      "expect": ["drawn == true", "position.x ~ 14556 +- 250", "position.y ~ -16265 +- 250"] },
+
+    // The menu calls it: in front of Kumpo, far from the pit.
+    { "label": "Call a vehicle > Van", "cmd": "pr.workshop", "entry": "van",
+      "expect": ["workshop == ok", "drawn == true", "position.x ~ 16550 +- 700", "position.y ~ -15550 +- 700"] },
+    "pause",
+    { "cmd": "screenshot", "name": "van-called", "camera": "orbit pr.vehicle:van yaw=200 distance=900 pitch=25" },
+    "resume",
+
+    // Fill needs: thirst and hunger high first (MSC's PlayMaker globals), then the entry takes every need to 0.
+    { "cmd": "pr.send", "line": "global PlayerThirst 80" },
+    { "cmd": "pr.send", "line": "global PlayerHunger 80" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "thirsty and hungry", "cmd": "pr.needs", "expect": ["thirst > 50", "hunger > 50"] },
+    { "label": "Fill needs", "cmd": "pr.workshop", "entry": "needs",
+      "expect": ["workshop == ok", "thirst < 1", "hunger < 1", "fatigue < 1", "stress < 1", "urine < 1", "dirtiness < 1"] },
+
+    // Get the Satsuma ready, over its pit (about 30 m from Kumpo), then set down on its wheels again by the bay.
+    { "label": "Get the Satsuma ready", "cmd": "pr.workshop", "entry": "ready", "timeout": 900,
+      "expect": ["workshop == ok", "drawn == true", "attached > 50"] },
+    { "label": "a driver's seat on it", "cmd": "pr.part", "name": "Seat_Driver", "expect": ["installed == true"] },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "set down over the pit again", "cmd": "pr.workshop", "entry": "vehicles" },
+    { "cmd": "wait", "seconds": 3 },
+
+    // In, the choke a third out, the key turned and held (satsuma-drive.json has why each step is so).
+    { "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze ButtonsDash/Choke" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the choke", "cmd": "pr.lookat", "expect": ["text contains CHOKE"] },
+    { "label": "the choke out", "cmd": "pr.key", "key": 323, "seconds": 0.4 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and part way back in", "cmd": "pr.key", "key": 324, "seconds": 0.25 },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the ignition", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "MSC's electrics on and the starter wired", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["electrics == true", "starterWired == true"] },
+    { "label": "held, it cranks", "cmd": "pr.key", "key": 323, "seconds": 20 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the engine runs", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true"] },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

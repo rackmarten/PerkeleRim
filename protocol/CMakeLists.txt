@@ -37,6 +37,7 @@ add_executable(protocol_tests
     tests/cpp/test_piss_tap.cpp
     tests/cpp/test_time_skip.cpp
     tests/cpp/test_wading.cpp
+    tests/cpp/test_workshop_menu.cpp
     tests/cpp/test_lamp_hold.cpp
     tests/cpp/test_hitbox.cpp
     tests/cpp/test_food.cpp

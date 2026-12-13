@@ -268,7 +268,7 @@ namespace PerkeleRim::Garage
             state.moved = true;
             SKSE::log::info("garage: the Satsuma moved over, this save remembers it");
         }
-        // The garage board's answers, on Skyrim's HUD.
+        // The Workshop menu's bring-home answers, on Skyrim's HUD.
         if ((d.request & Protocol::kBayVehiclesHome) != 0) {
             RE::SendHUDMessage::ShowHUDMessage(std::format("{} {} home by the garage.", d.vehicles, d.vehicles == 1 ? "vehicle is" : "vehicles are").c_str());
         }
@@ -278,7 +278,7 @@ namespace PerkeleRim::Garage
         if (d.request == 0) {
             SKSE::log::info("garage: MSC couldn't do {:X} (no ground under the bay in time, a new anchor, or the move with Kumpo in the Satsuma)", d.asked);
             if ((d.asked & (Protocol::kBayVehiclesHome | Protocol::kBayPartsHome)) != 0) {
-                RE::SendHUDMessage::ShowHUDMessage("The garage board couldn't bring them home: try again in a moment.");
+                RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: try again in a moment.");
             }
         }
         if (d.request == 0 && d.generation == state.bayGeneration && (d.asked & (Protocol::kBayMoveSatsuma | Protocol::kBayStand)) != 0) {

@@ -17,12 +17,14 @@ namespace PerkeleRim.Game
     //  - sends MSC's interaction text (LookAtText) and subtitle line (Subtitle) to Skyrim when they
     //    change, and its needs with every pose;
     //  - runs the vehicles (VehicleLink) on the same island, all drawn in Skyrim: the van on the
-    //    player's right, or at the spot the anchor names (the garage); the Jonnez moped ([), the
-    //    Kekmet tractor (;) and the Gifu truck (') only once called, parked in front of the player,
-    //    then left where they are (] calls the van the same way, to wherever the player stands); the
-    //    Satsuma (\) stays in MSC's garage until its bay's move or a call; the van, the Kekmet, the Gifu
-    //    and the Satsuma burn their fuel, fill up at Skyrim's dwemer oil pumps for gold and, called dry,
-    //    are towed onto one (FuelLink);
+    //    player's right, or at the spot the anchor names (the garage); the Jonnez moped, the Kekmet
+    //    tractor and the Gifu truck only once called, parked in front of the player, then left where
+    //    they are (a call brings the van the same way, to wherever the player stands); the Satsuma
+    //    stays in MSC's garage until its bay's move or a call; the van, the Kekmet, the Gifu and the
+    //    Satsuma burn their fuel, fill up at Skyrim's dwemer oil pumps for gold and, called dry, are
+    //    towed onto one (FuelLink);
+    //  - does what Skyrim's Workshop menu asks (a Workshop message: call a vehicle, fill the needs,
+    //    build the Satsuma or get it ready; WorkshopOrders has its refusals) and answers WorkshopDone;
     //  - puts what the player carries into Skyrim's inventory and uses it from there (Y, keys 3 to 8),
     //    and keeps MSC's cigarettes and Skyrim's the same (PocketLink);
     //  - reports the physics items around the player (ItemLink), whose models ModelSender sends;
@@ -517,15 +519,16 @@ namespace PerkeleRim.Game
             saves.BuildPutBack();
         }
 
-        // \ on foot: the Satsuma in front of Kumpo upright with its parts on (VehicleLink.SummonClear), unless SatsumaCall
-        // refuses: a build or a load's refit running (both SatsumaParts.Building), on the jack, under the hoist, held on a
+        // The Workshop's Satsuma call, on foot: the Satsuma in front of Kumpo upright with its parts on
+        // (VehicleLink.SummonClear), unless SatsumaCall refuses: a build or a load's refit running (both SatsumaParts.Building), on the jack, under the hoist, held on a
         // stand. Lying on its side it can't be on the jack or under the hoist: those aren't asked. Dry, it comes as long
         // as it is near (an unstick); further off the fuel rules call it (FuelLink.Call: towed to a pump or refused).
-        void CallSatsuma()
+        // False when it was refused at once (the line says why).
+        bool CallSatsuma()
         {
             satsuma.Find();
             var car = satsuma.Car;
-            if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return; }
+            if (car == null || player == null) { log("vehicle: no Satsuma in MSC to call"); return false; }
             bool onJack = false, underHoist = false;
             if (!Upright.Rolled(car.up.y)) tools.At(car, satsuma.ParkHalfSize, out onJack, out underHoist);
             var refusal = SatsumaCall.Check(seated: satsuma.Carries(player), building: satsumaParts.Busy, onJack: onJack,
@@ -534,18 +537,89 @@ namespace PerkeleRim.Game
             {
                 log($"vehicle: not calling the Satsuma: {refusal}");
                 fuel.Flash(SatsumaCall.Line(refusal));
-                return;
+                return false;
             }
             var feet = Feet();
             var who = player;
-            Action come = () =>
+            Func<bool> come = () =>
             {
-                if (satsuma.SummonClear(who, feet)) return;
+                if (satsuma.SummonClear(who, feet)) return true;
                 log($"vehicle: not calling the Satsuma: {SatsumaCall.Refusal.NoRoom}");
                 fuel.Flash(SatsumaCall.Line(SatsumaCall.Refusal.NoRoom));
+                return false;
             };
-            if (SatsumaCall.Unstick((car.position - feet).magnitude)) come();
-            else fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
+            if (SatsumaCall.Unstick((car.position - feet).magnitude)) return come();
+            return fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
+        }
+
+        // An entry of Skyrim's Workshop menu (WorkshopOrders): refused with a line, or done here, then answered
+        // with WorkshopDone for Skyrim (the test kit waits on it). The calls are the old call keys' code.
+        void OnWorkshop(byte[] payload, int size)
+        {
+            uint generation, action;
+            if (!WorkshopOrders.Decode(payload, size, out generation, out action))
+            {
+                log($"workshop: malformed Workshop ({size} bytes)");
+                return;
+            }
+            bool driving = player != null && Driven() != null;
+            // Picked for an island Skyrim has since moved on from (a handover or a load in between): refused, as
+            // GarageMover drops a stale GarageBay, so nothing lands by an anchor that is gone.
+            var refusal = generation != island.Generation
+                ? WorkshopOrders.StaleLine
+                : WorkshopOrders.Refusal(action, playing && player != null, driving, satsumaParts.Busy, HandHolds());
+            bool ok = refusal == null;
+            if (ok) ok = DoWorkshop(action);
+            else if (refusal.Length > 0) fuel.Flash(refusal);
+            log($"workshop: {WorkshopOrders.Name(action)}: {(ok ? "done" : refusal != null && refusal.Length > 0 ? refusal : "not done")}");
+            if (ok)
+            {
+                var line = WorkshopOrders.DoneLine(action);
+                if (line != null) fuel.Flash(line);
+            }
+            var done = WorkshopOrders.Done(generation, action, ok);
+            var bytes = new byte[sizeof(WorkshopDone)];
+            fixed (byte* p = bytes) *(WorkshopDone*)p = done;
+            var link = LinkHost.Current;
+            if (link == null || !link.Send(MessageType.WorkshopDone, bytes, bytes.Length)) log("workshop: WorkshopDone didn't fit in the ring");
+        }
+
+        bool DoWorkshop(uint action)
+        {
+            switch (action)
+            {
+                case Wire.WorkshopCallVan: return fuel.Call(van, player, Feet());
+                case Wire.WorkshopCallMoped: return fuel.Call(moped, player, Feet());
+                case Wire.WorkshopCallKekmet: return fuel.Call(kekmet, player, Feet());
+                case Wire.WorkshopCallGifu: return fuel.Call(gifu, player, Feet());
+                case Wire.WorkshopCallSatsuma: return CallSatsuma();
+                case Wire.WorkshopFillNeeds: return FillNeeds();
+                case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
+                case Wire.WorkshopReadySatsuma: return BuildSatsuma("ready");
+                default: return false;
+            }
+        }
+
+        // The Workshop's builds: false with no Satsuma in MSC (SatsumaCommand would only log it).
+        bool BuildSatsuma(string what)
+        {
+            satsuma.Find();
+            if (satsuma.Car == null) { log("workshop: no Satsuma in MSC to build"); return false; }
+            SatsumaCommand(what);
+            return true;
+        }
+
+        bool FillNeeds()
+        {
+            var globals = HutongGames.PlayMaker.FsmVariables.GlobalVariables;
+            bool all = true;
+            foreach (var name in WorkshopOrders.NeedGlobals)
+            {
+                var need = globals.FindFsmFloat(name);
+                if (need == null) { log($"workshop: global {name} not found"); all = false; continue; }
+                need.Value = WorkshopOrders.NeedGood;
+            }
+            return all;
         }
 
         static bool HandHolds()
@@ -742,14 +816,6 @@ namespace PerkeleRim.Game
             if (playing) upkeep.Update(satsuma.Car);  // not while MSC loads or Skyrim has the player
             if (playing && Driven() == null && cInput.GetKeyDown("Push"))
                 foreach (var v in vehicles) if (v.RightIfRolled(player)) break;
-            if (playing && Driven() == null)
-            {
-                if (InputShim.GetKeyDown(KeyCode.LeftBracket)) fuel.Call(moped, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.RightBracket)) fuel.Call(van, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Semicolon)) fuel.Call(kekmet, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Quote)) fuel.Call(gifu, player, Feet());
-                if (InputShim.GetKeyDown(KeyCode.Backslash)) CallSatsuma();
-            }
             fuel.Update(link, playing, player != null ? Feet() : Vector3.zero, playing ? Driven() : null, vehicles);
             if (playing) beer.Update(player, Feet());  // where the player is in Skyrim, not left behind
             shelves.Update(playing);
@@ -888,6 +954,8 @@ namespace PerkeleRim.Game
                 shelves.OnMessage(payload, size);
             else if (type == MessageType.GarageBay)
                 garage.OnMessage(payload, size);
+            else if (type == MessageType.Workshop)
+                OnWorkshop(payload, size);
             else if (type == MessageType.FuelStations)
                 fuel.OnStations(payload, size);
             else if (type == MessageType.LoadReset)

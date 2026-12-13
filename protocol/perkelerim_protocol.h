@@ -17,7 +17,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 64;
+    inline constexpr std::uint32_t kProtocolVersion = 65;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -484,6 +484,8 @@ namespace PerkeleRim::Protocol
         ToolState = 43,        // MSC -> Skyrim (v61)
         TeimoPose = 44,        // MSC -> Skyrim (v63)
         SkyrimMainMenu = 45,   // Skyrim -> MSC (v64)
+        Workshop = 46,         // Skyrim -> MSC (v65)
+        WorkshopDone = 47,     // MSC -> Skyrim (v65)
     };
 
     struct MessageHeader
@@ -1112,6 +1114,36 @@ namespace PerkeleRim::Protocol
         std::uint32_t asked;       // the request as asked (kBay*), done or not
     };
 
+    // Workshop (v65): an entry of the Workshop menu (`\` in Skyrim, or the garage board) that MSC does.
+    // MSC answers WorkshopDone at once with what it made of it; a refusal or a result also comes as a
+    // FuelText line. The bring-home entries go as GarageBay, not here. The entry list itself:
+    // protocol/cpp/workshop_menu.h.
+    inline constexpr std::uint32_t kWorkshopCallVan = 1;
+    inline constexpr std::uint32_t kWorkshopCallMoped = 2;
+    inline constexpr std::uint32_t kWorkshopCallKekmet = 3;
+    inline constexpr std::uint32_t kWorkshopCallGifu = 4;
+    inline constexpr std::uint32_t kWorkshopCallSatsuma = 5;
+    inline constexpr std::uint32_t kWorkshopFillNeeds = 6;     // MSC's needs to their good end
+    inline constexpr std::uint32_t kWorkshopBuildSatsuma = 7;  // every Satsuma part fitted (assembly only)
+    inline constexpr std::uint32_t kWorkshopReadySatsuma = 8;  // built, filled and tuned so it starts
+    inline constexpr std::uint32_t kWorkshopDoneOk = 1;        // WorkshopDone.result: done, or started (the Satsuma's build)
+    inline constexpr std::uint32_t kWorkshopDoneRefused = 2;   // refused (driving, the Satsuma still building, ...)
+
+    struct Workshop
+    {
+        std::uint32_t generation;  // the anchor (WorldspaceChange) it is for
+        std::uint32_t action;      // kWorkshop*
+        std::uint32_t reserved[2];
+    };
+
+    struct WorkshopDone
+    {
+        std::uint32_t generation;  // as asked
+        std::uint32_t action;      // as asked
+        std::uint32_t result;      // kWorkshopDone*
+        std::uint32_t reserved;
+    };
+
     // ---- Models (MSC -> Skyrim) ----
     //
     // MSC sends its own meshes and textures, read from the running game, and Skyrim builds them in
@@ -1435,6 +1467,10 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(GarageBay, heading) == 20);
     static_assert(sizeof(GarageDone) == 32);
     static_assert(offsetof(GarageDone, missed) == 24);
+    static_assert(sizeof(Workshop) == 16);
+    static_assert(offsetof(Workshop, action) == 4);
+    static_assert(sizeof(WorkshopDone) == 16);
+    static_assert(offsetof(WorkshopDone, result) == 8);
     static_assert(offsetof(TeimoLine, length) == 12);
     static_assert(offsetof(TeimoLine, clip) == 16);
     static_assert(sizeof(StallGood) == 20);

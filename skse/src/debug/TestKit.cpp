@@ -21,6 +21,7 @@
 #include "vehicle/Hitbox.h"
 #include "vehicle/HitboxTest.h"
 #include "vehicle/VehicleView.h"
+#include "workshop/WorkshopMenu.h"
 
 #include <skse_test_kit/Kit.h>
 
@@ -424,6 +425,170 @@ namespace PerkeleRim::TestKit
             return out;
         }
 
+        // The Satsuma built and steady: every part on it drawn from its model, MSC done putting parts on, nothing changed
+        // for 2 s (pr.satsuma, and the Workshop's build entries). Poll it every frame from a_from on; the state when
+        // it's steady, else nothing.
+        struct SatsumaSteady
+        {
+            double        steadySince = -1.0;
+            std::uint32_t attached = ~0u;
+            std::uint32_t drawn = ~0u;
+
+            std::optional<Protocol::VehicleState> Poll(double a_now)
+            {
+                Protocol::VehicleState state{};
+                auto                   set = std::make_unique<Protocol::PartSet>();
+                if (!LinkService::Get().ReadVehicle(Protocol::kVehicleSatsuma, state) || !(state.flags & Protocol::kVehicleValid) ||
+                    !VehicleView::Node(Protocol::kVehicleSatsuma) || !LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
+                    steadySince = -1.0;
+                    return std::nullopt;
+                }
+                const auto now = VehicleView::PartsDrawn(Protocol::kVehicleSatsuma) + VehicleView::PiecesDrawn(Protocol::kVehicleSatsuma);
+                bool       unread = false;
+                for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
+                    unread = unread || set->parts[i].model == 0;
+                }
+                // Every part's model read and arrived (a door is 20 MB of chunks), and nothing changed for 2 s.
+                // MSC still putting parts on (kPartSetBuilding): a run of parts that don't go on, or the
+                // engine built on its loose block, changes nothing on the car for a while.
+                if (unread || (set->flags & Protocol::kPartSetBuilding) != 0 || VehicleView::PartsWaiting(Protocol::kVehicleSatsuma) > 0 ||
+                    set->count != attached || now != drawn) {
+                    attached = set->count;
+                    drawn = now;
+                    steadySince = a_now;
+                    return std::nullopt;
+                }
+                if (a_now - steadySince < 2.0) {
+                    return std::nullopt;
+                }
+                return state;
+            }
+        };
+
+        // A called vehicle standing in Skyrim's world: drawn, solid and still for 1 s (it drops in and settles first).
+        struct VehicleStill
+        {
+            float still = 0.0f;
+
+            std::optional<Protocol::VehicleState> Poll(std::uint32_t a_id)
+            {
+                Protocol::VehicleState state{};
+                Hitbox::Box            box{};
+                if (!Hitbox::Where(a_id, state, box) || !VehicleView::Node(a_id)) {
+                    still = 0.0f;
+                    return std::nullopt;
+                }
+                const float speed = std::hypot(state.velocity[0], state.velocity[1]);
+                still = speed < 20.0f ? still + FrameSeconds() : 0.0f;
+                if (still < 1.0f) {
+                    return std::nullopt;
+                }
+                return state;
+            }
+        };
+
+        // MSC's needs as its PlayerState has them (0..100, 0 the good end; drunk 0..8).
+        Json DescribeNeeds()
+        {
+            Protocol::PlayerState state{};
+            if (!LinkService::Get().ReadPlayer(state) || !(state.flags & Protocol::kPlayerNeeds)) {
+                throw Error("MSC hasn't sent its needs yet");
+            }
+            const auto& n = state.needs;
+            return JsonObject{ { "thirst", n[Protocol::kNeedThirst] }, { "hunger", n[Protocol::kNeedHunger] }, { "stress", n[Protocol::kNeedStress] },
+                { "urine", n[Protocol::kNeedUrine] }, { "fatigue", n[Protocol::kNeedFatigue] }, { "dirtiness", n[Protocol::kNeedDirtiness] },
+                { "drunk", n[Protocol::kNeedDrunk] } };
+        }
+
+        // The Workshop's action for calling vehicle a_id (kVehicle* and kWorkshopCall* go in the same order).
+        WorkshopMenu::Action CallAction(std::uint32_t a_id)
+        {
+            static_assert(Protocol::kWorkshopCallVan == Protocol::kVehicleHayosiko && Protocol::kWorkshopCallMoped == Protocol::kVehicleJonnez &&
+                          Protocol::kWorkshopCallKekmet == Protocol::kVehicleKekmet && Protocol::kWorkshopCallGifu == Protocol::kVehicleGifu &&
+                          Protocol::kWorkshopCallSatsuma == Protocol::kVehicleSatsuma);
+            return static_cast<WorkshopMenu::Action>(a_id);
+        }
+
+        // What came of a Workshop action already sent (by the menu or WorkshopMenu::Do), polled every frame: MSC's
+        // answer, and then what it did. A vehicle call answers once the vehicle stands still in Skyrim's world (as
+        // pr.vehicle, with workshop "ok" or "refused"), the needs once MSC's next PlayerState has them (as pr.needs),
+        // the build and the ready once the Satsuma has settled (as pr.vehicle satsuma), the bring-home ones with
+        // MSC's GarageDone (as pr.garage).
+        struct WorkshopWait
+        {
+            using Action = WorkshopMenu::Action;
+
+            Action        action = Action::None;
+            std::uint32_t before = 0;  // the answers counted before it was sent
+            double        answeredAt = -1.0;
+            bool          ok = false;
+            VehicleStill  vehicle;
+            SatsumaSteady satsuma;
+
+            static std::uint32_t Count(Action a_action)
+            {
+                return a_action == Action::VehiclesHome || a_action == Action::PartsHome ? Garage::LastBay().count : WorkshopMenu::LastDone().count;
+            }
+
+            explicit WorkshopWait(Action a_action) : action(a_action), before(Count(a_action)) {}
+
+            std::optional<Json> Poll(Call& a_call)
+            {
+                if (action == Action::VehiclesHome || action == Action::PartsHome) {
+                    const auto asked = action == Action::VehiclesHome ? Protocol::kBayVehiclesHome : Protocol::kBayPartsHome;
+                    if (Garage::LastBay().count == before || Garage::LastBay().done.asked != asked) {
+                        return std::nullopt;
+                    }
+                    return DescribeBay();
+                }
+                if (answeredAt < 0.0) {
+                    const auto& last = WorkshopMenu::LastDone();
+                    if (last.count == before || last.done.action != static_cast<std::uint32_t>(action)) {
+                        return std::nullopt;
+                    }
+                    answeredAt = a_call.Seconds();
+                    ok = last.done.result == Protocol::kWorkshopDoneOk;
+                }
+                const char* result = ok ? "ok" : "refused";
+                const auto  value = static_cast<std::uint32_t>(action);
+                if (value >= Protocol::kWorkshopCallVan && value <= Protocol::kWorkshopCallSatsuma) {
+                    // A frame or two for MSC's VehicleState to say where the call put it.
+                    const auto state = a_call.Seconds() - answeredAt < 0.3 ? std::nullopt : vehicle.Poll(value);
+                    if (!state) {
+                        if (!ok && a_call.Seconds() - answeredAt > 3.0) {
+                            return JsonObject{ { "workshop", result } };  // refused, and nothing of it on the island
+                        }
+                        return std::nullopt;
+                    }
+                    Json out = DescribeVehicle(value, *state);
+                    out["workshop"] = result;
+                    return out;
+                }
+                if (!ok) {
+                    return JsonObject{ { "workshop", result } };
+                }
+                if (action == Action::FillNeeds) {
+                    if (a_call.Seconds() - answeredAt < 0.5) {
+                        return std::nullopt;  // MSC's next PlayerState
+                    }
+                    Json out = DescribeNeeds();
+                    out["workshop"] = result;
+                    return out;
+                }
+                // The build and the ready: steady once MSC has started putting parts on (a second after its answer).
+                if (a_call.Seconds() - answeredAt < 1.0) {
+                    return std::nullopt;
+                }
+                const auto state = satsuma.Poll(a_call.Seconds());
+                if (!state) {
+                    return std::nullopt;
+                }
+                Json out = DescribeVehicle(Protocol::kVehicleSatsuma, *state);
+                out["workshop"] = result;
+                return out;
+            }
+        };
+
         std::int32_t Gold()
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -752,37 +917,87 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddTask("pr.call", "[vehicle]",
-                "Calls a vehicle to Kumpo as its summon key does (van ], moped [, satsuma backslash; MSC has the player, on foot) and answers once it "
-                "stands drawn and solid in Skyrim's world, with where it is",
+                "Calls a vehicle to Kumpo as the Workshop menu's Call a vehicle does, without the menu (van, moped, kekmet, gifu, "
+                "satsuma; MSC has the player, on foot) and answers once it stands drawn and solid in Skyrim's world, as pr.vehicle, "
+                "with MSC's answer (workshop: ok, or refused and where it stays)",
                 [](Call& a_call) -> Step {
                     RequireMsc();
-                    const auto id = VehicleId(a_call.Text("vehicle"));
-                    if (id != Protocol::kVehicleHayosiko && id != Protocol::kVehicleJonnez && id != Protocol::kVehicleSatsuma) {
-                        throw Error("only the van, the moped and the Satsuma are called here");
-                    }
-                    // Unity KeyCodes: RightBracket, LeftBracket, Backslash.
-                    const std::uint16_t key = id == Protocol::kVehicleHayosiko ? 93 : id == Protocol::kVehicleJonnez ? 91 : 92;
-                    PlayerSync::DebugHold(key, true);
+                    const auto action = CallAction(VehicleId(a_call.Text("vehicle")));
                     a_call.DefaultTimeout(60.0);
-                    auto still = std::make_shared<float>(0.0f);
-                    return [id, key, still, drop = Dropping([key] { PlayerSync::DebugHold(key, false); })](Call& a_call) -> std::optional<Json> {
-                        if (a_call.Seconds() >= 0.3) {
-                            PlayerSync::DebugHold(key, false);
-                        }
-                        Protocol::VehicleState state{};
-                        Hitbox::Box            box{};
-                        if (a_call.Seconds() < 0.3 || !Hitbox::Where(id, state, box) || !VehicleView::Node(id)) {
-                            *still = 0.0f;
+                    auto wait = std::make_shared<WorkshopWait>(action);
+                    if (!WorkshopMenu::Do(action)) {
+                        throw Error("the call didn't reach MSC");
+                    }
+                    return [wait](Call& a_call) -> std::optional<Json> { return wait->Poll(a_call); };
+                });
+
+            SkseTestKit::AddTask("pr.workshop", "<entry>",
+                "Opens the Workshop menu as the backslash key does and clicks through to an entry as a player does (needs, build, "
+                "ready, vehicles, parts; a vehicle to call: van, moped, kekmet, gifu, satsuma; vehicle: just its submenu); answers with "
+                "what came of it: a call as pr.call, needs as pr.needs, build and ready once the Satsuma has settled (as pr.vehicle "
+                "satsuma), vehicles and parts with MSC's GarageDone (as pr.garage), each with workshop ok or refused",
+                [](Call& a_call) -> Step {
+                    const auto entry = a_call.Text("entry");
+                    const auto path = WorkshopMenu::PathTo(entry);
+                    if (path.empty()) {
+                        throw Error(std::format("no Workshop entry '{}'", entry));
+                    }
+                    if (WorkshopMenu::Showing()) {
+                        throw Error("the Workshop menu is already open");
+                    }
+                    if (entry != "vehicle") {
+                        RequireMsc();  // every entry but the bare submenu goes to MSC
+                    }
+                    a_call.DefaultTimeout(900.0);  // ready builds the car
+                    struct Seen
+                    {
+                        std::vector<std::size_t>    path;
+                        std::size_t                 next = 0;  // the path's next button to click
+                        WorkshopMenu::View          view{};    // the page the path ends on
+                        WorkshopMenu::Action        action = WorkshopMenu::Action::None;
+                        std::optional<WorkshopWait> wait;
+                        std::uint32_t               tried = 0;  // WorkshopMenu::LastTried's count before the last click
+                    };
+                    auto seen = std::make_shared<Seen>();
+                    seen->path = path;
+                    // The entry the path ends on: its action, or none (a submenu, then the page it opens).
+                    for (const auto button : path) {
+                        const auto step = WorkshopMenu::Press(seen->view, button);
+                        seen->view = step.view;
+                        seen->action = step.action;
+                    }
+                    WorkshopMenu::Open();
+                    SKSE::log::info("test kit: the Workshop menu, to '{}'", entry);
+                    return [seen](Call& a_call) -> std::optional<Json> {
+                        if (seen->next < seen->path.size()) {
+                            if (!WorkshopMenu::Showing()) {
+                                return std::nullopt;  // a page opens a frame after the last one's answer
+                            }
+                            if (seen->next + 1 == seen->path.size() && seen->action != WorkshopMenu::Action::None) {
+                                seen->wait.emplace(seen->action);  // counts MSC's answers before the click sends it
+                                seen->tried = WorkshopMenu::LastTried().count;
+                            }
+                            WorkshopMenu::Choose(seen->path[seen->next++]);
                             return std::nullopt;
                         }
-                        const float speed = std::hypot(state.velocity[0], state.velocity[1]);
-                        *still = speed < 20.0f ? *still + FrameSeconds() : 0.0f;
-                        if (*still < 1.0f) {
-                            return std::nullopt;  // a called vehicle drops in and settles first
+                        if (!seen->wait) {
+                            if (!WorkshopMenu::Showing()) {
+                                return std::nullopt;
+                            }
+                            const auto question = std::string(WorkshopMenu::Question(seen->view.menu));
+                            WorkshopMenu::Choose(WorkshopMenu::Layout(seen->view).count - 1);  // Leave it
+                            return JsonObject{ { "opened", question } };
                         }
-                        return DescribeVehicle(id, state);
+                        const auto& tried = WorkshopMenu::LastTried();
+                        if (tried.count != seen->tried && !tried.sent) {
+                            throw Error("the entry didn't reach MSC");  // refused in Skyrim or not sent: no WorkshopDone will come
+                        }
+                        return seen->wait->Poll(a_call);
                     };
                 });
+
+            SkseTestKit::AddCommand("pr.needs", "", "MSC's needs as its PlayerState has them: thirst, hunger, stress, urine, fatigue, dirtiness (0..100, 0 the good end) and drunk (0..8)",
+                [](Call&) -> Json { return DescribeNeeds(); });
 
             SkseTestKit::AddTask("pr.satsuma", "[what]",
                 "The Satsuma (MSC has it on foot): here brings it in front of Kumpo as MSC has it built, half puts half its parts on through "
@@ -802,9 +1017,7 @@ namespace PerkeleRim::TestKit
                     {
                         bool          sent = false;
                         double        sentAt = 0.0;
-                        double        steadySince = -1.0;
-                        std::uint32_t attached = ~0u;
-                        std::uint32_t drawn = ~0u;
+                        SatsumaSteady steady;
                     };
                     return [line = "satsuma " + what, seen = std::make_shared<Seen>()](Call& a_call) -> std::optional<Json> {
                         if (!seen->sent) {
@@ -815,33 +1028,11 @@ namespace PerkeleRim::TestKit
                             seen->sentAt = a_call.Seconds();
                             SKSE::log::info("test kit: sent MSC '{}'", line);
                         }
-                        Protocol::VehicleState state{};
-                        auto                   set = std::make_unique<Protocol::PartSet>();
-                        if (a_call.Seconds() - seen->sentAt < 1.0 || !LinkService::Get().ReadVehicle(Protocol::kVehicleSatsuma, state) ||
-                            !(state.flags & Protocol::kVehicleValid) || !VehicleView::Node(Protocol::kVehicleSatsuma) ||
-                            !LinkService::Get().ReadPartSet(*set) || set->vehicle != Protocol::kVehicleSatsuma) {
-                            seen->steadySince = -1.0;
+                        if (a_call.Seconds() - seen->sentAt < 1.0) {
                             return std::nullopt;
                         }
-                        const auto drawn = VehicleView::PartsDrawn(Protocol::kVehicleSatsuma) + VehicleView::PiecesDrawn(Protocol::kVehicleSatsuma);
-                        bool       unread = false;
-                        for (std::uint32_t i = 0; i < set->count && i < Protocol::kPartSetCapacity; i++) {
-                            unread = unread || set->parts[i].model == 0;
-                        }
-                        // Every part's model read and arrived (a door is 20 MB of chunks), and nothing changed for 2 s.
-                        // MSC still putting parts on (kPartSetBuilding): a run of parts that don't go on, or the
-                        // engine built on its loose block, changes nothing on the car for a while.
-                        if (unread || (set->flags & Protocol::kPartSetBuilding) != 0 || VehicleView::PartsWaiting(Protocol::kVehicleSatsuma) > 0 ||
-                            set->count != seen->attached || drawn != seen->drawn) {
-                            seen->attached = set->count;
-                            seen->drawn = drawn;
-                            seen->steadySince = a_call.Seconds();
-                            return std::nullopt;
-                        }
-                        if (a_call.Seconds() - seen->steadySince < 2.0) {
-                            return std::nullopt;
-                        }
-                        return DescribeVehicle(Protocol::kVehicleSatsuma, state);
+                        const auto state = seen->steady.Poll(a_call.Seconds());
+                        return state ? std::optional<Json>(DescribeVehicle(Protocol::kVehicleSatsuma, *state)) : std::nullopt;
                     };
                 });
 
@@ -895,39 +1086,35 @@ namespace PerkeleRim::TestKit
                 });
 
             SkseTestKit::AddTask("pr.garage.board", "<what>",
-                "Uses the garage board as Kumpo does (its question, then the answer clicked): vehicles (bring all vehicles home) or parts "
-                "(bring loose car parts home); answers with MSC's GarageDone, as pr.garage",
+                "Uses the garage board as Kumpo does: it opens the Workshop menu, and the entry is clicked: vehicles (bring all vehicles "
+                "home) or parts (bring loose car parts home); answers with MSC's GarageDone, as pr.garage (pr.workshop without the board)",
                 [](Call& a_call) -> Step {
                     RequireMsc();
                     const auto what = a_call.Text("what");
                     if (what != "vehicles" && what != "parts") {
                         throw Error("what is vehicles or parts");
                     }
+                    if (WorkshopMenu::Showing()) {
+                        throw Error("the Workshop menu is already open");
+                    }
                     a_call.DefaultTimeout(40.0);
                     struct Seen
                     {
-                        int           phase = 0;  // 0 open it, 1 answer it, 2 wait for MSC
-                        std::uint32_t before = 0;
+                        std::vector<std::size_t> path;
+                        std::size_t              next = 0;
+                        WorkshopWait             wait;
                     };
-                    return [button = what == "vehicles" ? 0 : 1, seen = std::make_shared<Seen>()](Call&) -> std::optional<Json> {
-                        if (seen->phase == 0) {
-                            seen->before = Garage::LastBay().count;
-                            GarageBoard::Open();
-                            seen->phase = 1;
-                            return std::nullopt;
-                        }
-                        if (seen->phase == 1) {
-                            if (!GarageBoard::Choose(button)) {
-                                return std::nullopt;  // the box isn't up yet
+                    const auto action = what == "vehicles" ? WorkshopMenu::Action::VehiclesHome : WorkshopMenu::Action::PartsHome;
+                    auto seen = std::make_shared<Seen>(Seen{ WorkshopMenu::PathTo(what), 0, WorkshopWait(action) });
+                    GarageBoard::Open();
+                    return [seen](Call& a_call) -> std::optional<Json> {
+                        if (seen->next < seen->path.size()) {
+                            if (WorkshopMenu::Choose(seen->path[seen->next])) {
+                                seen->next++;
                             }
-                            seen->phase = 2;
-                            return std::nullopt;
+                            return std::nullopt;  // the box isn't up yet, or MSC still to answer
                         }
-                        const auto asked = button == 0 ? Protocol::kBayVehiclesHome : Protocol::kBayPartsHome;
-                        if (Garage::LastBay().count == seen->before || Garage::LastBay().done.asked != asked) {
-                            return std::nullopt;
-                        }
-                        return DescribeBay();
+                        return seen->wait.Poll(a_call);
                     };
                 });
 
