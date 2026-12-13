@@ -124,7 +124,7 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 | Command | What it does |
 |---|---|
 | `satsuma ready` | Builds the Satsuma where it stands, ready to drive: every part on and bolted, the battery in and wired, spark plugs, alternator belt and headlight bulbs fitted, oil, coolant, brake and clutch fluid and fuel filled, the battery charged, the carburettor and wheel alignment set |
-| `satsuma repair` | Repairs the Satsuma as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are |
+| `satsuma repair` | Repairs the Satsuma as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still |
 | `spawn <item> [count]` | One of Teimo's goods on the ground in front of Kumpo, free: `spawn Sparkplug 4`, `spawn Lightbulb 2`, `spawn Alternatorbelt`. Capitals matter |
 
 The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you repair the car with `satsuma repair` (above).
