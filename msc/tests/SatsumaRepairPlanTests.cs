@@ -106,7 +106,7 @@ namespace PerkeleRim.Tests
         [Test]
         public void ABadlyCrushedPanelTakesTheOnlyMeshWithItsCounts()
         {
-            var crushed = Shifted(Panel, 0.2f, 4);  // every corner 20 cm off
+            var crushed = Shifted(Panel, 0.2f, 4);  // every corner 20 cm off, within Loosest
             var only = new List<SatsumaRepairPlan.Candidate>
             {
                 new SatsumaRepairPlan.Candidate { Name = "other_faces", Triangles = 3, Vertices = Panel },
@@ -121,6 +121,21 @@ namespace PerkeleRim.Tests
                 new SatsumaRepairPlan.Candidate { Name = "door_right", Triangles = 2, Vertices = Shifted(Panel, 0.5f, 4) },
             };
             Assert.That(SatsumaRepairPlan.Nearest(crushed, 2, two, out _), Is.EqualTo(-1), "too far to tell which of two it is");
+
+            var other = Shifted(Panel, 0.4f, 4);  // past Loosest: more likely another mesh with the same counts
+            Assert.That(SatsumaRepairPlan.Nearest(other, 2, only, out var none), Is.EqualTo(-1));
+            Assert.That(none.Max, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void TheCarIsRepairedOnlyStandingStill()
+        {
+            Assert.That(SatsumaRepairPlan.Still(0f, 0f), Is.True);
+            Assert.That(SatsumaRepairPlan.Still(0.2f, 0.1f), Is.True, "settling on its springs");
+            Assert.That(SatsumaRepairPlan.Still(2f, 0f), Is.False, "rolling");
+            Assert.That(SatsumaRepairPlan.Still(0f, 1f), Is.False, "spinning");
+            Assert.That(SatsumaRepairPlan.MovingLine(2.345f),
+                Is.EqualTo("satsuma repair: not now, the car is moving (2.345 m/s); repair it standing still"));
         }
 
         [Test]
@@ -157,6 +172,8 @@ namespace PerkeleRim.Tests
                 Is.EqualTo("satsuma repair: Piston1 repaired, wear 27 -> 100"));
             Assert.That(SatsumaRepairPlan.DoneLine(10, 1, 2),
                 Is.EqualTo("satsuma repair: done, 10 panels, 1 suspension corners, 2 parts"));
+            Assert.That(SatsumaRepairPlan.DoneLine(9, 0, 0, 1),
+                Is.EqualTo("satsuma repair: done, 9 panels, 0 suspension corners, 0 parts, 1 panels left dented (no undamaged mesh found)"));
             Assert.That(SatsumaRepairPlan.NoPristineLine("grille(Clone)", 799),
                 Is.EqualTo("satsuma repair: grille(Clone) has no undamaged mesh to go back to (799 vertices), left as it is"));
         }

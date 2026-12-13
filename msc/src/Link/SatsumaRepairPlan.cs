@@ -76,9 +76,11 @@ namespace PerkeleRim
 
         // A dented panel's undamaged mesh: among the game's meshes with its vertex and triangle counts, the one
         // nearest its shape (the least mean distance: a dent moves a part of the vertices, a different panel all of
-        // them), as long as that is within Farthest. The only one with its counts is taken however far it is, so a
-        // badly crushed panel is put back too. -1 when there is none.
+        // them), as long as that is within Farthest. The only one with its counts may be farther, within Loosest, so
+        // a badly crushed panel is put back too; past that it is more likely another mesh that happens to have the
+        // same counts (its own unloaded), and what the repair puts on a panel is saved for good. -1 when there is none.
         public const float Farthest = 0.05f;
+        public const float Loosest = 0.25f;
 
         public struct Candidate
         {
@@ -104,7 +106,7 @@ namespace PerkeleRim
                     gap = g.Value;
                 }
             }
-            if (best >= 0 && same > 1 && gap.Mean > Farthest)
+            if (best >= 0 && gap.Mean > (same > 1 ? Farthest : Loosest))
             {
                 gap = default(Gap);
                 return -1;
@@ -136,7 +138,17 @@ namespace PerkeleRim
             $"satsuma repair: {part} repaired" + (damaged ? ", damage cleared" : "") +
             (wear.HasValue && wear.Value < SatsumaWear.FreshWear ? $", wear {N(wear.Value)} -> {N(SatsumaWear.FreshWear)}" : "");
 
-        public static string DoneLine(int panels, int corners, int parts) =>
-            $"satsuma repair: done, {panels} panels, {corners} suspension corners, {parts} parts";
+        public static string DoneLine(int panels, int corners, int parts, int unmatched = 0) =>
+            $"satsuma repair: done, {panels} panels, {corners} suspension corners, {parts} parts" +
+            (unmatched > 0 ? $", {unmatched} panels left dented (no undamaged mesh found)" : "");
+
+        // The car is repaired only standing still: a panel put back can reach into what it is resting against, and
+        // the physics would shove it out. Metres a second, radians a second.
+        public const float StillSpeed = 0.3f;
+        public const float StillSpin = 0.3f;
+        public static bool Still(float speed, float spin) => speed <= StillSpeed && spin <= StillSpin;
+
+        public static string MovingLine(float speed) =>
+            $"satsuma repair: not now, the car is moving ({N(speed)} m/s); repair it standing still";
     }
 }

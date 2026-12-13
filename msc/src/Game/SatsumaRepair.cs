@@ -19,12 +19,24 @@ namespace PerkeleRim.Game
     {
         readonly Action<string> log;
 
+        // Every undamaged mesh a panel was matched to, held so an unused-asset sweep (Resources.UnloadUnusedAssets,
+        // which other mods call) can't take it away before the repair needs it.
+        static readonly HashSet<Mesh> kept = new HashSet<Mesh>();
+
         public SatsumaRepair(Action<string> log) { this.log = log; }
+
+        // The dented panels the last Panels found no undamaged mesh for, left as they are.
+        public int Unmatched { get; private set; }
+
+        // The panels the last Panels put back so far (all of them, unless it was stopped by an error).
+        public int Swapped { get; private set; }
 
         // The panels put back (0: nothing was dented, or nothing could be), logged by name. check: only logs what it
         // would do, and the candidates it found.
         public int Panels(Transform car, bool check = false)
         {
+            Unmatched = 0;
+            Swapped = 0;
             if (car == null) return 0;
             int done = 0;
             Dictionary<int, List<Mesh>> byCount = null;
@@ -55,6 +67,7 @@ namespace PerkeleRim.Game
                 string panel = filter.name;  // the body's Deformables sit on the car itself, each with its panel's filter
                 SatsumaRepairPlan.Gap gap;
                 int best = SatsumaRepairPlan.Nearest(current, triangles, candidates, out gap);
+                if (best >= 0) kept.Add(meshes[best]);
                 if (check)
                 {
                     log($"satsuma repair check: {ModelSender.PathBelow(car, filter.transform)} (Deformable on {ModelSender.PathBelow(car, d.transform)}, collider follows {d.DeformMeshCollider}{ColliderNote(d, filter)})" +
@@ -67,9 +80,10 @@ namespace PerkeleRim.Game
                     }
                     continue;
                 }
-                if (best < 0) { log(SatsumaRepairPlan.NoPristineLine(panel, mesh.vertexCount)); continue; }
+                if (best < 0) { log(SatsumaRepairPlan.NoPristineLine(panel, mesh.vertexCount)); Unmatched++; continue; }
                 if (SatsumaRepairPlan.Undamaged(gap)) continue;  // not dented
                 Swap(d, filter, meshes[best]);
+                Swapped++;
                 log(SatsumaRepairPlan.PanelLine(panel, meshes[best].name, gap));
                 done++;
             }
@@ -115,7 +129,7 @@ namespace PerkeleRim.Game
             var byCount = new Dictionary<int, List<Mesh>>();
             foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>())
             {
-                if (!SatsumaRepairPlan.IsAsset(m.name)) continue;
+                if (m == null || !SatsumaRepairPlan.IsAsset(m.name)) continue;
                 List<Mesh> list;
                 if (!byCount.TryGetValue(m.vertexCount, out list)) byCount[m.vertexCount] = list = new List<Mesh>();
                 list.Add(m);
@@ -166,8 +180,8 @@ namespace PerkeleRim.Game
         }
 
         // Spike command "satsuma dent": dents the panels named (all on the car when none is), as a save loads a dented
-        // one (a dented copy put on the panel, so its Deformable takes it as its own), and bends the FL corner, for
-        // testing the repair.
+        // one (a dented copy put on the panel, so its Deformable takes it as its own), and with no panel named bends
+        // the FL corner too, for testing the repair.
         public void Dent(Transform car, string words)
         {
             if (car == null) { log("satsuma dent: no Satsuma"); return; }
@@ -202,7 +216,7 @@ namespace PerkeleRim.Game
             }
             foreach (var corner in Corners(car))
             {
-                if (corner.Key != "FL") continue;
+                if (words.Length > 0 || corner.Key != "FL") continue;
                 corner.Value.localEulerAngles = new Vector3(0f, 4f, -3f);
                 log("satsuma dent: FL suspension bent");
             }

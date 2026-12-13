@@ -12,6 +12,7 @@ namespace PerkeleRim.Spike
     //   PerkeleRim_fsm_<scene>_index.txt   every FSM: path, name, active state, state names
     //   PerkeleRim_fsm_<scene>_detail.txt  full states/actions/transitions for FSMs matching the keywords
     // A keyword "act:<words>" matches an FSM by its actions instead ("dump act:meshsave": every FSM that saves or loads it).
+    // It wakes every FSM's actions to read them, so don't let MSC save after one: restart the game instead.
     public static class FsmDump
     {
         public static readonly string[] DefaultKeywords =
@@ -71,7 +72,7 @@ namespace PerkeleRim.Spike
                 {
                     try
                     {
-                        state.Fsm = fsm.Fsm;  // a never-woken FSM's states can't load their actions otherwise
+                        state.Fsm = fsm.Fsm;  // a never-woken FSM's states can't load their actions otherwise (it wakes them: no save after)
                         foreach (var action in state.Actions ?? new FsmStateAction[0])
                             if (DescribeAction(action).IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0) return true;
                     }
