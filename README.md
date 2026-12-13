@@ -125,7 +125,7 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 
 Kumpo can't be sitting in a vehicle or holding something when you pick a Satsuma entry, and one build runs at a time.
 
-Spare spark plugs and bulbs aren't in the menu yet. For those, PerkeleRim's debug command still works:
+Spare spark plugs and bulbs, and repairing the Satsuma, aren't in the menu yet. For those, PerkeleRim's debug commands still work:
 
 1. Load your save, so Kumpo is in the game (not at a menu), then open the My Summer Car folder (the one with `mysummercar.exe`).
 2. Make a text file there called `PerkeleRim_cmd.txt` with one command on its first line, and save it. In Notepad, pick "All files" when saving so it doesn't become `PerkeleRim_cmd.txt.txt`.
@@ -133,9 +133,10 @@ Spare spark plugs and bulbs aren't in the menu yet. For those, PerkeleRim's debu
 
 | Command | What it does |
 |---|---|
+| `satsuma repair` | Repairs the Satsuma as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still |
 | `spawn <item> [count]` | One of Teimo's goods on the ground in front of Kumpo, free: `spawn Sparkplug 4`, `spawn Lightbulb 2`, `spawn Alternatorbelt`. Capitals matter |
 
-The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Bent body panels and bent suspension stay bent.
+The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you repair the car with `satsuma repair` (above).
 
 Lost the spanner set? Pick "Bring loose car parts home" in the workshop menu (`\`, or the garage board): it puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay. If Kumpo is carrying one, drop it first.
 

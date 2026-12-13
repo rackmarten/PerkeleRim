@@ -7,7 +7,8 @@ namespace PerkeleRim.Game
 {
     // The Satsuma doesn't wear out (SatsumaWear): every couple of seconds while MSC plays, its tyres, its worn and
     // damaged parts and its front wheels' toe are put back the way Fleetari's jobs leave them, since his shop
-    // isn't on the island. Bent body panels and bent suspension stay as they are. Logs only what it changed.
+    // isn't on the island. Bent body panels and bent suspension wait for a repair (Repair, with SatsumaRepair's
+    // body work). Logs only what it changed.
     public class SatsumaUpkeep
     {
         readonly Action<string> log;
@@ -31,6 +32,7 @@ namespace PerkeleRim.Game
             public string Name;
             public PlayMakerFSM Data;
             public FsmBool Damaged;
+            public FsmBool Installed;  // on the car (null when the entry has none)
             public FsmFloat Wear;  // its MechanicalWear float, null for a part that doesn't wear
             public FsmInt DamageType;  // the gearbox's GearboxDamageType there, null for any other part
             public bool Repairs;   // its FSM takes REPAIR (the engine parts)
@@ -128,7 +130,7 @@ namespace PerkeleRim.Game
                         if (damaged == null) break;
                         SatsumaWear.Mend mend;
                         var name = SatsumaWear.WearVariable(child.name, wear.Keys);
-                        var p = new Part { Name = child.name, Data = f, Damaged = damaged, Repairs = HasEvent(f, SatsumaWear.Repair),
+                        var p = new Part { Name = child.name, Data = f, Damaged = damaged, Installed = f.FsmVariables.FindFsmBool("Installed"), Repairs = HasEvent(f, SatsumaWear.Repair),
                             Wear = name != null ? wear[name] : null, DamageType = SatsumaWear.DamageTypeVariable(child.name) != null ? damageType : null,
                             Mend = mends.TryGetValue(f, out mend) ? mend : new SatsumaWear.Mend() };
                         if (p.Wear != null) wearing++;
@@ -236,6 +238,73 @@ namespace PerkeleRim.Game
                 if (p.Repairs) p.Data.SendEvent(SatsumaWear.Repair);
                 if (step == SatsumaWear.MendStep.MendAndLog) log(SatsumaWear.DamageLine(p.Name, wore));
             }
+        }
+
+        // The repair (spike command "satsuma repair"): whether the upkeep is on or not, every part fitted to the car
+        // made fresh and undamaged at once, the tyres on its rims new and its toe straight. Parts that aren't on the
+        // car are left as they are. "Fitted" is the database's Installed: an engine part bolted to an engine that sits
+        // on the hoist counts too. The number of parts repaired.
+        public int Repair(Transform car)
+        {
+            if (car == null) return 0;
+            FindRims(car);
+            FindParts(car);
+            FindToes();
+            nextScan = Time.realtimeSinceStartup + SatsumaWear.RimScan;
+            int repaired = 0;
+            foreach (var r in rims)
+            {
+                if (r.Use == null || !r.Use.transform.IsChildOf(car)) continue;
+                int type = r.Type != null ? r.Type.Value : SatsumaWear.BareRim;
+                float was = r.Health.Value;
+                if (type == SatsumaWear.BareRim || was >= SatsumaFluids.TyreHealth) continue;
+                bool flat = SatsumaWear.Flat(was);
+                r.Health.Value = SatsumaFluids.TyreHealth;
+                if (flat) r.Use.SendEvent(SatsumaWear.ResetWheel);
+                log(SatsumaRepairPlan.Said(SatsumaWear.TyreLine(r.Corner != null && r.Corner.Value.Length > 0 ? r.Corner.Value : r.Name, was, flat)));
+                repaired++;
+            }
+            foreach (var p in parts)
+            {
+                if (p.Data == null) continue;
+                bool damaged = p.Damaged.Value;
+                float? wear = p.Wear != null ? p.Wear.Value : (float?)null;
+                if (!SatsumaRepairPlan.Repairs(p.Installed != null && p.Installed.Value, damaged, wear)) continue;
+                if (p.Wear != null) p.Wear.Value = SatsumaWear.FreshWear;
+                if (p.DamageType != null) p.DamageType.Value = 0;
+                p.Damaged.Value = false;
+                if (p.Repairs && damaged) p.Data.SendEvent(SatsumaWear.Repair);
+                p.Mend.Back = 0;
+                p.Mend.Hold = float.MinValue;
+                p.Mend.Held = false;
+                log(SatsumaRepairPlan.PartLine(p.Name, damaged, wear));
+                repaired++;
+            }
+            foreach (var t in toes)
+            {
+                if (!SatsumaWear.ToeOff(t.Alignment.Value)) continue;
+                var was = SatsumaReady.ZeroToe(t.Path);
+                if (was != null) log(SatsumaRepairPlan.Said(SatsumaWear.ToeLine(t.Wheel, was.Value)));
+            }
+            return repaired;
+        }
+
+        // Spike command "satsuma break <part>": the fitted database entries named like that damaged and worn low, for
+        // testing the repair (with "satsuma upkeep off" first, or the upkeep mends them before it).
+        public void Break(Transform car, string words)
+        {
+            FindParts(car);
+            int broken = 0;
+            foreach (var p in parts)
+            {
+                if (p.Data == null || p.Name.IndexOf(words, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (p.Installed == null || !p.Installed.Value) { log($"satsuma break: {p.Name} isn't on the car"); continue; }
+                p.Damaged.Value = true;
+                if (p.Wear != null) p.Wear.Value = 15f;
+                log($"satsuma break: {p.Name} damaged" + (p.Wear != null ? ", wear 15" : ""));
+                broken++;
+            }
+            if (broken == 0) log($"satsuma break: no fitted part named like {words}");
         }
 
         void Toes()
