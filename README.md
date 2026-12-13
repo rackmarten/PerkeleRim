@@ -124,7 +124,7 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 | Repair the Satsuma | Repairs it as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still, and Skyrim's HUD says what was repaired |
 | Fill needs | Hunger, thirst, fatigue, stress, urine and dirtiness back to 0. Drunkenness stays |
 
-Kumpo can't be sitting in a vehicle when you pick a Satsuma entry, nor holding something for a build, and nothing else runs while a build does.
+Kumpo can't be sitting in a vehicle when you pick a Satsuma entry, nor holding something for a build, and no other build or repair runs while a build does.
 
 Spare spark plugs and bulbs aren't in the menu yet. For those, PerkeleRim's debug commands still work:
 

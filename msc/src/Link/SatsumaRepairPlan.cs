@@ -155,6 +155,7 @@ namespace PerkeleRim
         public const string NoCarHudLine = "There's no Satsuma to repair.";
         public const string MovingHudLine = "The Satsuma has to stand still to be repaired.";
         public const string NothingHudLine = "Nothing on the Satsuma needed repairing.";
+        public const string NothingFixedHudLine = "Nothing could be repaired:";
         public const string ErrorHudLine = "The repair stopped partway. MSC's log says why.";
 
         public static bool Repaired(int panels, int corners, int parts) => panels + corners + parts > 0;
@@ -162,7 +163,7 @@ namespace PerkeleRim
         public static string HudLine(int panels, int corners, int parts, int unmatched = 0)
         {
             var left = unmatched > 0 ? $" {Count(unmatched, "panel")} {(unmatched == 1 ? "stays" : "stay")} dented." : "";
-            if (!Repaired(panels, corners, parts)) return NothingHudLine + left;
+            if (!Repaired(panels, corners, parts)) return unmatched > 0 ? NothingFixedHudLine + left : NothingHudLine;
             return $"The Satsuma is repaired: {Count(panels, "panel")}, {Count(corners, "suspension corner")}, {Count(parts, "part")}." + left;
         }
 

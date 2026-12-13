@@ -187,7 +187,7 @@ namespace PerkeleRim.Tests
                 Is.EqualTo("The Satsuma is repaired: 1 panel, 0 suspension corners, 1 part. 2 panels stay dented."));
             Assert.That(SatsumaRepairPlan.HudLine(0, 0, 0), Is.EqualTo(SatsumaRepairPlan.NothingHudLine));
             Assert.That(SatsumaRepairPlan.HudLine(0, 0, 0, 1),
-                Is.EqualTo("Nothing on the Satsuma needed repairing. 1 panel stays dented."));
+                Is.EqualTo("Nothing could be repaired: 1 panel stays dented."));
         }
 
         [Test]

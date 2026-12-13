@@ -143,6 +143,7 @@ namespace PerkeleRim::Fuel
     void Clear()
     {
         state.lastLine.clear();
+        state.lastShown.clear();
         state.lastFlags = 0;
     }
 }

@@ -421,7 +421,8 @@ namespace PerkeleRim.Game
             {
                 log($"satsuma repair: stopped by an error, {repair.Swapped} panels put back before it: {e}");
                 if (hud) fuel.Flash(SatsumaRepairPlan.ErrorHudLine);
-                return false;
+                // What it fixed before the error stays fixed (and is drawn again below), so the menu says done for it.
+                return repair.Swapped > 0 || SatsumaRepairPlan.Repaired(panels, corners, parts);
             }
             finally
             {

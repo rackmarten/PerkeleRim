@@ -7,7 +7,8 @@
 // Rules:
 // - Everything is packed (no implicit padding), little-endian, fixed size.
 // - LinkHeader is frozen across versions, so a peer can always read the other side's version.
-// - Any other change to a struct, offset or constant bumps kProtocolVersion.
+// - Any other change to a struct, offset or constant bumps kProtocolVersion. A new value of an
+//   existing enum, action or flag field doesn't: a peer that doesn't know it ignores or refuses it.
 
 #pragma once
 
