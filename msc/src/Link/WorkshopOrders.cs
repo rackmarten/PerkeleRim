@@ -22,6 +22,8 @@ namespace PerkeleRim
         public const string DrivingLine = "Not while you're in a vehicle.";
         public const string BuildingLine = "The Satsuma is still being built.";
         public const string HoldingLine = "Put down what Kumpo carries first.";
+        // A Workshop for an island generation MSC no longer has (PlayerLink.OnWorkshop).
+        public const string StaleLine = "Try again in a moment.";
         public const string NeedsLine = "Kumpo is fed, watered, rested, relieved, calm and clean.";
         public const string BuildLine = "Building the Satsuma: every part goes on.";
         public const string ReadyLine = "Getting the Satsuma ready to drive.";

@@ -161,9 +161,7 @@ namespace PerkeleRim.Game
             float level, capacity;
             if (v.EndlessFuel || !v.Tank(out level, out capacity) || !Fuel.Dry(level))
             {
-                if (summon != null) return summon();
-                v.Summon(player, feet);
-                return true;
+                return summon != null ? summon() : v.Summon(player, feet);
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
             int near = Fuel.Nearest(pumps, at, Fuel.TowReach);

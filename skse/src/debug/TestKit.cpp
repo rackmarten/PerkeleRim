@@ -956,6 +956,7 @@ namespace PerkeleRim::TestKit
                         WorkshopMenu::View          view{};    // the page the path ends on
                         WorkshopMenu::Action        action = WorkshopMenu::Action::None;
                         std::optional<WorkshopWait> wait;
+                        std::uint32_t               tried = 0;  // WorkshopMenu::LastTried's count before the last click
                     };
                     auto seen = std::make_shared<Seen>();
                     seen->path = path;
@@ -974,6 +975,7 @@ namespace PerkeleRim::TestKit
                             }
                             if (seen->next + 1 == seen->path.size() && seen->action != WorkshopMenu::Action::None) {
                                 seen->wait.emplace(seen->action);  // counts MSC's answers before the click sends it
+                                seen->tried = WorkshopMenu::LastTried().count;
                             }
                             WorkshopMenu::Choose(seen->path[seen->next++]);
                             return std::nullopt;
@@ -985,6 +987,10 @@ namespace PerkeleRim::TestKit
                             const auto question = std::string(WorkshopMenu::Question(seen->view.menu));
                             WorkshopMenu::Choose(WorkshopMenu::Layout(seen->view).count - 1);  // Leave it
                             return JsonObject{ { "opened", question } };
+                        }
+                        const auto& tried = WorkshopMenu::LastTried();
+                        if (tried.count != seen->tried && !tried.sent) {
+                            throw Error("the entry didn't reach MSC");  // refused in Skyrim or not sent: no WorkshopDone will come
                         }
                         return seen->wait->Poll(a_call);
                     };

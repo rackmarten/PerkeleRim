@@ -189,7 +189,7 @@ namespace PerkeleRim::HitboxTest
             const float        distance = away.Length();
             if (distance > kVanReach || distance < 1.0f) {
                 state.stood = 0.0f;
-                return false;  // until it is called (]) or the wait runs out
+                return false;  // until the Workshop menu's call brings it (WorkshopMenu::Do(CallVan)) or the wait runs out
             }
             state.stood += a_delta;
             if (state.stood < kStandSeconds) {

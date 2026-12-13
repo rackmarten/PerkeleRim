@@ -16,6 +16,13 @@ namespace PerkeleRim::WorkshopMenu
 
     void OnDone(const std::uint8_t* a_data, std::uint32_t a_size);  // MSC's WorkshopDone
 
+    struct Tried
+    {
+        std::uint32_t count = 0;      // Do calls with an action since the plugin started
+        bool          sent = false;   // whether the last one reached MSC
+    };
+    const Tried& LastTried();  // the test kit: a click whose action never left Skyrim
+
     struct Answer
     {
         std::uint32_t          count = 0;  // WorkshopDone messages since the plugin started

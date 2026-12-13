@@ -17,12 +17,14 @@ namespace PerkeleRim.Game
     //  - sends MSC's interaction text (LookAtText) and subtitle line (Subtitle) to Skyrim when they
     //    change, and its needs with every pose;
     //  - runs the vehicles (VehicleLink) on the same island, all drawn in Skyrim: the van on the
-    //    player's right, or at the spot the anchor names (the garage); the Jonnez moped ([), the
-    //    Kekmet tractor (;) and the Gifu truck (') only once called, parked in front of the player,
-    //    then left where they are (] calls the van the same way, to wherever the player stands); the
-    //    Satsuma (\) stays in MSC's garage until its bay's move or a call; the van, the Kekmet, the Gifu
-    //    and the Satsuma burn their fuel, fill up at Skyrim's dwemer oil pumps for gold and, called dry,
-    //    are towed onto one (FuelLink);
+    //    player's right, or at the spot the anchor names (the garage); the Jonnez moped, the Kekmet
+    //    tractor and the Gifu truck only once called, parked in front of the player, then left where
+    //    they are (a call brings the van the same way, to wherever the player stands); the Satsuma
+    //    stays in MSC's garage until its bay's move or a call; the van, the Kekmet, the Gifu and the
+    //    Satsuma burn their fuel, fill up at Skyrim's dwemer oil pumps for gold and, called dry, are
+    //    towed onto one (FuelLink);
+    //  - does what Skyrim's Workshop menu asks (a Workshop message: call a vehicle, fill the needs,
+    //    build the Satsuma or get it ready; WorkshopOrders has its refusals) and answers WorkshopDone;
     //  - puts what the player carries into Skyrim's inventory and uses it from there (Y, keys 3 to 8),
     //    and keeps MSC's cigarettes and Skyrim's the same (PocketLink);
     //  - reports the physics items around the player (ItemLink), whose models ModelSender sends;
@@ -561,7 +563,11 @@ namespace PerkeleRim.Game
                 return;
             }
             bool driving = player != null && Driven() != null;
-            var refusal = WorkshopOrders.Refusal(action, playing && player != null, driving, satsumaParts.Busy, HandHolds());
+            // Picked for an island Skyrim has since moved on from (a handover or a load in between): refused, as
+            // GarageMover drops a stale GarageBay, so nothing lands by an anchor that is gone.
+            var refusal = generation != island.Generation
+                ? WorkshopOrders.StaleLine
+                : WorkshopOrders.Refusal(action, playing && player != null, driving, satsumaParts.Busy, HandHolds());
             bool ok = refusal == null;
             if (ok) ok = DoWorkshop(action);
             else if (refusal.Length > 0) fuel.Flash(refusal);

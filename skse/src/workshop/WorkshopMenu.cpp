@@ -13,6 +13,7 @@ namespace PerkeleRim::WorkshopMenu
 
         View   current;  // the page the open box shows
         Answer last;
+        Tried  tried;
         bool   showPending = false;  // a submenu's box waits for the next frame: Open leaves it be
 
         bool IsOurs(const RE::MessageBoxData* a_box)
@@ -87,6 +88,8 @@ namespace PerkeleRim::WorkshopMenu
         if (!PlayerSync::Owned() || !LinkService::Get().IsUp()) {
             RE::SendHUDMessage::ShowHUDMessage(kNotOwned);
             SKSE::log::info("workshop: {} refused, MSC hasn't the player", static_cast<std::uint32_t>(a_action));
+            tried.count++;
+            tried.sent = false;
             return false;
         }
         bool sent = false;
@@ -103,6 +106,8 @@ namespace PerkeleRim::WorkshopMenu
         if (!sent) {
             RE::SendHUDMessage::ShowHUDMessage(kNotSent);
         }
+        tried.count++;
+        tried.sent = sent;
         return sent;
     }
 
@@ -121,5 +126,10 @@ namespace PerkeleRim::WorkshopMenu
     const Answer& LastDone()
     {
         return last;
+    }
+
+    const Tried& LastTried()
+    {
+        return tried;
     }
 }
