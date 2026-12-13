@@ -630,13 +630,13 @@ namespace PerkeleRim.Game
                 go = BayTools.Make(tool.Name, spot, log);
                 if (go == null) return ToolResult.NotMade;
             }
+            var body = go.GetComponent<Rigidbody>();
+            if (body == null) { log($"garage: the {tool.Name} has no body, left where it is"); return ToolResult.Left; }
             // Back under ITEMS, where the keeper looks, from wherever else it hung (not the root, where MSC's hand
             // leaves one).
             var items = GameObject.Find("ITEMS");
             if (go.transform.parent != null && items != null && go.transform.parent != items.transform) go.transform.parent = items.transform;
             if (!go.activeSelf) go.SetActive(true);
-            var body = go.GetComponent<Rigidbody>();
-            if (body == null) { log($"garage: the {tool.Name} has no body, left where it is"); return ToolResult.NotMade; }
             Forget(body);
             if (tool.Upright) Stand(body, spot, yaw, tool.TiltX);
             else Place(body, spot, yaw);

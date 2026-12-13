@@ -73,13 +73,13 @@ try {
         }
     }
     # The remade spanner set a few seconds later, against where it was made: nothing of its own moved it since.
-    $at = '\((-?[\d.]+), ?(-?[\d.]+), ?(-?[\d.]+)\)'
+    $at = '\((-?\d+[.,]\d+), ?(-?\d+[.,]\d+), ?(-?\d+[.,]\d+)\)'  # either decimal mark: the logs follow the locale
     $made = @($lines | Select-String "spanner set\(itemx\) was gone: a new one made at $at") | Select-Object -Last 1
     $seen = @($spike | Select-String "cmd: inspect ITEMS/spanner set\(itemx\) .* at $at") | Select-Object -Last 1
     $off = if ($made -and $seen) {
         (1..3 | ForEach-Object {
-            $d = [double]::Parse($made.Matches[0].Groups[$_].Value, [cultureinfo]::InvariantCulture) -
-                 [double]::Parse($seen.Matches[0].Groups[$_].Value, [cultureinfo]::InvariantCulture)
+            $d = [double]::Parse($made.Matches[0].Groups[$_].Value.Replace(',', '.'), [cultureinfo]::InvariantCulture) -
+                 [double]::Parse($seen.Matches[0].Groups[$_].Value.Replace(',', '.'), [cultureinfo]::InvariantCulture)
             [math]::Abs($d)
         } | Measure-Object -Maximum).Maximum
     }

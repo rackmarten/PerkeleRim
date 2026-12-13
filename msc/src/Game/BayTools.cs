@@ -93,9 +93,10 @@ namespace PerkeleRim.Game
             var items = GameObject.Find("ITEMS");
             foreach (GameObject go in Resources.FindObjectsOfTypeAll(typeof(GameObject)))
             {
-                if (go.name != name || go.hideFlags != HideFlags.None || go.GetComponent<Rigidbody>() == null) continue;
+                if (go.name != name || go.hideFlags != HideFlags.None) continue;
                 var t = go.transform;
-                if (player != null && t.IsChildOf(player)) { inHand = true; return go; }
+                if (player != null && t.IsChildOf(player)) { inHand = true; return go; }  // whatever the hand did to its body
+                if (go.GetComponent<Rigidbody>() == null) continue;
                 if (t.root.name == "REPAIRSHOP") continue;
                 if (!go.activeInHierarchy && (items == null || !t.IsChildOf(items.transform))) continue;
                 if (found == null || go.activeInHierarchy) found = go;
