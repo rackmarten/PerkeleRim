@@ -94,7 +94,7 @@ Loading a save hands the player to My Summer Car by itself; if MSC isn't running
 | H (driving) | horn: people in the way run off |
 | F8 (driving) | chase camera for filming, on / off (hides the HUD) |
 | F11 | screenshot of both games, to Screenshots next to Start PerkeleRim.bat |
-| `\` | the PerkeleRim workshop menu, anywhere in Skyrim (the garage board opens the same one): **Call a vehicle** (the Jonnez moped, the Hayosiko van, the Kekmet tractor, the Gifu truck or the Satsuma: it's parked in front of you on its wheels, wherever it was. A Satsuma stuck on its side (in the garage's pit, say) comes too, set down gently on open, level ground around you with the parts on it; within 50 m it comes with an empty tank too instead of being towed to a pump. Loose things lying in it stay behind. Not while it's being built, raised on the floor jack or held in place, or the engine hoist works over it, nor with no room around you), **Fill needs** (hunger, thirst, fatigue, stress, urine and dirtiness to 0), **Build the Satsuma**, **Get the Satsuma ready**, **Bring all vehicles home** and **Bring loose car parts home** (see [Workarounds](#workarounds)). It's free, except that a dry vehicle is still towed to a pump for its fee. Not while Kumpo sits in a vehicle (a call or a build), nor with Kumpo in Skyrim |
+| `\` | the PerkeleRim workshop menu, anywhere in Skyrim (the garage board opens the same one): **Call a vehicle** (the Jonnez moped, the Hayosiko van, the Kekmet tractor, the Gifu truck or the Satsuma: it's parked in front of you on its wheels, wherever it was. A Satsuma stuck on its side (in the garage's pit, say) comes too, set down gently on open, level ground around you with the parts on it; within 50 m it comes with an empty tank too instead of being towed to a pump. Loose things lying in it stay behind. Not while it's being built, raised on the floor jack or held in place, or the engine hoist works over it, nor with no room around you), **Fill needs** (hunger, thirst, fatigue, stress, urine and dirtiness to 0), **Build the Satsuma**, **Get the Satsuma ready**, **Repair the Satsuma**, **Bring all vehicles home** and **Bring loose car parts home** (see [Workarounds](#workarounds)). It's free, except that a dry vehicle is still towed to a pump for its fee. Not while Kumpo sits in a vehicle (a call, a build or a repair), nor with Kumpo in Skyrim |
 | Y | puts what Kumpo carries (or looks at) into Skyrim's inventory |
 | 1 to 8 | Skyrim's favorites hotkeys: at first 1 hands, 2 tools, 3 an empty bottle to throw, 4 MSC Beer, 5 to 8 MSC's food; rebind them, or any Skyrim food and drink, in Skyrim's Favorites menu (R on foot) |
 
@@ -121,11 +121,12 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 |---|---|
 | Get the Satsuma ready | Builds the Satsuma where it stands, ready to drive: every part on and bolted, the battery in and wired, spark plugs, alternator belt and headlight bulbs fitted, oil, coolant, brake and clutch fluid and fuel filled, the battery charged, the carburettor and wheel alignment set |
 | Build the Satsuma | Puts every stock part you own (at home or in the garage bay) on the Satsuma where it stands and bolts it. It fills nothing and doesn't charge the battery: that's Get the Satsuma ready |
+| Repair the Satsuma | Repairs it as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still, and Skyrim's HUD says what was repaired |
 | Fill needs | Hunger, thirst, fatigue, stress, urine and dirtiness back to 0. Drunkenness stays |
 
-Kumpo can't be sitting in a vehicle or holding something when you pick a Satsuma entry, and one build runs at a time.
+Kumpo can't be sitting in a vehicle when you pick a Satsuma entry, nor holding something for a build, and no other build or repair runs while a build does.
 
-Spare spark plugs and bulbs, and repairing the Satsuma, aren't in the menu yet. For those, PerkeleRim's debug commands still work:
+Spare spark plugs and bulbs aren't in the menu yet. For those, PerkeleRim's debug commands still work:
 
 1. Load your save, so Kumpo is in the game (not at a menu), then open the My Summer Car folder (the one with `mysummercar.exe`).
 2. Make a text file there called `PerkeleRim_cmd.txt` with one command on its first line, and save it. In Notepad, pick "All files" when saving so it doesn't become `PerkeleRim_cmd.txt.txt`.
@@ -133,10 +134,9 @@ Spare spark plugs and bulbs, and repairing the Satsuma, aren't in the menu yet. 
 
 | Command | What it does |
 |---|---|
-| `satsuma repair` | Repairs the Satsuma as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still |
 | `spawn <item> [count]` | One of Teimo's goods on the ground in front of Kumpo, free: `spawn Sparkplug 4`, `spawn Lightbulb 2`, `spawn Alternatorbelt`. Capitals matter |
 
-The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you repair the car with `satsuma repair` (above).
+The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you pick Repair the Satsuma (above).
 
 Lost the spanner set? Pick "Bring loose car parts home" in the workshop menu (`\`, or the garage board): it puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay. If Kumpo is carrying one, drop it first.
 
