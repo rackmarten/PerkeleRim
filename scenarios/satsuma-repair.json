@@ -3,14 +3,15 @@
 // doesn't mend the car first, then crashed the spike's way (`satsuma dent`: every body panel's mesh pushed in and the
 // front left suspension corner bent; `satsuma break Headgasket`: the head gasket damaged and worn to 15) and repaired
 // (`satsuma repair`). `satsuma repair check` logs every panel's mesh against the game's own undamaged one, after the
-// repair and again after MSC's own save and a load: the left door dented again first, then Skyrim to its main menu
-// (MSC saves its game, meshsave.txt among it, and waits at its menu), then the starter save loaded (MSC continues its
-// game from that save). The door coming back dented shows the load read what the save wrote, not the starter save's
-// panels. The script fails the run unless MSC's log has the dent, the car body back to datsun_body, the FL corner
-// straightened, the head gasket's "repaired, damage cleared, wear 15 -> 100", every panel within 1 mm of its
-// undamaged mesh after the repair, every panel but the left door within 1 mm after the load and the door more than
-// 1 mm off, and a second repair after the load that puts back the door alone, after which every panel is within 1 mm.
-// The session's MSC save is the script's copy of the starter one, put back at the stop. Needs a fresh session.
+// repair and again after MSC's own save and a load: the left door dented again first (its panel alone, the corner left
+// straight), then Skyrim to its main menu (MSC saves its game, meshsave.txt among it, and waits at its menu), then the
+// starter save loaded (MSC continues its game from that save). The door coming back dented shows the load read what the
+// save wrote, not the starter save's panels. The script fails the run unless MSC's log has the dent, the car body back
+// to datsun_body, the FL corner straightened (exactly one corner in the first done line), the head gasket's "repaired,
+// damage cleared, wear 15 -> 100", every panel within 1 mm of its undamaged mesh after the repair, every panel but the
+// left door within 1 mm after the load and the door more than 1 mm off, and a second repair after the load that puts
+// back the door alone with no corner to straighten, after which every panel is within 1 mm. The session's MSC save is
+// the script's copy of the starter one, put back at the stop. Needs a fresh session.
 {
   "name": "satsuma-repair",
   "steps": [

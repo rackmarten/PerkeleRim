@@ -49,10 +49,12 @@
     driver's seat, the bumper off, the save loaded) into out/<time>-load-refits-seated/, and fails when the load's refit
     held the car with him in it or didn't say it left the hold out.
     -Repair runs scenarios/satsuma-repair.json instead (built ready, every body panel dented, the front left corner bent
-    and the head gasket damaged and worn, then `satsuma repair`; then MSC's own save and a load of it) into
-    out/<time>-satsuma-repair/, and fails without the repair's lines for each, when a panel is more than 1 mm off the
-    game's undamaged mesh after the repair or after the load, or when a second repair after the load still finds a
-    panel or a corner to fix.
+    and the head gasket damaged and worn, then `satsuma repair`; then the left door dented again, MSC's own save and a
+    load of it, and a second repair) into out/<time>-satsuma-repair/. It fails without the repair's lines for each,
+    when the first repair doesn't straighten exactly one corner, when a panel is more than 1 mm off the game's undamaged
+    mesh after the first repair, when after the load the left door isn't dented or another panel is more than 1 mm
+    off, when the second repair doesn't put back the door alone with no corner to straighten, or when a panel is more
+    than 1 mm off after it.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
     already falling or turning when the hold caught it), when the car spun faster than 0.75 rad/s in the 3 s after a
     let-down onto its wheels (it tipped onto them: it may still end upright), and on a let-down that ran out of steps.
@@ -285,6 +287,7 @@ try {
             $loaded = Find-Line 'PerkeleRim: save: (Skyrim is loading, )?MSC continues its game' ([math]::Max(0, $saved))
             $again = Find-Line 'PerkeleRim: satsuma repair: done' ([math]::Max(0, $loaded))
             if ($repaired -lt 0) { $bad += 'the repair never finished (no "satsuma repair: done" line)' }
+            elseif ($after[$repaired] -notmatch 'done, \d+ panels, 1 suspension corners, ') { $bad += "the first repair didn't straighten exactly the one bent corner: $($after[$repaired])" }
             if ($saved -lt 0) { $bad += 'MSC''s own save wasn''t written (no "save: MSC''s own save written" line)' }
             if ($loaded -lt 0) { $bad += 'MSC didn''t continue its game from the load (no "MSC continues its game" line)' }
             # After the load the left door, dented again before the save, has to be dented: the load read what the save wrote.
@@ -306,7 +309,7 @@ try {
             }
             if ($again -lt 0) { $bad += 'no second repair after the load (no "satsuma repair: done" line after it)' }
             else {
-                if ($after[$again] -notmatch 'done, 1 panels, ') { $bad += "the second repair after the load didn't put back one panel: $($after[$again])" }
+                if ($after[$again] -notmatch 'done, 1 panels, 0 suspension corners, ') { $bad += "the second repair after the load didn't put back the one panel alone (or found a bent corner): $($after[$again])" }
                 if ($loaded -lt 0 -or -not ($after[$loaded..$again] -match 'satsuma repair: door left\S* back to door_left ')) { $bad += 'the second repair didn''t put the left door back' }
             }
             if ($bad) {
