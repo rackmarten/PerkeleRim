@@ -630,9 +630,11 @@ namespace PerkeleRim.Game
             var refusal = generation != island.Generation
                 ? WorkshopOrders.StaleLine
                 : WorkshopOrders.Refusal(action, playing && player != null, driving, satsumaParts.Busy, HandHolds());
+            int said = fuel.Flashes;
             bool ok = refusal == null;
             if (ok) ok = DoWorkshop(action);
             else if (refusal.Length > 0) fuel.Flash(refusal);
+            if (!ok && fuel.Flashes == said) fuel.Flash(WorkshopOrders.FailedLine);  // never silent
             log($"workshop: {WorkshopOrders.Name(action)}: {(ok ? "done" : refusal != null && refusal.Length > 0 ? refusal : "not done")}");
             if (ok)
             {
@@ -676,8 +678,10 @@ namespace PerkeleRim.Game
         // tools (MSC has one of each, so that one comes, or a new one when it's gone). False when nothing came.
         const float ToolAhead = 2f;  // meters: the hoist is over a meter long
 
-        const float ToolRoom = 1f;      // meters around that spot, ToolRoomUp over the floor, with nothing solid in it
-        const float ToolRoomUp = 1.3f;
+        const float UprightRoom = 1f;    // meters around that spot, UprightRoomUp over the floor, with nothing solid in
+        const float UprightRoomUp = 1.3f;
+        const float SmallRoom = 0.35f;   // and for the spanner set, which lies on the floor
+        const float SmallRoomUp = 0.45f;
 
         bool Spawn(CarStuff.Item item)
         {
@@ -694,30 +698,36 @@ namespace PerkeleRim.Game
             Vector3 ground;
             if (FindGround(at + Vector3.up, out ground)) at = ground;
             var tool = SatsumaBay.Tools[SatsumaBay.ToolIndex(item.Tool)];
-            string there = tool.Upright ? SolidAt(at, GarageMover.FindTool(tool.Name)) : null;
+            string there = SolidAt(at, GarageMover.FindTool(tool.Name), tool.Upright);
             if (there != null)
             {
                 log($"workshop: no room for the {item.Name}: {there} is where it would go");
                 fuel.Flash(WorkshopOrders.NoRoomLine);
                 return false;
             }
-            if (garage.BringTool(tool, at, Quaternion.Euler(0f, player.eulerAngles.y, 0f))) return true;
-            fuel.Flash(WorkshopOrders.ToolLeftLine);
+            var result = garage.BringTool(tool, at, Quaternion.Euler(0f, player.eulerAngles.y, 0f));
+            if (result == ToolResult.Brought) return true;
+            fuel.Flash(result == ToolResult.Left ? WorkshopOrders.ToolLeftLine : WorkshopOrders.NotMadeLine);
             return false;
         }
 
-        // What solid stands where the hoist or the jack would go (a wall, a car, a loose part), null when nothing does:
-        // they weigh 9999 kg, and set into something they'd be thrown, or throw it.
-        string SolidAt(Vector3 floor, GameObject tool)
+        // What solid stands where a tool would go (a wall, a car, a loose part) or between Kumpo and there, null when
+        // nothing does: set into something, or behind a wall, it would be thrown (the hoist and the jack weigh 9999 kg)
+        // or lost.
+        string SolidAt(Vector3 floor, GameObject tool, bool upright)
         {
-            foreach (var hit in Physics.OverlapSphere(floor + Vector3.up * ToolRoomUp, ToolRoom))
-            {
-                if (hit.isTrigger || hit.transform.IsChildOf(player)) continue;
-                if (tool != null && hit.transform.IsChildOf(tool.transform)) continue;
-                return hit.name;
-            }
+            float up = upright ? UprightRoomUp : SmallRoomUp;
+            foreach (var hit in Physics.OverlapSphere(floor + Vector3.up * up, upright ? UprightRoom : SmallRoom))
+                if (Blocks(hit, tool)) return hit.name;
+            var from = Feet() + Vector3.up * up;
+            var to = floor + Vector3.up * up - from;
+            foreach (var hit in Physics.RaycastAll(from, to.normalized, to.magnitude))
+                if (Blocks(hit.collider, tool)) return hit.collider.name;
             return null;
         }
+
+        bool Blocks(Collider hit, GameObject tool) =>
+            !hit.isTrigger && !hit.transform.IsChildOf(player) && (tool == null || !hit.transform.IsChildOf(tool.transform));
 
         // The Workshop's builds: false with no Satsuma in MSC (SatsumaCommand would only log it).
         bool BuildSatsuma(string what)

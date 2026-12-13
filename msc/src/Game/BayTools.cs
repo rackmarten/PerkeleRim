@@ -16,8 +16,8 @@ namespace PerkeleRim.Game
         static readonly Dictionary<string, GameObject> templates = new Dictionary<string, GameObject>();
         static float retryAt;
 
-        // Takes the copies still missing (a scene load destroys them): from a tool not in use, so no copy has a part of
-        // the car's hanging on it.
+        // Takes the copies still missing (a scene load destroys them): from a tool neither in use (no copy has a part of
+        // the car's hanging on it) nor in MSC's hand (the joint it drags it on).
         public static void KeepTemplates(Action<string> log)
         {
             if (Time.realtimeSinceStartup < retryAt) return;
@@ -26,7 +26,7 @@ namespace PerkeleRim.Game
                 GameObject template;
                 if (templates.TryGetValue(tool.Name, out template) && template != null) continue;
                 var go = GarageMover.FindTool(tool.Name);
-                if (go == null || InUse(go.transform))
+                if (go == null || InUse(go.transform) || JackHandle.InHand(go))
                 {
                     retryAt = Time.realtimeSinceStartup + Retry;
                     continue;
@@ -56,6 +56,9 @@ namespace PerkeleRim.Game
             made.transform.parent = items.transform;
             made.transform.position = at;
             made.SetActive(true);
+            // The keeper holds a tool kinematic while its ground is missing: a copy taken then mustn't stay frozen.
+            var body = made.GetComponent<Rigidbody>();
+            if (body != null) body.isKinematic = false;
             return made;
         }
 
@@ -80,18 +83,21 @@ namespace PerkeleRim.Game
         }
 
         // The player's own one that FindTool doesn't see: in Kumpo's hand (inHand), switched off, or hung under something
-        // else. Searched through the whole scene, so a tool is only called gone (and remade) when there is none. The
+        // else. Searched through the whole scene, so a tool is only called gone (and remade) when there is none: one in
+        // use in the scene or under ITEMS (switched off too), not a switched-off prefab or pooled copy elsewhere. The
         // repair shop has a floor jack of its own, under REPAIRSHOP: not this one.
         public static GameObject Elsewhere(string name, Transform player, out bool inHand)
         {
             inHand = false;
             GameObject found = null;
+            var items = GameObject.Find("ITEMS");
             foreach (GameObject go in Resources.FindObjectsOfTypeAll(typeof(GameObject)))
             {
-                if (go.name != name || go.hideFlags != HideFlags.None) continue;
+                if (go.name != name || go.hideFlags != HideFlags.None || go.GetComponent<Rigidbody>() == null) continue;
                 var t = go.transform;
                 if (player != null && t.IsChildOf(player)) { inHand = true; return go; }
                 if (t.root.name == "REPAIRSHOP") continue;
+                if (!go.activeInHierarchy && (items == null || !t.IsChildOf(items.transform))) continue;
                 if (found == null || go.activeInHierarchy) found = go;
             }
             return found;

@@ -31,6 +31,9 @@ namespace PerkeleRim
         // A bay tool spawned: something stands where it would go, or it's in Kumpo's hand or in use.
         public const string NoRoomLine = "No room for it there: turn to open floor.";
         public const string ToolLeftLine = "Left where it is: it's carried or in use.";
+        public const string NotMadeLine = "Couldn't make a new one. My Summer Car's own comes back when it loads its save.";
+        // Any other entry that came to nothing without a line of its own (a spawner that made nothing, say).
+        public const string FailedLine = "That didn't work: try again in a moment.";
 
         public static bool Decode(byte[] payload, int size, out uint generation, out uint action)
         {

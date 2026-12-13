@@ -49,6 +49,14 @@ namespace PerkeleRim
         public static Item For(uint action) => Items[(int)(action - Wire.WorkshopSpawn)];
     }
 
+    // What came of asking for one of the bay's tools (GarageMover.BringTool): each refusal has its own line.
+    public enum ToolResult
+    {
+        Brought,  // moved, or a new one made
+        Left,     // carried or in use: left where it is
+        NotMade,  // gone, and no new one could be made
+    }
+
     // What to do with one of the bay's tools when the Workshop is asked for it: the spanner set's way back ("Get the
     // spanner set back", onto its spot in the bay) and "Spawn car stuff" (in front of Kumpo).
     public static class ToolReturn

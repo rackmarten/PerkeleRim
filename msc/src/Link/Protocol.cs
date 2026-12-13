@@ -1014,7 +1014,7 @@ namespace PerkeleRim.Protocol
         public uint request;
         public uint body;
         public uint slotted;
-        public uint floor;
+        public uint floor;  // with BayToolsHome: tools gone that couldn't be made anew
         public uint vehicles;
         public uint missed;
         public uint asked;

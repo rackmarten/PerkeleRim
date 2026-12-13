@@ -1111,7 +1111,7 @@ namespace PerkeleRim::Protocol
         std::uint32_t request;     // as asked; 0 = it couldn't (no ground at the bay in time, a new anchor, or the move with Kumpo in the body)
         std::uint32_t body;        // 1: the Satsuma is over the bay's pit (moved, or found there)
         std::uint32_t slotted;     // Satsuma parts on their slots (put there, or kBayCheck: lying there); kBayToolsHome: tools put on their spots
-        std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's)
+        std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's); kBayToolsHome: tools gone that couldn't be made anew
         std::uint32_t vehicles;    // vehicles brought to their spots
         std::uint32_t missed;      // kBayCheck: the Satsuma's parts on the island off their slots; kBayToolsHome: tools left where they are
         std::uint32_t asked;       // the request as asked (kBay*), done or not

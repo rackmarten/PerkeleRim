@@ -276,14 +276,22 @@ namespace PerkeleRim::Garage
             RE::SendHUDMessage::ShowHUDMessage(std::format("{} car parts back on their own slots, {} elsewhere in the bay.", d.slotted, d.floor).c_str());
         }
         if ((d.request & Protocol::kBayToolsHome) != 0) {
-            RE::SendHUDMessage::ShowHUDMessage(d.missed == 0 ?
-                    "The spanner set, the floor jack and the engine hoist are in the bay." :
-                    std::format("{} of the tools are in the bay, the rest were left where they are: carried or in use.", d.slotted).c_str());
+            std::string line = d.missed == 0 && d.floor == 0 ?
+                "The spanner set, the floor jack and the engine hoist are in the bay." :
+                std::format("{} of the tools are in the bay.", d.slotted);
+            if (d.missed != 0) {
+                line += std::format(" {} left where {}: carried or in use.", d.missed, d.missed == 1 ? "it is" : "they are");
+            }
+            if (d.floor != 0) {
+                line += std::format(" Couldn't make {} anew: My Summer Car's own {} back when it loads its save.",
+                    d.floor, d.floor == 1 ? "comes" : "come");
+            }
+            RE::SendHUDMessage::ShowHUDMessage(line.c_str());
         }
         if (d.request == 0) {
             SKSE::log::info("garage: MSC couldn't do {:X} (no ground under the bay in time, a new anchor, or the move with Kumpo in the Satsuma)", d.asked);
             if ((d.asked & (Protocol::kBayVehiclesHome | Protocol::kBayPartsHome | Protocol::kBayToolsHome)) != 0) {
-                RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: try again in a moment.");
+                RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: go to the garage near Whiterun and try again.");
             }
         }
         if (d.request == 0 && d.generation == state.bayGeneration && (d.asked & (Protocol::kBayMoveSatsuma | Protocol::kBayStand)) != 0) {

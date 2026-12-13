@@ -72,6 +72,22 @@ try {
             if ($code -eq 0) { $code = 1 }
         }
     }
+    # The remade spanner set a few seconds later, against where it was made: nothing of its own moved it since.
+    $at = '\((-?[\d.]+), ?(-?[\d.]+), ?(-?[\d.]+)\)'
+    $made = @($lines | Select-String "spanner set\(itemx\) was gone: a new one made at $at") | Select-Object -Last 1
+    $seen = @($spike | Select-String "cmd: inspect ITEMS/spanner set\(itemx\) .* at $at") | Select-Object -Last 1
+    $off = if ($made -and $seen) {
+        (1..3 | ForEach-Object {
+            $d = [double]::Parse($made.Matches[0].Groups[$_].Value, [cultureinfo]::InvariantCulture) -
+                 [double]::Parse($seen.Matches[0].Groups[$_].Value, [cultureinfo]::InvariantCulture)
+            [math]::Abs($d)
+        } | Measure-Object -Maximum).Maximum
+    }
+    if ($null -ne $off -and $off -le 0.35) { Write-Host 'ok: the new spanner set still on its spot' -ForegroundColor Green }
+    else {
+        Write-Host "FAILED: the new spanner set still on its spot (off by $off m)" -ForegroundColor Red
+        if ($code -eq 0) { $code = 1 }
+    }
     if ($run) { Write-Host "Results and pictures: $($run.FullName)" }
 } catch {
     Write-Host "FAILED: $_" -ForegroundColor Red  # exit with the run's own code (2: a game crashed)
