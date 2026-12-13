@@ -48,6 +48,11 @@
     -Seated runs scenarios/load-refits-seated.json instead (stripped and built whole, saved; Kumpo into the
     driver's seat, the bumper off, the save loaded) into out/<time>-load-refits-seated/, and fails when the load's refit
     held the car with him in it or didn't say it left the hold out.
+    -Repair runs scenarios/satsuma-repair.json instead (built ready, every body panel dented, the front left corner bent
+    and the head gasket damaged and worn, then `satsuma repair`; then MSC's own save and a load of it) into
+    out/<time>-satsuma-repair/, and fails without the repair's lines for each, when a panel is more than 1 mm off the
+    game's undamaged mesh after the repair or after the load, or when a second repair after the load still finds a
+    panel or a corner to fix.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
     already falling or turning when the hold caught it), when the car spun faster than 0.75 rad/s in the 3 s after a
     let-down onto its wheels (it tipped onto them: it may still end upright), and on a let-down that ran out of steps.
@@ -68,6 +73,7 @@
     scripts/satsuma-test.ps1 -HalfFit
     scripts/satsuma-test.ps1 -Seated
     scripts/satsuma-test.ps1 -Slope
+    scripts/satsuma-test.ps1 -Repair
 #>
 param(
     [switch] $Build,
@@ -81,6 +87,7 @@ param(
     [switch] $HalfFit,
     [switch] $Seated,
     [switch] $Slope,
+    [switch] $Repair,
     [int] $TimeoutSeconds = 300,
     [switch] $Keep,
     [int] $WaitForLock = 1800  # seconds to wait for another session's games lock
@@ -93,9 +100,9 @@ if ($Full -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $Timeout
 if ($HalfMounted -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # ready, full and ready again
 $holdRun = $StrippedFull -or $Stand -or $StandRestart -or $HalfFit -or $Slope  # runs whose start is the build's hold, not ready's
 $readyRun = $ReadyDoorOpen -or $ReadyFlipped -or $holdRun
-if (($readyRun -or $Seated) -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # a whole build, then a load
-$scenario = if ($Seated) { 'load-refits-seated' } elseif ($StandRestart) { 'satsuma-stand-restart' } elseif ($Stand) { 'satsuma-stand' } elseif ($HalfFit) { 'satsuma-half-fit' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
-$views = if ($HalfMounted -or $readyRun -or $Seated) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
+if (($readyRun -or $Seated -or $Repair) -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 2700 }  # a whole build, then a load
+$scenario = if ($Repair) { 'satsuma-repair' } elseif ($Seated) { 'load-refits-seated' } elseif ($StandRestart) { 'satsuma-stand-restart' } elseif ($Stand) { 'satsuma-stand' } elseif ($HalfFit) { 'satsuma-half-fit' } elseif ($Slope) { 'satsuma-slope' } elseif ($StrippedFull) { 'satsuma-stripped-full' } elseif ($ReadyFlipped) { 'satsuma-ready-flipped' } elseif ($ReadyDoorOpen) { 'satsuma-ready-door-open' } elseif ($HalfMounted) { 'satsuma-half-mounted' } elseif ($Full) { 'satsuma-full' } else { 'satsuma' }
+$views = if ($HalfMounted -or $readyRun -or $Seated -or $Repair) { @() } elseif ($Full) { @('full') } else { @('bare', 'half') }  # half-mounted's MSC views are pr.mscshot's
 $file = Join-Path $RepoRoot "scenarios/$(if ($StandRestart) { 'satsuma-stand-restart-load' } else { $scenario }).json"
 if ($Build) { & "$PSScriptRoot/build.ps1" }
 $msc = Get-RequiredSetting (Get-LocalConfig) 'MscPath'  # before the session: a missing setting mustn't leave it holding the lock
@@ -254,6 +261,56 @@ try {
             }
             if ($bad) {
                 Write-Host "The seated refit isn't clean:" -ForegroundColor Red
+                $bad | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                if ($code -eq 0) { $code = 1 }
+            }
+        }
+        if ($Repair) {
+            # The repair's lines, then every panel within the tolerance of its undamaged mesh after the repair and after
+            # MSC's save and its load ("satsuma repair check: <panel> ... nearest '<mesh>' mean <m> max <m> moved <n>").
+            $after = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
+            $after | Where-Object { $_ -match 'PerkeleRim: (satsuma (dent|break|repair): |model: Satsuma |save: )' } | ForEach-Object { Write-Host "  $_" }
+            $bad = @()
+            $need = [ordered]@{
+                'satsuma dent: [1-9]\d* panels dented' = 'the spike dented no panel'
+                'satsuma repair: car body\S* back to datsun_body ' = 'the car body wasn''t put back to its undamaged mesh'
+                'satsuma repair: FL suspension straightened' = 'the front left corner wasn''t straightened'
+                'satsuma repair: Headgasket repaired, damage cleared, wear 15 -> 100' = 'the head gasket wasn''t repaired to full'
+                'model: Satsuma read again' = 'the body wasn''t sent to Skyrim again'
+            }
+            foreach ($k in $need.Keys) { if (-not ($after -match $k)) { $bad += "$($need[$k]) (no `"$k`" line)" } }
+            function Find-Line($pattern, $from) { for ($i = $from; $i -lt $after.Count; $i++) { if ($after[$i] -match $pattern) { return $i } }; -1 }
+            $repaired = Find-Line 'PerkeleRim: satsuma repair: done' 0
+            $saved = Find-Line 'PerkeleRim: save: MSC''s own save written' ([math]::Max(0, $repaired))
+            $loaded = Find-Line 'PerkeleRim: save: (Skyrim is loading, )?MSC continues its game' ([math]::Max(0, $saved))
+            $again = Find-Line 'PerkeleRim: satsuma repair: done' ([math]::Max(0, $loaded))
+            if ($repaired -lt 0) { $bad += 'the repair never finished (no "satsuma repair: done" line)' }
+            if ($saved -lt 0) { $bad += 'MSC''s own save wasn''t written (no "save: MSC''s own save written" line)' }
+            if ($loaded -lt 0) { $bad += 'MSC didn''t continue its game from the load (no "MSC continues its game" line)' }
+            # After the load the left door, dented again before the save, has to be dented: the load read what the save wrote.
+            $door = 'satsuma repair check: Body/pivot_door_left/'
+            foreach ($span in @(@('after the repair', $repaired, $saved, ''), @('after the load', $loaded, $again, $door), @('after the second repair', $again, ($after.Count - 1), ''))) {
+                if ($span[1] -lt 0 -or $span[2] -lt 0) { continue }
+                $panels = @($after[$span[1]..$span[2]] | Where-Object { $_ -match 'satsuma repair check: \S' })
+                if (-not ($panels -match 'satsuma repair check: Body/car body\(')) { $bad += "no check of the car body $($span[0])" }
+                if ($span[3] -and -not ($panels | Where-Object { $_.Contains($span[3]) })) { $bad += "no check of the left door $($span[0])" }
+                foreach ($l in $panels) {
+                    $dented = $span[3] -and $l.Contains($span[3])
+                    if ($l -match "nearest '[^']*' mean [\d.,]+ max ([\d.,]+)") {
+                        $off = [double]($Matches[1] -replace ',', '.') -gt 0.001
+                        if ($off -and -not $dented) { $bad += "$($span[0]), more than 1 mm off: $l" }
+                        if ($dented -and -not $off) { $bad += "$($span[0]), the left door isn't dented, so the load didn't read what the save wrote: $l" }
+                    }
+                    else { $bad += "$($span[0]), no undamaged mesh near: $l" }
+                }
+            }
+            if ($again -lt 0) { $bad += 'no second repair after the load (no "satsuma repair: done" line after it)' }
+            else {
+                if ($after[$again] -notmatch 'done, 1 panels, ') { $bad += "the second repair after the load didn't put back one panel: $($after[$again])" }
+                if ($loaded -lt 0 -or -not ($after[$loaded..$again] -match 'satsuma repair: door left\S* back to door_left ')) { $bad += 'the second repair didn''t put the left door back' }
+            }
+            if ($bad) {
+                Write-Host "The repair isn't clean:" -ForegroundColor Red
                 $bad | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
                 if ($code -eq 0) { $code = 1 }
             }
