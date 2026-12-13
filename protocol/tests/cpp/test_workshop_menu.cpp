@@ -24,12 +24,13 @@ namespace
 TEST_CASE("the main menu lists every entry over two pages, each with Leave it")
 {
     CHECK(Labels(View{}) == std::vector<std::string>{ "Call a vehicle", "Fill needs", "Build the Satsuma", "Get the Satsuma ready",
-                                                      "Bring all vehicles home", "Bring loose car parts home", "More...", "Leave it" });
-    CHECK(Labels(View{ Menu::Main, 1 }) ==
-          std::vector<std::string>{ "Get the spanner set back", "Fix the tyres", "Spawn car stuff", "Back", "Leave it" });
-    CHECK(Press(View{ Menu::Main, 1 }, 0).action == Action::ToolsHome);
-    CHECK(Press(View{ Menu::Main, 1 }, 1).action == Action::FixTyres);
-    const Step stuff = Press(View{ Menu::Main, 1 }, 2);
+                                                      "Repair the Satsuma", "Bring loose car parts home", "More...", "Leave it" });
+    CHECK(Labels(View{ Menu::Main, 1 }) == std::vector<std::string>{ "Bring all vehicles home", "Get the spanner set back",
+                                                                     "Fix the tyres", "Spawn car stuff", "Back", "Leave it" });
+    CHECK(Press(View{ Menu::Main, 1 }, 0).action == Action::VehiclesHome);
+    CHECK(Press(View{ Menu::Main, 1 }, 1).action == Action::ToolsHome);
+    CHECK(Press(View{ Menu::Main, 1 }, 2).action == Action::FixTyres);
+    const Step stuff = Press(View{ Menu::Main, 1 }, 3);
     CHECK(stuff.open);
     CHECK(stuff.view == View{ Menu::Stuff, 0 });
 }
@@ -67,7 +68,7 @@ TEST_CASE("pressing an entry opens its submenu or does its action; a button past
     CHECK(Press(View{}, 1).action == Action::FillNeeds);
     CHECK(Press(View{}, 2).action == Action::BuildSatsuma);
     CHECK(Press(View{}, 3).action == Action::ReadySatsuma);
-    CHECK(Press(View{}, 4).action == Action::VehiclesHome);
+    CHECK(Press(View{}, 4).action == Action::RepairSatsuma);
     CHECK(Press(View{}, 5).action == Action::PartsHome);
     CHECK(Press(View{}, 6).view == View{ Menu::Main, 1 });
     const Step past = Press(View{}, 42);
@@ -79,6 +80,8 @@ TEST_CASE("the actions MSC does are the wire's kWorkshop values; the bring-home 
 {
     CHECK(static_cast<std::uint32_t>(Action::CallVan) == Protocol::kWorkshopCallVan);
     CHECK(static_cast<std::uint32_t>(Action::ReadySatsuma) == Protocol::kWorkshopReadySatsuma);
+    CHECK(static_cast<std::uint32_t>(Action::RepairSatsuma) == Protocol::kWorkshopRepairSatsuma);
+    CHECK(ForMsc(Action::RepairSatsuma));
     CHECK(ForMsc(Action::FillNeeds));
     CHECK(ForMsc(Action::CallSatsuma));
     CHECK_FALSE(ForMsc(Action::VehiclesHome));
@@ -110,12 +113,13 @@ TEST_CASE("every page fits the message box and every entry key is unique")
 TEST_CASE("the test kit's path to an entry presses through submenus")
 {
     CHECK(PathTo("needs") == std::vector<std::size_t>{ 1 });
+    CHECK(PathTo("repair") == std::vector<std::size_t>{ 4 });
     CHECK(PathTo("parts") == std::vector<std::size_t>{ 5 });
     CHECK(PathTo("van") == std::vector<std::size_t>{ 0, 0 });
     CHECK(PathTo("satsuma") == std::vector<std::size_t>{ 0, 4 });
     CHECK(PathTo("vehicle").size() == 1);  // the submenu itself
-    CHECK(PathTo("tools") == std::vector<std::size_t>{ 6, 0 });    // More..., then it
-    CHECK(PathTo("coolant") == std::vector<std::size_t>{ 6, 2, 1 });  // More..., Spawn car stuff, it
+    CHECK(PathTo("tools") == std::vector<std::size_t>{ 6, 1 });    // More..., then it
+    CHECK(PathTo("coolant") == std::vector<std::size_t>{ 6, 3, 1 });  // More..., Spawn car stuff, it
     CHECK(PathTo("hoist").size() == 5);  // More..., Spawn car stuff, More... twice, it
     CHECK(PathTo("nothing").empty());
 }

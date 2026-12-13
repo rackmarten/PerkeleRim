@@ -28,7 +28,7 @@ namespace PerkeleRim.Tests
         [Test]
         public void OnlyWithKumpoOnTheIsland()
         {
-            for (uint a = Wire.WorkshopCallVan; a <= Wire.WorkshopReadySatsuma; a++)
+            for (uint a = Wire.WorkshopCallVan; a <= Wire.WorkshopRepairSatsuma; a++)
                 Assert.That(WorkshopOrders.Refusal(a, playing: false, driving: false, building: false), Is.EqualTo(WorkshopOrders.NotPlayingLine), WorkshopOrders.Name(a));
         }
 
@@ -40,6 +40,34 @@ namespace PerkeleRim.Tests
             Assert.That(WorkshopOrders.Refusal(Wire.WorkshopReadySatsuma, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
             Assert.That(WorkshopOrders.Refusal(Wire.WorkshopFillNeeds, true, true, false), Is.Null);
             Assert.That(WorkshopOrders.Refusal(Wire.WorkshopCallVan, true, false, false), Is.Null);
+        }
+
+        [Test]
+        public void SpawnsTheTyresAndTheRepairAreAllKnown()
+        {
+            var actions = new[]
+            {
+                Wire.WorkshopRepairSatsuma, Wire.WorkshopFixTyres,
+                Wire.WorkshopSpawn + Wire.SpawnMotorOil, Wire.WorkshopSpawn + Wire.SpawnHoist,
+            };
+            foreach (var a in actions)
+            {
+                Assert.That(WorkshopOrders.Known(a), Is.True, WorkshopOrders.Name(a));
+                Assert.That(WorkshopOrders.Refusal(a, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine), WorkshopOrders.Name(a));
+            }
+            Assert.That(WorkshopOrders.Known(Wire.WorkshopFixTyres + 1), Is.False);
+            Assert.That(WorkshopOrders.Known(Wire.WorkshopSpawn + Wire.SpawnHoist + 1), Is.False);
+        }
+
+        [Test]
+        public void TheRepairWaitsTillHeIsOutAndNoBuildRuns()
+        {
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopRepairSatsuma, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopRepairSatsuma, true, false, true), Is.EqualTo(WorkshopOrders.BuildingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopRepairSatsuma, true, false, false, holding: true), Is.Null, "a repair doesn't use the hand");
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopRepairSatsuma, true, false, false), Is.Null);
+            Assert.That(WorkshopOrders.DoneLine(Wire.WorkshopRepairSatsuma), Is.Null, "its line comes with what it repaired");
+            Assert.That(WorkshopOrders.Name(Wire.WorkshopRepairSatsuma), Is.EqualTo("repair the Satsuma"));
         }
 
         [Test]

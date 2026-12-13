@@ -54,7 +54,8 @@
     when the first repair doesn't straighten exactly one corner, when a panel is more than 1 mm off the game's undamaged
     mesh after the first repair, when after the load the left door isn't dented or another panel is more than 1 mm
     off, when the second repair doesn't put back the door alone with no corner to straighten, or when a panel is more
-    than 1 mm off after it.
+    than 1 mm off after it. Last, the right door is dented and the Workshop menu's Repair the Satsuma picked: the run
+    fails when that isn't answered ok with its line on Skyrim's HUD, or doesn't put back the right door alone.
     Every hold run fails as well on a "held again" line with the car moving (something let go of the car and it was
     already falling or turning when the hold caught it), when the car spun faster than 0.75 rad/s in the 3 s after a
     let-down onto its wheels (it tipped onto them: it may still end upright), and on a let-down that ran out of steps.
@@ -271,7 +272,7 @@ try {
             # The repair's lines, then every panel within the tolerance of its undamaged mesh after the repair and after
             # MSC's save and its load ("satsuma repair check: <panel> ... nearest '<mesh>' mean <m> max <m> moved <n>").
             $after = @(Get-Content $mscLog -ErrorAction SilentlyContinue | Select-Object -Skip $logFrom)
-            $after | Where-Object { $_ -match 'PerkeleRim: (satsuma (dent|break|repair): |model: Satsuma |save: )' } | ForEach-Object { Write-Host "  $_" }
+            $after | Where-Object { $_ -match 'PerkeleRim: (satsuma (dent|break|repair): |model: Satsuma |save: |workshop: )' } | ForEach-Object { Write-Host "  $_" }
             $bad = @()
             $need = [ordered]@{
                 'satsuma dent: [1-9]\d* panels dented' = 'the spike dented no panel'
@@ -286,6 +287,7 @@ try {
             $saved = Find-Line 'PerkeleRim: save: MSC''s own save written' ([math]::Max(0, $repaired))
             $loaded = Find-Line 'PerkeleRim: save: (Skyrim is loading, )?MSC continues its game' ([math]::Max(0, $saved))
             $again = Find-Line 'PerkeleRim: satsuma repair: done' ([math]::Max(0, $loaded))
+            $menu = if ($again -ge 0) { Find-Line 'PerkeleRim: satsuma repair: done' ($again + 1) } else { -1 }
             if ($repaired -lt 0) { $bad += 'the repair never finished (no "satsuma repair: done" line)' }
             elseif ($after[$repaired] -notmatch 'done, \d+ panels, 1 suspension corners, ') { $bad += "the first repair didn't straighten exactly the one bent corner: $($after[$repaired])" }
             if ($saved -lt 0) { $bad += 'MSC''s own save wasn''t written (no "save: MSC''s own save written" line)' }
@@ -311,6 +313,13 @@ try {
             else {
                 if ($after[$again] -notmatch 'done, 1 panels, 0 suspension corners, ') { $bad += "the second repair after the load didn't put back the one panel alone (or found a bent corner): $($after[$again])" }
                 if ($loaded -lt 0 -or -not ($after[$loaded..$again] -match 'satsuma repair: door left\S* back to door_left ')) { $bad += 'the second repair didn''t put the left door back' }
+            }
+            # The Workshop menu's Repair the Satsuma, after the right door was dented.
+            if ($menu -lt 0) { $bad += 'no repair from the Workshop menu (no third "satsuma repair: done" line)' }
+            else {
+                if ($after[$menu] -notmatch 'done, 1 panels, 0 suspension corners, ') { $bad += "the menu's repair didn't put back the one panel alone (or found a bent corner): $($after[$menu])" }
+                if (-not ($after[$again..$menu] -match 'satsuma repair: door right\S* back to door_right ')) { $bad += 'the menu''s repair didn''t put the right door back' }
+                if (-not ($after[$menu..($after.Count - 1)] -match 'workshop: repair the Satsuma: done')) { $bad += 'the menu''s repair wasn''t answered done (no "workshop: repair the Satsuma: done" line)' }
             }
             if ($bad) {
                 Write-Host "The repair isn't clean:" -ForegroundColor Red

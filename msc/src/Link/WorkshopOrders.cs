@@ -54,28 +54,32 @@ namespace PerkeleRim
         }
 
         public static bool Known(uint action) =>
-            (action >= Wire.WorkshopCallVan && action <= Wire.WorkshopReadySatsuma) || action == Wire.WorkshopFixTyres || CarStuff.IsSpawn(action);
+            (action >= Wire.WorkshopCallVan && action <= Wire.WorkshopRepairSatsuma) || action == Wire.WorkshopFixTyres || CarStuff.IsSpawn(action);
 
         public static bool Calls(uint action) => action >= Wire.WorkshopCallVan && action <= Wire.WorkshopCallSatsuma;
 
         public static bool Builds(uint action) => action == Wire.WorkshopBuildSatsuma || action == Wire.WorkshopReadySatsuma;
 
+        public static bool Repairs(uint action) => action == Wire.WorkshopRepairSatsuma;
+
         // The line MSC refuses an entry with, or null when it does it. playing: MSC has Kumpo on the
         // island. driving: he sits in a vehicle. building: a Satsuma build is running (two would take
         // the hand and the parts from each other). holding: something is in MSC's hand (a build fits each
-        // part through the hand, which would carry it along or take it for the part).
+        // part through the hand, which would carry it along or take it for the part). A repair is refused while
+        // he drives and while a build runs (it would repair parts the build is still fitting); PlayerLink
+        // refuses it with no Satsuma or with the car moving (SatsumaRepairPlan).
         public static string Refusal(uint action, bool playing, bool driving, bool building, bool holding = false)
         {
             if (!Known(action)) return "";
             if (!playing) return NotPlayingLine;
-            if ((Calls(action) || Builds(action) || CarStuff.IsSpawn(action) || action == Wire.WorkshopFixTyres) && driving) return DrivingLine;
-            if (Builds(action) && building) return BuildingLine;
+            if ((Calls(action) || Builds(action) || Repairs(action) || CarStuff.IsSpawn(action) || action == Wire.WorkshopFixTyres) && driving) return DrivingLine;
+            if ((Builds(action) || Repairs(action)) && building) return BuildingLine;
             if (Builds(action) && holding) return HoldingLine;
             return null;
         }
 
         // The line shown once it is done or started; null for the calls (the vehicle comes, or the fuel
-        // rules say why not).
+        // rules say why not) and the repair (its line says what it repaired, SatsumaRepairPlan.HudLine).
         public static string DoneLine(uint action)
         {
             if (action == Wire.WorkshopFillNeeds) return NeedsLine;
@@ -102,6 +106,7 @@ namespace PerkeleRim
                 case Wire.WorkshopFillNeeds: return "fill needs";
                 case Wire.WorkshopBuildSatsuma: return "build the Satsuma";
                 case Wire.WorkshopReadySatsuma: return "get the Satsuma ready";
+                case Wire.WorkshopRepairSatsuma: return "repair the Satsuma";
                 case Wire.WorkshopFixTyres: return "fix the tyres";
                 default: return CarStuff.IsSpawn(action) ? $"spawn {CarStuff.For(action).Name}" : $"unknown ({action})";
             }

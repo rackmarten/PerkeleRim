@@ -30,6 +30,7 @@ namespace PerkeleRim::WorkshopMenu
         FillNeeds = Protocol::kWorkshopFillNeeds,
         BuildSatsuma = Protocol::kWorkshopBuildSatsuma,
         ReadySatsuma = Protocol::kWorkshopReadySatsuma,
+        RepairSatsuma = Protocol::kWorkshopRepairSatsuma,
         FixTyres = Protocol::kWorkshopFixTyres,
         VehiclesHome = 100,  // GarageBay kBayVehiclesHome
         PartsHome = 101,     // GarageBay kBayPartsHome
@@ -57,13 +58,15 @@ namespace PerkeleRim::WorkshopMenu
         Menu             submenu = Menu::Main;  // with Action::None: opens this menu
     };
 
+    // The first page holds six beside "More..." and "Leave it": the most used ones come first.
     inline constexpr std::array kMain{
         Entry{ "vehicle", "Call a vehicle", Action::None, Menu::Vehicles },
         Entry{ "needs", "Fill needs", Action::FillNeeds },
         Entry{ "build", "Build the Satsuma", Action::BuildSatsuma },
         Entry{ "ready", "Get the Satsuma ready", Action::ReadySatsuma },
-        Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
+        Entry{ "repair", "Repair the Satsuma", Action::RepairSatsuma },
         Entry{ "parts", "Bring loose car parts home", Action::PartsHome },
+        Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
         Entry{ "tools", "Get the spanner set back", Action::ToolsHome },
         Entry{ "tyres", "Fix the tyres", Action::FixTyres },
         Entry{ "spawn", "Spawn car stuff", Action::None, Menu::Stuff },

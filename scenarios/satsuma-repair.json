@@ -10,7 +10,9 @@
 // to datsun_body, the FL corner straightened (exactly one corner in the first done line), the head gasket's "repaired,
 // damage cleared, wear 15 -> 100", every panel within 1 mm of its undamaged mesh after the repair, every panel but the
 // left door within 1 mm after the load and the door more than 1 mm off, and a second repair after the load that puts
-// back the door alone with no corner to straighten, after which every panel is within 1 mm. The session's MSC save is
+// back the door alone with no corner to straighten, after which every panel is within 1 mm. Last, the right door dented
+// and the Workshop menu's Repair the Satsuma picked (pr.workshop repair): it has to answer ok, put back the right door
+// alone, show its line in Skyrim and leave every panel within 1 mm. The session's MSC save is
 // the script's copy of the starter one, put back at the stop. Needs a fresh session.
 {
   "name": "satsuma-repair",
@@ -51,6 +53,14 @@
     { "cmd": "wait", "seconds": 3 },
     { "label": "the panels after the second repair", "cmd": "pr.send", "line": "satsuma repair check" },
     { "label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "msc-loaded" },
+
+    // The Workshop menu's way: the right door dented, then `\` > Repair the Satsuma, as a player picks it.
+    { "label": "the right door dented", "cmd": "pr.send", "line": "satsuma dent door right" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the Workshop menu's Repair the Satsuma", "cmd": "pr.workshop", "entry": "repair", "expect": ["workshop == ok"] },
+    { "label": "its line on Skyrim's HUD", "cmd": "pr.fuel", "expect": ["shown contains The Satsuma is repaired"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the panels after the menu's repair", "cmd": "pr.send", "line": "satsuma repair check" },
     { "cmd": "pr.send", "line": "satsuma upkeep on" },
     { "cmd": "scene", "presets": "restore" }
   ]

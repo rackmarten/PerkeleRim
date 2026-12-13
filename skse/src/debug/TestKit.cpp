@@ -512,7 +512,7 @@ namespace PerkeleRim::TestKit
         // What came of a Workshop action already sent (by the menu or WorkshopMenu::Do), polled every frame: MSC's
         // answer, and then what it did. A vehicle call answers once the vehicle stands still in Skyrim's world (as
         // pr.vehicle, with workshop "ok" or "refused"), the needs once MSC's next PlayerState has them (as pr.needs),
-        // the build and the ready once the Satsuma has settled (as pr.vehicle satsuma), the bring-home ones with
+        // the build, the ready and the repair once the Satsuma has settled (as pr.vehicle satsuma), the bring-home ones with
         // MSC's GarageDone (as pr.garage).
         struct WorkshopWait
         {
@@ -936,8 +936,8 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.workshop", "<entry>",
                 "Opens the Workshop menu as the backslash key does and clicks through to an entry as a player does (needs, build, "
-                "ready, vehicles, parts; a vehicle to call: van, moped, kekmet, gifu, satsuma; vehicle: just its submenu); answers with "
-                "what came of it: a call as pr.call, needs as pr.needs, build and ready once the Satsuma has settled (as pr.vehicle "
+                "ready, repair, vehicles, parts; a vehicle to call: van, moped, kekmet, gifu, satsuma; vehicle: just its submenu); answers "
+                "with what came of it: a call as pr.call, needs as pr.needs, build, ready and repair once the Satsuma has settled (as pr.vehicle "
                 "satsuma), vehicles and parts with MSC's GarageDone (as pr.garage), each with workshop ok or refused",
                 [](Call& a_call) -> Step {
                     const auto entry = a_call.Text("entry");
@@ -1121,10 +1121,10 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
-            SkseTestKit::AddCommand("pr.fuel", "", "The fuel line on the HUD as Skyrim shows it (MSC's with the nearest pump on a low tank), MSC's flags for it (low, dry) and whether this save had the tow tip",
+            SkseTestKit::AddCommand("pr.fuel", "", "The fuel line on the HUD as Skyrim shows it (MSC's with the nearest pump on a low tank), the last line it showed that wasn't empty (shown: a flash like the Workshop menu's outlasts its few seconds there; cleared when Skyrim takes the player back or a save loads), MSC's flags for it (low, dry) and whether this save had the tow tip",
                 [](Call&) -> Json {
                     const auto flags = Fuel::LastFlags();
-                    return JsonObject{ { "line", Fuel::LastLine() }, { "low", (flags & Protocol::kFuelTextLow) != 0 },
+                    return JsonObject{ { "line", Fuel::LastLine() }, { "shown", Fuel::LastShown() }, { "low", (flags & Protocol::kFuelTextLow) != 0 },
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 

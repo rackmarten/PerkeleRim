@@ -387,21 +387,28 @@ namespace PerkeleRim.Game
             }
         }
 
-        // Repair the Satsuma (spike command "satsuma repair"): what Fleetari's shop does, free. Its
-        // dented panels go back to undamaged (SatsumaRepair), its suspension straight and every part fitted to it
+        // Repair the Satsuma (Workshop menu "Repair the Satsuma", spike command "satsuma repair"): what Fleetari's
+        // shop does, free. Its dented panels go back to undamaged (SatsumaRepair), its suspension straight and every part fitted to it
         // fresh and undamaged (SatsumaUpkeep.Repair); parts that came off stay off. Skyrim gets the new look: the
         // body's model read again under a new id, the parts asked again. Refused while the car moves (a panel put back
-        // could reach into what it rests against, and the physics would shove the car out of it).
-        public void RepairSatsuma()
+        // could reach into what it rests against, and the physics would shove the car out of it). hud: the menu's
+        // way, which shows Skyrim a line (FuelLink.Flash) and is true only when something was repaired.
+        public bool RepairSatsuma(bool hud = false)
         {
             satsuma.Find();
             var car = satsuma.Car;
-            if (car == null) { log("satsuma repair: no Satsuma"); return; }
+            if (car == null)
+            {
+                log("satsuma repair: no Satsuma");
+                if (hud) fuel.Flash(SatsumaRepairPlan.NoCarHudLine);
+                return false;
+            }
             var body = car.GetComponent<Rigidbody>();
             if (body != null && !SatsumaRepairPlan.Still(body.velocity.magnitude, body.angularVelocity.magnitude))
             {
                 log(SatsumaRepairPlan.MovingLine(body.velocity.magnitude));
-                return;
+                if (hud) fuel.Flash(SatsumaRepairPlan.MovingHudLine);
+                return false;
             }
             int panels = 0, corners = 0, parts = 0;
             try
@@ -410,10 +417,15 @@ namespace PerkeleRim.Game
                 corners = repair.Suspension(car);
                 parts = upkeep.Repair(car);
                 log(SatsumaRepairPlan.DoneLine(panels, corners, parts, repair.Unmatched));
+                if (hud) fuel.Flash(SatsumaRepairPlan.HudLine(panels, corners, parts, repair.Unmatched));
+                return SatsumaRepairPlan.Repaired(panels, corners, parts);
             }
             catch (Exception e)
             {
                 log($"satsuma repair: stopped by an error, {repair.Swapped} panels put back before it: {e}");
+                if (hud) fuel.Flash(SatsumaRepairPlan.ErrorHudLine);
+                // What it fixed before the error stays fixed (and is drawn again below), so the menu says done for it.
+                return repair.Swapped > 0 || SatsumaRepairPlan.Repaired(panels, corners, parts);
             }
             finally
             {
@@ -660,6 +672,7 @@ namespace PerkeleRim.Game
                 case Wire.WorkshopFillNeeds: return FillNeeds();
                 case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
                 case Wire.WorkshopReadySatsuma: return BuildSatsuma("ready");
+                case Wire.WorkshopRepairSatsuma: return RepairSatsuma(hud: true);
                 case Wire.WorkshopFixTyres: return FixTyres();
                 default: return CarStuff.IsSpawn(action) && Spawn(CarStuff.For(action));
             }

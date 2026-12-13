@@ -196,6 +196,7 @@ namespace PerkeleRim.Protocol
         public const uint WorkshopFillNeeds = 6;
         public const uint WorkshopBuildSatsuma = 7;
         public const uint WorkshopReadySatsuma = 8;
+        public const uint WorkshopRepairSatsuma = 9;
         public const uint WorkshopFixTyres = 10;
         public const uint WorkshopSpawn = 32;     // + Spawn*
         public const uint SpawnMotorOil = 0;
