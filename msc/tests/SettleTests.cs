@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 
 namespace PerkeleRim.Tests
@@ -51,6 +52,45 @@ namespace PerkeleRim.Tests
             var r = Settle.Analyze(Kicked(0.5f), Step, 0.1f);
             Assert.That(r.Overshoots, Is.LessThanOrEqualTo(1));
             Assert.That(r.SettledAfter, Is.LessThan(1f));
+        }
+
+        // At rest for half a second, then pushed at 10/s with the same spring: the kick probe's shape, starting in the band.
+        static float[] PushedFromRest(float ratio, float seconds = 4f, float hz = 1.6f)
+        {
+            int n = (int)(seconds / Step), rest = (int)(0.5f / Step);
+            var v = new float[n];
+            double w = 2 * Math.PI * hz, x = 0, speed = 10;
+            for (int i = rest; i < n; i++)
+            {
+                v[i] = (float)x;
+                for (int k = 0; k < 20; k++)
+                {
+                    double dt = Step / 20.0;
+                    speed += (-w * w * x - 2 * ratio * w * speed) * dt;
+                    x += speed * dt;
+                }
+            }
+            return v;
+        }
+
+        [Test]
+        public void APushFromRestIsNoOvershoot()
+        {
+            var v = PushedFromRest(1f);
+            Assert.That(v[0], Is.EqualTo(0f));
+            Assert.That(v.Max(), Is.GreaterThan(0.1f), "the push leaves the band");
+            var r = Settle.Analyze(v, Step, 0.1f);
+            Assert.That(r.Overshoots, Is.EqualTo(0));
+            Assert.That(r.SettledAfter, Is.GreaterThan(0.5f).And.LessThan(1.5f));
+        }
+
+        [Test]
+        public void APushFromRestCountsOnlyTheSwingBack()
+        {
+            var r = Settle.Analyze(PushedFromRest(0.3f), Step, 0.1f);
+            Assert.That(r.Overshoots, Is.GreaterThanOrEqualTo(1));
+            var once = Settle.Analyze(PushedFromRest(0.6f), Step, 0.1f);
+            Assert.That(once.Overshoots, Is.LessThanOrEqualTo(1));
         }
 
         [Test]

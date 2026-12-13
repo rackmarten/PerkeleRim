@@ -11,7 +11,7 @@ namespace PerkeleRim.Game
     // logs Settle's verdict for pitch, roll and heave and the steps themselves:
     //   rest: from now, as it stands (a car that hops parked never settles);
     //   kick: from now, after a push down at its front of 0.6 m/s on the whole body, the same bump every time;
-    //   stop: armed until it has gone faster than 5 km/h and then slowed under 1 km/h, from there (a minute at most).
+    //   stop: armed until it has gone faster than 5 km/h and then slowed under 1 km/h, from there (a minute and a half at most).
     public class SettleProbe : MonoBehaviour
     {
         const float KickSpeed = 0.6f;     // m/s down at the front axle

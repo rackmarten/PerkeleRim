@@ -158,7 +158,10 @@
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
     { "cmd": "wait", "seconds": 38 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
-    // The same push down at its front on the road.
+    // The same push down at its front on the road, once the stop probe is done: it records 4 s from the stop (under
+    // 1 km/h, about 20 units/s), and a kick while it still records isn't started.
+    { "label": "stopped at the far end", "cmd": "wait", "until": "speed < 20", "for": "pr.vehicle satsuma", "timeout": 60 },
+    { "cmd": "wait", "seconds": 5 },
     { "cmd": "pr.send", "line": "settle satsuma kick 4" },
     { "cmd": "wait", "seconds": 5 },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },

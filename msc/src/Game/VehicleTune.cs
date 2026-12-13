@@ -441,7 +441,7 @@ namespace PerkeleRim.Game
                 dynamics.SetWheelsParams();
                 foreach (var w in wheelsWere)
                 {
-                    var a = axlesWere.Find(x => Array.IndexOf(x.Axle.wheels, w.Wheel) >= 0);
+                    var a = axlesWere.Find(x => x.Axle.wheels != null && Array.IndexOf(x.Axle.wheels, w.Wheel) >= 0);
                     w.Times = new float[WheelKeys];
                     for (int i = 0; i < WheelKeys; i++) w.Times[i] = a != null && a.Was[i] != 0f ? a.Tuned[i] / a.Was[i] : 1f;
                     SetWheel(w);
@@ -498,6 +498,8 @@ namespace PerkeleRim.Game
         const int WheelKeys = 4;
         static float[] WheelValues(Wheel w) => new[] { w.suspensionTravel, w.suspensionRate, w.bumpRate, w.reboundRate };
 
+        static float WheelValue(Wheel w, int i) => i == 0 ? w.suspensionTravel : i == 1 ? w.suspensionRate : i == 2 ? w.bumpRate : w.reboundRate;
+
         static void PutWheel(Wheel w, float[] v)
         {
             w.suspensionTravel = v[0];
@@ -508,31 +510,36 @@ namespace PerkeleRim.Game
 
         static void SetWheel(WheelWas w)
         {
-            w.Set = new float[WheelKeys];
+            if (w.Set == null) w.Set = new float[WheelKeys];
             for (int i = 0; i < WheelKeys; i++) w.Set[i] = w.Msc[i] * w.Times[i];
             PutWheel(w.Wheel, w.Set);
         }
 
         static string WheelText(WheelWas w) => $"{w.Wheel.name} travel {w.Set[0]:0.###} rate {w.Set[1]:0} bump {w.Set[2]:0} rebound {w.Set[3]:0}";
 
-        // Each frame it is tuned: a wheel MSC wrote again (any value not as the tune set it) takes MSC's new values as
-        // its own and is tuned again from them, so a new shock absorber or spring counts too.
+        // Each frame it is tuned, from PlayerLink's LateUpdate (after every FSM's Update, MSC's Suspension loop's
+        // included, and before the next physics step): a value MSC wrote again (not as the tune set it) is taken as
+        // MSC's own and the wheel tuned again from it, so a new shock absorber or spring counts too. Per value, so one
+        // MSC didn't write keeps MSC's last and isn't multiplied again.
         void KeepWheels()
         {
             foreach (var w in wheelsWere)
             {
                 if (w.Wheel == null || w.Set == null) continue;
-                var now = WheelValues(w.Wheel);
-                bool changed = false;
-                for (int i = 0; i < WheelKeys; i++) changed |= now[i] != w.Set[i];
+                bool changed = false, newValues = false;
+                for (int i = 0; i < WheelKeys; i++)
+                {
+                    float now = WheelValue(w.Wheel, i);
+                    if (now == w.Set[i]) continue;
+                    changed = true;
+                    newValues |= now != w.Msc[i];
+                    w.Msc[i] = now;
+                }
                 if (!changed) continue;
-                bool newValues = false;
-                for (int i = 0; i < WheelKeys; i++) newValues |= now[i] != w.Msc[i];
-                w.Msc = now;
                 SetWheel(w);
                 // Logged the first times (MSC's loop) and whenever MSC's own values changed (a part fitted or removed).
                 if (++wheelWrites <= wheelsWere.Count || newValues)
-                    log($"vehicle tune: {name}: MSC wrote {w.Wheel.name}'s suspension again (travel {now[0]:0.###} rate {now[1]:0} bump {now[2]:0} rebound {now[3]:0}), tuned again: {WheelText(w)}");
+                    log($"vehicle tune: {name}: MSC wrote {w.Wheel.name}'s suspension again (travel {w.Msc[0]:0.###} rate {w.Msc[1]:0} bump {w.Msc[2]:0} rebound {w.Msc[3]:0}), tuned again: {WheelText(w)}");
             }
         }
 
@@ -589,6 +596,7 @@ namespace PerkeleRim.Game
                     kept += changed;
                     sb.Append($" axle {AxleText(a.Axle)}");
                 }
+                KeepWheels();  // a write MSC made this frame, before the axles' copy goes over the wheels
                 var dynamics = car.GetComponent<CarDynamics>();
                 if (dynamics != null) dynamics.SetWheelsParams();
                 // The wheels as MSC last wrote them (SetWheelsParams just copied the axles over them).
