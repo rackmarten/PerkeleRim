@@ -57,15 +57,15 @@ namespace PerkeleRim.Tests
         [Test]
         public void AToolThatExistsComesAndAGoneOneIsMade()
         {
-            Assert.That(ToolReturn.Decide(exists: true, inHand: false, raised: false), Is.EqualTo(ToolReturn.Plan.Move));
-            Assert.That(ToolReturn.Decide(exists: false, inHand: false, raised: false), Is.EqualTo(ToolReturn.Plan.Make));
+            Assert.That(ToolReturn.Decide(exists: true, inHand: false, inUse: false), Is.EqualTo(ToolReturn.Plan.Move));
+            Assert.That(ToolReturn.Decide(exists: false, inHand: false, inUse: false), Is.EqualTo(ToolReturn.Plan.Make));
         }
 
         [Test]
-        public void ACarriedOrRaisedToolIsLeft()
+        public void ACarriedOrBusyToolIsLeft()
         {
-            Assert.That(ToolReturn.Decide(exists: true, inHand: true, raised: false), Is.EqualTo(ToolReturn.Plan.InHand));
-            Assert.That(ToolReturn.Decide(exists: true, inHand: false, raised: true), Is.EqualTo(ToolReturn.Plan.Raised));
+            Assert.That(ToolReturn.Decide(exists: true, inHand: true, inUse: false), Is.EqualTo(ToolReturn.Plan.InHand));
+            Assert.That(ToolReturn.Decide(exists: true, inHand: false, inUse: true), Is.EqualTo(ToolReturn.Plan.InUse));
         }
     }
 }

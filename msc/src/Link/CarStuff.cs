@@ -58,16 +58,17 @@ namespace PerkeleRim
             Move,    // it exists: moved there
             Make,    // gone (destroyed): a new one there
             InHand,  // Kumpo carries it: left to him
-            Raised,  // a raised floor jack on the island may be holding the car up: left where it is
+            InUse,   // a raised jack or a loaded hoist may be holding the car or its engine: left where it is
         }
 
         // exists: the player's own one is in the scene somewhere (under ITEMS, at the root, switched off or in the hand;
-        // not the repair shop's jack). inHand: Kumpo carries it. raised: its lift is up, on the island.
-        public static Plan Decide(bool exists, bool inHand, bool raised)
+        // not the repair shop's jack). inHand: Kumpo carries it. inUse: the jack's lift is up, or the hoist has
+        // something on its hook or the hook bolted.
+        public static Plan Decide(bool exists, bool inHand, bool inUse)
         {
             if (!exists) return Plan.Make;
             if (inHand) return Plan.InHand;
-            return raised ? Plan.Raised : Plan.Move;
+            return inUse ? Plan.InUse : Plan.Move;
         }
     }
 }

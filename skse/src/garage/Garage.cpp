@@ -278,7 +278,7 @@ namespace PerkeleRim::Garage
         if ((d.request & Protocol::kBayToolsHome) != 0) {
             RE::SendHUDMessage::ShowHUDMessage(d.missed == 0 ?
                     "The spanner set, the floor jack and the engine hoist are in the bay." :
-                    std::format("{} of the tools are in the bay. {} left: in Kumpo's hand, or raised.", d.slotted, d.missed).c_str());
+                    std::format("{} of the tools are in the bay, the rest were left where they are: carried or in use.", d.slotted).c_str());
         }
         if (d.request == 0) {
             SKSE::log::info("garage: MSC couldn't do {:X} (no ground under the bay in time, a new anchor, or the move with Kumpo in the Satsuma)", d.asked);

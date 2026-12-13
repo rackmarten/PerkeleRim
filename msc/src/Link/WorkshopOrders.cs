@@ -28,9 +28,9 @@ namespace PerkeleRim
         public const string BuildLine = "Building the Satsuma: every part goes on.";
         public const string ReadyLine = "Getting the Satsuma ready to drive.";
         public const string TyresLine = "Every tyre is as good as new.";
-        // A bay tool spawned: a vehicle stands where it would go, or it's in Kumpo's hand or a raised jack.
+        // A bay tool spawned: something stands where it would go, or it's in Kumpo's hand or in use.
         public const string NoRoomLine = "No room for it there: turn to open floor.";
-        public const string ToolLeftLine = "Left where it is: Kumpo carries it, or it's raised.";
+        public const string ToolLeftLine = "Left where it is: it's carried or in use.";
 
         public static bool Decode(byte[] payload, int size, out uint generation, out uint action)
         {
@@ -65,7 +65,7 @@ namespace PerkeleRim
         {
             if (!Known(action)) return "";
             if (!playing) return NotPlayingLine;
-            if ((Calls(action) || Builds(action) || CarStuff.IsSpawn(action)) && driving) return DrivingLine;
+            if ((Calls(action) || Builds(action) || CarStuff.IsSpawn(action) || action == Wire.WorkshopFixTyres) && driving) return DrivingLine;
             if (Builds(action) && building) return BuildingLine;
             if (Builds(action) && holding) return HoldingLine;
             return null;
