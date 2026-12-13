@@ -1,0 +1,82 @@
+using NUnit.Framework;
+using PerkeleRim.Protocol;
+
+namespace PerkeleRim.Tests
+{
+    public class WorkshopOrdersTests
+    {
+        [Test]
+        public void AnEntryComesThroughAsSent()
+        {
+            var bytes = WorkshopOrders.Encode(9, Wire.WorkshopFillNeeds);
+            Assert.That(bytes.Length, Is.EqualTo(WorkshopOrders.Size));
+            Assert.That(bytes.Length, Is.EqualTo(System.Runtime.InteropServices.Marshal.SizeOf<Workshop>()));
+            Assert.That(WorkshopOrders.Decode(bytes, bytes.Length, out var generation, out var action), Is.True);
+            Assert.That(generation, Is.EqualTo(9u));
+            Assert.That(action, Is.EqualTo(Wire.WorkshopFillNeeds));
+            Assert.That(WorkshopOrders.Decode(bytes, bytes.Length - 1, out _, out _), Is.False);
+            Assert.That(WorkshopOrders.Decode(null, 16, out _, out _), Is.False);
+        }
+
+        [Test]
+        public void FillNeedsEmptiesTheSixNeedsAndLeavesDrunkennessAlone()
+        {
+            Assert.That(WorkshopOrders.NeedGlobals, Is.EquivalentTo(new[] { "PlayerThirst", "PlayerHunger", "PlayerStress", "PlayerUrine", "PlayerFatigue", "PlayerDirtiness" }));
+            Assert.That(WorkshopOrders.NeedGood, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void OnlyWithKumpoOnTheIsland()
+        {
+            for (uint a = Wire.WorkshopCallVan; a <= Wire.WorkshopReadySatsuma; a++)
+                Assert.That(WorkshopOrders.Refusal(a, playing: false, driving: false, building: false), Is.EqualTo(WorkshopOrders.NotPlayingLine), WorkshopOrders.Name(a));
+        }
+
+        [Test]
+        public void CallsAndBuildsWaitTillHeIsOutOfTheVehicle()
+        {
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopCallVan, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopCallSatsuma, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopReadySatsuma, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopFillNeeds, true, true, false), Is.Null);
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopCallVan, true, false, false), Is.Null);
+        }
+
+        [Test]
+        public void OneSatsumaBuildAtATime()
+        {
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopBuildSatsuma, true, false, true), Is.EqualTo(WorkshopOrders.BuildingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopReadySatsuma, true, false, true), Is.EqualTo(WorkshopOrders.BuildingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopBuildSatsuma, true, false, false), Is.Null);
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopFillNeeds, true, false, true), Is.Null);
+        }
+
+        [Test]
+        public void ABuildWantsAnEmptyHand()
+        {
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopBuildSatsuma, true, false, false, holding: true), Is.EqualTo(WorkshopOrders.HoldingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopReadySatsuma, true, false, false, holding: true), Is.EqualTo(WorkshopOrders.HoldingLine));
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopCallVan, true, false, false, holding: true), Is.Null);
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopFillNeeds, true, false, false, holding: true), Is.Null);
+        }
+
+        [Test]
+        public void AnUnknownEntryIsRefusedQuietly()
+        {
+            Assert.That(WorkshopOrders.Refusal(0, true, false, false), Is.EqualTo(""));
+            Assert.That(WorkshopOrders.Refusal(99, true, false, false), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void TheAnswerEchoesTheEntry()
+        {
+            var done = WorkshopOrders.Done(4, Wire.WorkshopReadySatsuma, true);
+            Assert.That(done.generation, Is.EqualTo(4u));
+            Assert.That(done.action, Is.EqualTo(Wire.WorkshopReadySatsuma));
+            Assert.That(done.result, Is.EqualTo(Wire.WorkshopDoneOk));
+            Assert.That(WorkshopOrders.Done(4, Wire.WorkshopCallVan, false).result, Is.EqualTo(Wire.WorkshopDoneRefused));
+            Assert.That(WorkshopOrders.DoneLine(Wire.WorkshopCallVan), Is.Null);
+            Assert.That(WorkshopOrders.DoneLine(Wire.WorkshopFillNeeds), Is.EqualTo(WorkshopOrders.NeedsLine));
+        }
+    }
+}

@@ -152,17 +152,18 @@ namespace PerkeleRim.Game
             }
         }
 
-        // The call keys ([, ], ;): a vehicle with fuel comes as before; a dry one is towed onto the
+        // The Workshop's vehicle calls: a vehicle with fuel comes as before; a dry one is towed onto the
         // pump Kumpo stands near, for the fee, or stays where it is.
-        // summon: how one with fuel comes (the Satsuma's SummonClear); null: VehicleLink.Summon.
-        public void Call(VehicleLink v, Transform player, Vector3 feet, Action summon = null)
+        // summon: how one with fuel comes, false when it didn't (the Satsuma's SummonClear); null: VehicleLink.Summon.
+        // True when the vehicle came or was towed; false when it stays where it is (the HUD says why).
+        public bool Call(VehicleLink v, Transform player, Vector3 feet, Func<bool> summon = null)
         {
             float level, capacity;
             if (v.EndlessFuel || !v.Tank(out level, out capacity) || !Fuel.Dry(level))
             {
-                if (summon != null) summon();
-                else v.Summon(player, feet);
-                return;
+                if (summon != null) return summon();
+                v.Summon(player, feet);
+                return true;
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
             int near = Fuel.Nearest(pumps, at, Fuel.TowReach);
@@ -170,7 +171,7 @@ namespace PerkeleRim.Game
             {
                 log($"fuel: the {v.Name} is dry, no pump within {Fuel.TowReach / 70f:0} m, not calling it");
                 Flash(Fuel.DryLine);
-                return;
+                return false;
             }
             var vehicleAt = v.Position;
             float fee = Fuel.TowFeeFrom(island.IslandToSkyrim(new Vec3(vehicleAt.x, vehicleAt.y, vehicleAt.z)), pumps[near]);
@@ -179,7 +180,7 @@ namespace PerkeleRim.Game
             {
                 log($"fuel: the {v.Name} is dry and towing costs {fee:0}, the player has {(money != null ? money.Value : 0f):0.00}");
                 Flash(Fuel.NoTowMoneyLine);
-                return;
+                return false;
             }
             int side;
             float forward;
@@ -191,6 +192,7 @@ namespace PerkeleRim.Game
             v.TowTo(player, spot, heading);
             last.Remove(v);
             Flash(Fuel.TowedLine(fee));
+            return true;
         }
 
         // Shows line on the fuel line for a few seconds (a refused call: SatsumaCall).

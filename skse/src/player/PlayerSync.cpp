@@ -38,6 +38,7 @@
 #include "stamina.h"
 #include "teimo/Teimo.h"
 #include "wading.h"
+#include "workshop/WorkshopMenu.h"
 #include "vehicle/Hitbox.h"
 #include "vehicle/HitboxTest.h"
 #include "vehicle/VehicleView.h"
@@ -938,6 +939,10 @@ namespace PerkeleRim::PlayerSync
                     Garage::OnGarageDone(a_data, a_size);
                     return;
                 }
+                if (a_type == Protocol::MessageType::WorkshopDone) {
+                    WorkshopMenu::OnDone(a_data, a_size);
+                    return;
+                }
                 if (a_type != Protocol::MessageType::LookAtText && a_type != Protocol::MessageType::Subtitle &&
                     a_type != Protocol::MessageType::GearText && a_type != Protocol::MessageType::FuelText) {
                     return;
@@ -1261,6 +1266,12 @@ namespace PerkeleRim::PlayerSync
                             if (button->IsDown() && state.owned) {
                                 Shot::Take();
                                 CollisionSampler::Probe(RE::PlayerCharacter::GetSingleton());  // what the island was made of there
+                            }
+                            continue;
+                        }
+                        if (code == Input::kDikBackslash) {
+                            if (button->IsDown() && !MenuHasInput()) {
+                                WorkshopMenu::Open();  // anywhere, with MSC or without (its entries say what needs Kumpo)
                             }
                             continue;
                         }

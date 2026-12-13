@@ -3,12 +3,12 @@ using System.Collections.Generic;
 
 namespace PerkeleRim
 {
-    // Calling the Satsuma (\ on foot, VehicleLink.Summon like the other vehicles): it is set down in front of Kumpo on
+    // Calling the Satsuma (the Workshop menu's call, VehicleLink.Summon like the other vehicles): it is set down in front of Kumpo on
     // its wheels with its parts on, however it lay (on its side in the garage pit, as after a playtest's load). Refused
     // while a build or a load's refit runs (they hold its parts in MSC's hand), while the floor jack's raised pad is
     // under it, while the engine hoist works over it, and while something else holds its body still (a stand); Kumpo
-    // is told why on the fuel line. Seated in it (refused here too) the key never gets this far: the call keys are
-    // read on foot only. Where it goes (VehicleLink.SummonClear): the first of Spots around Kumpo with flat ground under
+    // is told why on the fuel line. Seated in it (refused here too) the call never gets this far: WorkshopOrders
+    // refuses every call while Kumpo drives. Where it goes (VehicleLink.SummonClear): the first of Spots around Kumpo with flat ground under
     // its whole footprint and nothing in its way, its lowest point a few centimetres over the ground so the drop doesn't
     // shake a half-built car's parts off; with none, NoRoom. Unity-free, so the tests cover the rules and the order.
     public static class SatsumaCall

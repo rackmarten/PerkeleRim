@@ -1,4 +1,4 @@
-// Calling the Satsuma to get it unstuck (\ on foot; msc/src/Link/SatsumaCall.cs, VehicleLink.Summon): a playtest's load left it
+// Calling the Satsuma to get it unstuck (the Workshop menu's call; msc/src/Link/SatsumaCall.cs, VehicleLink.Summon): a playtest's load left it
 // on its side in the garage's pit. Here it is half built over the pit (the session's handover moved it there), its parts
 // bolted (held on while handed over, so the fall doesn't knock them off), rolled onto its roof to fall in (rolled 90 degrees
 // onto its side it sometimes rolled back onto its wheels as it landed), refused while held on a stand (MSC's "freeze", as a
