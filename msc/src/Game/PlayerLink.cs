@@ -93,6 +93,7 @@ namespace PerkeleRim.Game
         SatsumaParts satsumaParts;
         SatsumaReady ready;
         SatsumaUpkeep upkeep;  // the Satsuma doesn't wear out (SatsumaWear)
+        SatsumaRepair repair;  // its body and suspension, as Fleetari's shop repairs them
         AutoDrive autoDrive;
         VehicleLink[] vehicles;
         BeerGift beer;  // spike "beer" only
@@ -205,6 +206,7 @@ namespace PerkeleRim.Game
             satsumaParts = new SatsumaParts(log);
             ready = new SatsumaReady(log);
             upkeep = new SatsumaUpkeep(log);
+            repair = new SatsumaRepair(log);
             autoDrive = new AutoDrive(log);
             satsuma.Exclude = t => satsumaParts.Excluded(t);
             satsuma.HeldByBuild = () => satsumaParts.Holding;
@@ -311,10 +313,24 @@ namespace PerkeleRim.Game
         // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
+        // "satsuma repair" repairs it as Fleetari's shop does (RepairSatsuma; "satsuma repair check" only logs the dented
+        // panels and the undamaged meshes found for them), and for testing that, "satsuma dent [words]" dents its panels
+        // (those named like that) and bends a corner, "satsuma break <words>" damages the fitted parts named like that and
+        // "satsuma upkeep on|off" turns the upkeep on or off (SatsumaWear.Enabled), so it doesn't mend them first.
         public void SatsumaCommand(string what)
         {
             satsuma.Find();
             satsumaParts.Attach(satsuma.Car);
+            if (what == "repair") { RepairSatsuma(); return; }
+            if (what == "repair check") { repair.Panels(satsuma.Car, true); return; }
+            if (what == "dent" || what.StartsWith("dent ")) { repair.Dent(satsuma.Car, what.Substring(4).Trim()); return; }
+            if (what.StartsWith("break ")) { upkeep.Break(satsuma.Car, what.Substring(6).Trim()); return; }
+            if (what == "upkeep on" || what == "upkeep off")
+            {
+                SatsumaWear.Enabled = what == "upkeep on";
+                log($"satsuma: upkeep {(SatsumaWear.Enabled ? "on" : "off")}");
+                return;
+            }
             if (what.StartsWith("remove ")) { ready.Remove(satsuma.Car, what.Substring(7)); return; }
             float litres;
             if (what.StartsWith("fuel ") && float.TryParse(what.Substring(5), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out litres))
@@ -359,6 +375,26 @@ namespace PerkeleRim.Game
                 case "ready": StartCoroutine(satsumaParts.Building(satsumaParts.UnderHold(ready.Ready(() => satsuma.Car, satsumaParts.AssembleAll(), satsumaParts.Assemble)))); break;
                 default: satsumaParts.Dump(); break;
             }
+        }
+
+        // Repair the Satsuma (spike command "satsuma repair"): what Fleetari's shop does, free. Its
+        // dented panels go back to undamaged (SatsumaRepair), its suspension straight and every part fitted to it
+        // fresh and undamaged (SatsumaUpkeep.Repair); parts that came off stay off. Skyrim gets the new look: the
+        // body's model read again under a new id, the parts asked again.
+        public void RepairSatsuma()
+        {
+            satsuma.Find();
+            var car = satsuma.Car;
+            if (car == null) { log("satsuma repair: no Satsuma"); return; }
+            int panels = repair.Panels(car);
+            int corners = repair.Suspension(car);
+            int parts = upkeep.Repair(car);
+            if (panels > 0)
+            {
+                models.Renew(SatsumaModel.Name);
+                satsumaParts.LookAgain();
+            }
+            log(SatsumaRepairPlan.DoneLine(panels, corners, parts));
         }
 
         // Spike commands "textures" (read an object's model and log it) and "items" (what Skyrim gets).
