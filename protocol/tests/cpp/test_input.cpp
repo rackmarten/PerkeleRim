@@ -39,6 +39,7 @@ TEST_CASE("keys that stay with Skyrim never reach MSC")
     CHECK(KeyFromScanCode(kDikF10) == KeyCode::None);
     CHECK(KeyFromScanCode(kDikF11) == KeyCode::None);  // screenshot
     CHECK(KeyFromScanCode(kDikM) == KeyCode::None);  // Skyrim's map
+    CHECK(KeyFromScanCode(kDikBackslash) == KeyCode::None);  // the Workshop menu
 }
 
 TEST_CASE("mouse buttons map to Mouse0..Mouse6, the wheel to nothing")

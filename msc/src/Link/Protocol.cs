@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 64;
+        public const uint ProtocolVersion = 65;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -187,6 +187,16 @@ namespace PerkeleRim.Protocol
         public const uint BayVehiclesHome = 0x4;
         public const uint BayCheck = 0x8;
         public const uint BayStand = 0x10;
+        public const uint WorkshopCallVan = 1;    // Workshop.action
+        public const uint WorkshopCallMoped = 2;
+        public const uint WorkshopCallKekmet = 3;
+        public const uint WorkshopCallGifu = 4;
+        public const uint WorkshopCallSatsuma = 5;
+        public const uint WorkshopFillNeeds = 6;
+        public const uint WorkshopBuildSatsuma = 7;
+        public const uint WorkshopReadySatsuma = 8;
+        public const uint WorkshopDoneOk = 1;     // WorkshopDone.result
+        public const uint WorkshopDoneRefused = 2;
         public const uint FuelPumpsMax = 8;
         public const uint MaterialCutout = 0x1;
         public const uint MaterialBlend = 0x2;
@@ -245,6 +255,8 @@ namespace PerkeleRim.Protocol
         ToolState = 43,
         TeimoPose = 44,
         SkyrimMainMenu = 45,
+        Workshop = 46,
+        WorkshopDone = 47,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -988,6 +1000,23 @@ namespace PerkeleRim.Protocol
         public uint vehicles;
         public uint missed;
         public uint asked;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct Workshop
+    {
+        public uint generation;
+        public uint action;
+        public fixed uint reserved[2];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct WorkshopDone
+    {
+        public uint generation;
+        public uint action;
+        public uint result;
+        public uint reserved;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

@@ -522,14 +522,15 @@ namespace PerkeleRim.Game
         public bool HasHome => home != null;
 
         // The player calls the vehicle: it is parked in front of the player wherever it was (another
-        // worldspace, put away, far behind). Not while the player sits in it.
-        public void Summon(Transform player, Vector3 feet)
+        // worldspace, put away, far behind). Not while the player sits in it. False, leaving it where it is,
+        // when it isn't called (no car in MSC, no player, the player in it).
+        public bool Summon(Transform player, Vector3 feet)
         {
-            if (car == null || player == null) return;
+            if (car == null || player == null) return false;
             if (Carries(player))
             {
                 log($"vehicle: the player sits in the {driverName}, not calling it");
-                return;
+                return false;
             }
             Hold(false);
             away = false;
@@ -538,6 +539,7 @@ namespace PerkeleRim.Game
             finally { calling = false; }
             nextGroundCheck = 0f;  // let it go as soon as the ground under it is there
             log($"vehicle: called the {driverName}");
+            return true;
         }
 
         // The Satsuma's call (SatsumaCall): set down on its wheels, facing the way the player does, at the first of

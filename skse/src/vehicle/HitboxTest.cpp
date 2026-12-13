@@ -7,6 +7,7 @@
 #include "coords.h"
 #include "player/PlayerSync.h"
 #include "vehicle/Hitbox.h"
+#include "workshop/WorkshopMenu.h"
 
 namespace PerkeleRim::HitboxTest
 {
@@ -53,9 +54,7 @@ namespace PerkeleRim::HitboxTest
             bool                 hit = false;  // its impacts are logged
         };
 
-        constexpr std::uint16_t kKeyCallVan = 93;      // Unity KeyCode.RightBracket: MSC calls the van in front of Kumpo
-        constexpr float         kCallHold = 0.3f;      // seconds the key is held
-        constexpr float         kCallAgain = 30.0f;    // and pressed again this long after, while the van isn't there
+        constexpr float         kCallAgain = 30.0f;    // the van called again this long after, while it isn't there
 
         struct State
         {
@@ -63,7 +62,6 @@ namespace PerkeleRim::HitboxTest
             bool                started = false;
             float               waited = 0.0f;
             int                 calls = 0;      // times the van was called
-            float               calledAt = -1.0f;  // waited when the key went down, < 0 while it's up
             float               stood = 0.0f;  // the van has been solid near Kumpo this long
             float               time = 0.0f;
             float               clock = 0.0f;  // since Begin, for the notes
@@ -191,7 +189,7 @@ namespace PerkeleRim::HitboxTest
             const float        distance = away.Length();
             if (distance > kVanReach || distance < 1.0f) {
                 state.stood = 0.0f;
-                return false;  // until it is called (]) or the wait runs out
+                return false;  // until the Workshop menu's call brings it (WorkshopMenu::Do(CallVan)) or the wait runs out
             }
             state.stood += a_delta;
             if (state.stood < kStandSeconds) {
@@ -371,7 +369,6 @@ namespace PerkeleRim::HitboxTest
         void Finish(const char* a_stopped)
         {
             state.running = false;
-            PlayerSync::DebugHold(kKeyCallVan, false);
             Remove(state.archer);
             Remove(state.sideArcher);
             Remove(state.melee);
@@ -396,24 +393,16 @@ namespace PerkeleRim::HitboxTest
             r.obstaclesAtEnd = Obstacles();
         }
 
-        // Calls the van as ] does while MSC has the player: now, and again kCallAgain later while it isn't near.
+        // Calls the van as the Workshop menu does while MSC has the player: now, and again kCallAgain later while it isn't near.
         void CallVan(float a_delta)
         {
-            if (state.calledAt >= 0.0f) {
-                if (state.waited - state.calledAt >= kCallHold) {
-                    PlayerSync::DebugHold(kKeyCallVan, false);
-                    state.calledAt = -1.0f;
-                }
-                return;
-            }
             if (state.stood > 0.0f || !PlayerSync::Owned() || (state.calls > 0 && state.waited < state.calls * kCallAgain)) {
                 return;
             }
             (void)a_delta;
             state.calls++;
-            state.calledAt = state.waited;
-            PlayerSync::DebugHold(kKeyCallVan, true);
-            Log("calling the van (]){}", state.calls > 1 ? ", again" : "");
+            WorkshopMenu::Do(WorkshopMenu::Action::CallVan);
+            Log("calling the van (the Workshop menu){}", state.calls > 1 ? ", again" : "");
         }
     }
 
@@ -473,7 +462,6 @@ namespace PerkeleRim::HitboxTest
             CallVan(a_delta);
             if (Start(a_player, a_delta)) {
                 state.started = true;
-                PlayerSync::DebugHold(kKeyCallVan, false);
             } else if (state.waited > kWaitSeconds) {
                 Log("the van wasn't solid within {:.0f} units of Kumpo within {:.0f} s, not run", kVanReach, kWaitSeconds);
                 Finish("the van never stood near Kumpo");
