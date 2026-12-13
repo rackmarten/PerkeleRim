@@ -150,5 +150,22 @@ namespace PerkeleRim
 
         public static string MovingLine(float speed) =>
             $"satsuma repair: not now, the car is moving ({N(speed)} m/s); repair it standing still";
+
+        // The lines the Workshop menu's "Repair the Satsuma" shows in Skyrim (the HUD line, FuelLink.Flash).
+        public const string NoCarHudLine = "There's no Satsuma to repair.";
+        public const string MovingHudLine = "The Satsuma has to stand still to be repaired.";
+        public const string NothingHudLine = "Nothing on the Satsuma needed repairing.";
+        public const string ErrorHudLine = "The repair stopped partway. MSC's log says why.";
+
+        public static bool Repaired(int panels, int corners, int parts) => panels + corners + parts > 0;
+
+        public static string HudLine(int panels, int corners, int parts, int unmatched = 0)
+        {
+            var left = unmatched > 0 ? $" {Count(unmatched, "panel")} {(unmatched == 1 ? "stays" : "stay")} dented." : "";
+            if (!Repaired(panels, corners, parts)) return NothingHudLine + left;
+            return $"The Satsuma is repaired: {Count(panels, "panel")}, {Count(corners, "suspension corner")}, {Count(parts, "part")}." + left;
+        }
+
+        static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
     }
 }

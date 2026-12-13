@@ -177,5 +177,26 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaRepairPlan.NoPristineLine("grille(Clone)", 799),
                 Is.EqualTo("satsuma repair: grille(Clone) has no undamaged mesh to go back to (799 vertices), left as it is"));
         }
+
+        [Test]
+        public void TheWorkshopMenuShowsAShortLine()
+        {
+            Assert.That(SatsumaRepairPlan.HudLine(10, 1, 2),
+                Is.EqualTo("The Satsuma is repaired: 10 panels, 1 suspension corner, 2 parts."));
+            Assert.That(SatsumaRepairPlan.HudLine(1, 0, 1, 2),
+                Is.EqualTo("The Satsuma is repaired: 1 panel, 0 suspension corners, 1 part. 2 panels stay dented."));
+            Assert.That(SatsumaRepairPlan.HudLine(0, 0, 0), Is.EqualTo(SatsumaRepairPlan.NothingHudLine));
+            Assert.That(SatsumaRepairPlan.HudLine(0, 0, 0, 1),
+                Is.EqualTo("Nothing on the Satsuma needed repairing. 1 panel stays dented."));
+        }
+
+        [Test]
+        public void TheMenuSaysDoneOnlyWhenSomethingWasRepaired()
+        {
+            Assert.That(SatsumaRepairPlan.Repaired(0, 0, 0), Is.False);
+            Assert.That(SatsumaRepairPlan.Repaired(0, 0, 1), Is.True);
+            Assert.That(SatsumaRepairPlan.Repaired(0, 1, 0), Is.True);
+            Assert.That(SatsumaRepairPlan.Repaired(1, 0, 0), Is.True);
+        }
     }
 }

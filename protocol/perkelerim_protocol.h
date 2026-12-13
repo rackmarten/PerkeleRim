@@ -1126,6 +1126,7 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kWorkshopFillNeeds = 6;     // MSC's needs to their good end
     inline constexpr std::uint32_t kWorkshopBuildSatsuma = 7;  // every Satsuma part fitted (assembly only)
     inline constexpr std::uint32_t kWorkshopReadySatsuma = 8;  // built, filled and tuned so it starts
+    inline constexpr std::uint32_t kWorkshopRepairSatsuma = 9; // dents, bent suspension and fitted parts as Fleetari's shop does
     inline constexpr std::uint32_t kWorkshopDoneOk = 1;        // WorkshopDone.result: done, or started (the Satsuma's build)
     inline constexpr std::uint32_t kWorkshopDoneRefused = 2;   // refused (driving, the Satsuma still building, ...)
 

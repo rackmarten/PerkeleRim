@@ -195,6 +195,7 @@ namespace PerkeleRim.Protocol
         public const uint WorkshopFillNeeds = 6;
         public const uint WorkshopBuildSatsuma = 7;
         public const uint WorkshopReadySatsuma = 8;
+        public const uint WorkshopRepairSatsuma = 9;
         public const uint WorkshopDoneOk = 1;     // WorkshopDone.result
         public const uint WorkshopDoneRefused = 2;
         public const uint FuelPumpsMax = 8;

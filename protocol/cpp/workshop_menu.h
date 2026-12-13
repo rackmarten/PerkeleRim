@@ -30,6 +30,7 @@ namespace PerkeleRim::WorkshopMenu
         FillNeeds = Protocol::kWorkshopFillNeeds,
         BuildSatsuma = Protocol::kWorkshopBuildSatsuma,
         ReadySatsuma = Protocol::kWorkshopReadySatsuma,
+        RepairSatsuma = Protocol::kWorkshopRepairSatsuma,
         VehiclesHome = 100,  // GarageBay kBayVehiclesHome
         PartsHome = 101,     // GarageBay kBayPartsHome
     };
@@ -53,6 +54,7 @@ namespace PerkeleRim::WorkshopMenu
         Entry{ "needs", "Fill needs", Action::FillNeeds },
         Entry{ "build", "Build the Satsuma", Action::BuildSatsuma },
         Entry{ "ready", "Get the Satsuma ready", Action::ReadySatsuma },
+        Entry{ "repair", "Repair the Satsuma", Action::RepairSatsuma },
         Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
         Entry{ "parts", "Bring loose car parts home", Action::PartsHome },
     };

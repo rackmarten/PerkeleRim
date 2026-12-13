@@ -19,8 +19,10 @@ namespace PerkeleRim::Fuel
 
     void Clear();  // Skyrim has the player back: no fuel line any more
 
-    // For the test kit's pr.fuel: the last line Line made, the flags it had, and whether this save had the tip.
+    // For the test kit's pr.fuel: the last line Line made, the last one that wasn't empty (a flash MSC
+    // has since taken down), the flags it had, and whether this save had the tip.
     const std::string& LastLine();
+    const std::string& LastShown();
     std::uint32_t      LastFlags();
     bool               Tipped();
 

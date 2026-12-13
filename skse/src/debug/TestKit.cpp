@@ -1118,10 +1118,10 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
-            SkseTestKit::AddCommand("pr.fuel", "", "The fuel line on the HUD as Skyrim shows it (MSC's with the nearest pump on a low tank), MSC's flags for it (low, dry) and whether this save had the tow tip",
+            SkseTestKit::AddCommand("pr.fuel", "", "The fuel line on the HUD as Skyrim shows it (MSC's with the nearest pump on a low tank), the last line it showed that wasn't empty (shown: a flash like the Workshop menu's outlasts its few seconds there), MSC's flags for it (low, dry) and whether this save had the tow tip",
                 [](Call&) -> Json {
                     const auto flags = Fuel::LastFlags();
-                    return JsonObject{ { "line", Fuel::LastLine() }, { "low", (flags & Protocol::kFuelTextLow) != 0 },
+                    return JsonObject{ { "line", Fuel::LastLine() }, { "shown", Fuel::LastShown() }, { "low", (flags & Protocol::kFuelTextLow) != 0 },
                         { "dry", (flags & Protocol::kFuelTextDry) != 0 }, { "tipped", Fuel::Tipped() } };
                 });
 

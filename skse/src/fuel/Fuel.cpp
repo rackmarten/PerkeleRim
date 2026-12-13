@@ -23,6 +23,7 @@ namespace PerkeleRim::Fuel
             bool                        sent = false;
             bool                        tipped = false;  // this save had the tow tip
             std::string                 lastLine;        // what Line made last, for pr.fuel
+            std::string                 lastShown;       // the last line that wasn't empty: a flash outlasts its 5 s here
             std::uint32_t               lastFlags = 0;
         } state;
 
@@ -103,10 +104,12 @@ namespace PerkeleRim::Fuel
         }
         state.lastFlags = a_flags;
         state.lastLine = (a_flags & Protocol::kFuelTextLow) == 0 ? a_msc : FuelHint::LowLine(a_msc, FuelHint::Where(state.hints, a_player.x, a_player.y));
+        if (!state.lastLine.empty()) state.lastShown = state.lastLine;
         return state.lastLine;
     }
 
     const std::string& LastLine() { return state.lastLine; }
+    const std::string& LastShown() { return state.lastShown; }
     std::uint32_t      LastFlags() { return state.lastFlags; }
     bool               Tipped() { return state.tipped; }
 
