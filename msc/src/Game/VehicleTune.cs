@@ -81,14 +81,16 @@ namespace PerkeleRim.Game
         // hubcaps, sub frame and mudflaps (MSC's part colliders) reached the ground before the wheels did, and lifting
         // only its body collider changed nothing for them; with them solid a stiffer, longer suspension even stuck on a
         // hump north of Whiterun's signpost. Now they pass through the island (ClearParts) and it gets the van's kind of
-        // tune: its body collider's bottom up 20 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 16000 N/m),
-        // cushioned, and the van's forward grip for the hills. Stiffer and longer still (1.3x the spring, 1.5x the travel,
-        // cushion 1) bounced: its rear wheels spun on the steep climb south of the Whiterun stables road (from 34148
-        // -16954 down to the river) at 7000 rpm in first and it stalled where this tune climbs at 20 km/h. Only while
+        // tune: its body collider's bottom up 20 cm, a stiffer and longer suspension (MSC's 14 cm of travel and 21200 N/m),
+        // cushioned, and the van's forward grip for the hills. MSC's own Suspension FSM writes its wheels' springs and
+        // dampers itself every second, so until the wheels kept the tune (KeepWheels) only the cushion and grip reached
+        // them: MSC's dampers (1000, a third of critical) under a cushion it sat in at rest, and the car hopped parked
+        // and bounced on bumps. Now its dampers are 1.5x (bump) and 2.5x (rebound) on top, and a kick or a stop settles
+        // in about a third of a second without an overshoot (the settle probe). Only while
         // handed over: Pause puts MSC's back. And only on its wheels: a bare shell being built in the garage, tuned, sank its
         // lifted bottom 20 cm into the garage floor (its floor colliders passed through it), and a bolt was then aimed at so
         // steeply that the part's own collider took the click.
-        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true, OnRims = true };
+        public static readonly Settings Satsuma = new Settings { Mass = 1f, Spring = 1.15f, Travel = 1.3f, Bump = 1.5f, Rebound = 2.5f, BottomLift = 0.2f, Grip = 1.8f, SideGrip = 1.2f, Cushion = 0.5f, WhilePlaying = true, ClearParts = true, OnRims = true };
         static readonly string[] BodyColliders = { "CarCollider", "TrafficTrigger" };
 
         // MSC sets things up in its own Start; tune after it.
@@ -130,6 +132,17 @@ namespace PerkeleRim.Game
             public float[] Was, Tuned;
         }
         readonly System.Collections.Generic.List<AxleWas> axlesWere = new System.Collections.Generic.List<AxleWas>();
+        // A WhilePlaying one's wheels: MSC's own suspension FSM (the Satsuma's Suspension) writes each wheel's travel,
+        // spring and dampers itself about once a second, over what SetWheelsParams copied from the axles. So the
+        // tune is kept on the wheels (KeepWheels): MSC's latest values (Msc) times the axle's tune (Times), and Pause
+        // writes MSC's latest back.
+        sealed class WheelWas
+        {
+            public Wheel Wheel;
+            public float[] Msc, Times, Set;
+        }
+        readonly System.Collections.Generic.List<WheelWas> wheelsWere = new System.Collections.Generic.List<WheelWas>();
+        int wheelWrites;
         // ClearParts: the car's colliders under the lifted bottom, and the island chunks they pass through.
         readonly System.Collections.Generic.List<Collider> low = new System.Collections.Generic.List<Collider>();
         readonly System.Collections.Generic.List<Collider> islandChunks = new System.Collections.Generic.List<Collider>();
@@ -189,6 +202,7 @@ namespace PerkeleRim.Game
             if (probe == null) probe = car.gameObject.AddComponent<ContactProbe>();
             if (chunkHooked) { PlayerLink.ChunkBuilt -= OnChunk; chunkHooked = false; }  // a car found again
             axlesWere.Clear();
+            wheelsWere.Clear();
             low.Clear();
             islandChunks.Clear();
             liftedFloor = float.NaN;
@@ -227,6 +241,7 @@ namespace PerkeleRim.Game
             if (car == null || body == null || Time.realtimeSinceStartup < tuneAt) return;
             if (settings.OnRims && settings.WhilePlaying && !OnItsRims()) return;
             if (!tuned) Tune();
+            KeepWheels();
             FollowCenter();
             if (settings.ClearParts) { KeepLow(); KeepTouchProbe(riding); }
             if (touches != null) LogTouches(riding);
@@ -397,6 +412,13 @@ namespace PerkeleRim.Game
             {
                 float damping = settings.Mass * Mathf.Sqrt(settings.Spring);
                 axlesWere.Clear();
+                wheelsWere.Clear();
+                // The wheels as MSC has them, before SetWheelsParams copies the axles over them.
+                if (settings.WhilePlaying)
+                    foreach (var axle in AllAxles(axles))
+                        if (axle.wheels != null)
+                            foreach (var w in axle.wheels)
+                                if (w != null) wheelsWere.Add(new WheelWas { Wheel = w, Msc = WheelValues(w) });
                 foreach (var axle in new[] { axles.frontAxle, axles.rearAxle })
                 {
                     if (axle == null) continue;
@@ -417,6 +439,14 @@ namespace PerkeleRim.Game
                             axlesWere.Add(was);
                         }
                 dynamics.SetWheelsParams();
+                foreach (var w in wheelsWere)
+                {
+                    var a = axlesWere.Find(x => Array.IndexOf(x.Axle.wheels, w.Wheel) >= 0);
+                    w.Times = new float[WheelKeys];
+                    for (int i = 0; i < WheelKeys; i++) w.Times[i] = a != null && a.Was[i] != 0f ? a.Tuned[i] / a.Was[i] : 1f;
+                    SetWheel(w);
+                }
+                wheelWrites = 0;
             }
             var drivetrain = car.GetComponent<Drivetrain>();
             if (drivetrain != null && settings.Power > 0f)
@@ -434,6 +464,7 @@ namespace PerkeleRim.Game
             {
                 var now = new System.Text.StringBuilder();
                 foreach (var a in axlesWere) now.Append($" axle {AxleText(a.Axle)}");
+                foreach (var w in wheelsWere) now.Append($"; MSC's {w.Wheel.name} travel {w.Msc[0]:0.###} rate {w.Msc[1]:0} bump {w.Msc[2]:0} rebound {w.Msc[3]:0} -> {WheelText(w)}");
                 log($"vehicle tune: {name} tuned while handed over: lift {settings.BottomLift:0.00} m, cushion {settings.Cushion:0.##} from {springs.From:0.##}, now{now}");
             }
         }
@@ -453,6 +484,57 @@ namespace PerkeleRim.Game
         }
 
         static string AxleText(Axle a) => $"travel {a.suspensionTravel:0.###} rate {a.suspensionRate:0} bump {a.bumpRate:0} rebound {a.reboundRate:0} grip {a.forwardGripFactor:0.##}/{a.sidewaysGripFactor:0.##} brake {a.brakeFrictionTorque:0}";
+
+        static System.Collections.Generic.IEnumerable<Axle> AllAxles(Axles axles)
+        {
+            if (axles.frontAxle != null) yield return axles.frontAxle;
+            if (axles.rearAxle != null) yield return axles.rearAxle;
+            if (axles.otherAxles != null)
+                foreach (var a in axles.otherAxles)
+                    if (a != null) yield return a;
+        }
+
+        // A wheel's suspension, in AxleValues' order: travel, spring, bump and rebound damping.
+        const int WheelKeys = 4;
+        static float[] WheelValues(Wheel w) => new[] { w.suspensionTravel, w.suspensionRate, w.bumpRate, w.reboundRate };
+
+        static void PutWheel(Wheel w, float[] v)
+        {
+            w.suspensionTravel = v[0];
+            w.suspensionRate = v[1];
+            w.bumpRate = v[2];
+            w.reboundRate = v[3];
+        }
+
+        static void SetWheel(WheelWas w)
+        {
+            w.Set = new float[WheelKeys];
+            for (int i = 0; i < WheelKeys; i++) w.Set[i] = w.Msc[i] * w.Times[i];
+            PutWheel(w.Wheel, w.Set);
+        }
+
+        static string WheelText(WheelWas w) => $"{w.Wheel.name} travel {w.Set[0]:0.###} rate {w.Set[1]:0} bump {w.Set[2]:0} rebound {w.Set[3]:0}";
+
+        // Each frame it is tuned: a wheel MSC wrote again (any value not as the tune set it) takes MSC's new values as
+        // its own and is tuned again from them, so a new shock absorber or spring counts too.
+        void KeepWheels()
+        {
+            foreach (var w in wheelsWere)
+            {
+                if (w.Wheel == null || w.Set == null) continue;
+                var now = WheelValues(w.Wheel);
+                bool changed = false;
+                for (int i = 0; i < WheelKeys; i++) changed |= now[i] != w.Set[i];
+                if (!changed) continue;
+                bool newValues = false;
+                for (int i = 0; i < WheelKeys; i++) newValues |= now[i] != w.Msc[i];
+                w.Msc = now;
+                SetWheel(w);
+                // Logged the first times (MSC's loop) and whenever MSC's own values changed (a part fitted or removed).
+                if (++wheelWrites <= wheelsWere.Count || newValues)
+                    log($"vehicle tune: {name}: MSC wrote {w.Wheel.name}'s suspension again (travel {now[0]:0.###} rate {now[1]:0} bump {now[2]:0} rebound {now[3]:0}), tuned again: {WheelText(w)}");
+            }
+        }
 
         void TuneAxle(Axle axle, float damping, float spring)
         {
@@ -509,8 +591,16 @@ namespace PerkeleRim.Game
                 }
                 var dynamics = car.GetComponent<CarDynamics>();
                 if (dynamics != null) dynamics.SetWheelsParams();
+                // The wheels as MSC last wrote them (SetWheelsParams just copied the axles over them).
+                foreach (var w in wheelsWere)
+                    if (w.Wheel != null)
+                    {
+                        PutWheel(w.Wheel, w.Msc);
+                        sb.Append($"; {w.Wheel.name} travel {w.Msc[0]:0.###} rate {w.Msc[1]:0} bump {w.Msc[2]:0} rebound {w.Msc[3]:0}");
+                    }
                 log($"vehicle tune: {name} {why}: suspension, grip and brakes back as MSC has them{(kept > 0 ? $" ({kept} values MSC changed meanwhile kept)" : "")}:{sb}");
                 axlesWere.Clear();
+                wheelsWere.Clear();
             }
             if (body != null)
             {
@@ -965,6 +1055,24 @@ namespace PerkeleRim.Game
             if (words.Length > 1) t.Pause("to be tuned again");
             t.settings = s;
             t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}, on rims only {s.OnRims}");
+        }
+
+        // Spike "settle <vehicle> rest|kick|stop [seconds]": how its body settles on its springs (SettleProbe).
+        public static void Settle(string args)
+        {
+            var words = args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var t = words.Length > 0 ? all.FindLast(v => string.Equals(v.name, words[0], StringComparison.OrdinalIgnoreCase)) : null;
+            string mode = words.Length > 1 ? words[1].ToLowerInvariant() : "";
+            float seconds = 4f;
+            if (t == null || t.car == null || (mode != "rest" && mode != "kick" && mode != "stop")
+                || (words.Length > 2 && !float.TryParse(words[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out seconds)))
+            { Debug.Log("PerkeleRim: settle: settle <vehicle> rest|kick|stop [seconds]"); return; }
+            var probe = t.car.GetComponent<SettleProbe>();
+            if (probe == null) probe = t.car.gameObject.AddComponent<SettleProbe>();
+            else if (probe.Busy != null) { t.log($"settle: {t.name} still on its {probe.Busy} probe, this {mode} one not started"); return; }
+            probe.Log = t.log;
+            probe.Vehicle = t.name;
+            probe.Begin(mode, seconds);
         }
 
         void SetCenter(CarDynamics dynamics)

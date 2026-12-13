@@ -1461,6 +1461,9 @@ namespace PerkeleRim.Spike
                     case "tune":  // "tune satsuma spring=1.2 travel=1.3 lift=0.2": that vehicle tuned again with those settings (VehicleTune.Command); "tune satsuma" logs them
                         PerkeleRim.Game.VehicleTune.Command(lines[0].Trim().Substring(4).Trim());
                         break;
+                    case "settle":  // "settle satsuma kick 4": how that vehicle's body settles on its springs for 4 s, after a push down at its front (rest: as it stands; stop: from its next stop) (SettleProbe)
+                        PerkeleRim.Game.VehicleTune.Settle(lines[0].Trim().Substring(6).Trim());
+                        break;
                     case "watch":  // "watch 10 Knobs/Ignition 250)/Starter": for 10 s every state change of the FSMs whose path :: name has one of those words, with the driven car's rpm
                         if (words.Length > 2) { float secs; float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs); var w = new string[words.Length - 2]; Array.Copy(words, 2, w, 0, w.Length); StartCoroutine(Watch(secs, w)); }
                         else SpikeLog.Write("cmd: watch <seconds> <words...>");

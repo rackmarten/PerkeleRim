@@ -13,6 +13,7 @@ namespace PerkeleRim.Game
         public float Strength = 1.5f;
         public bool Riding;  // set by VehicleTune every frame; a parked vehicle's wheels don't push (Springs.Applies)
         public Action<string> Log;
+        public float LastPush;  // all wheels' push in the last physics step, in weights (the spike's settle probe)
 
         Rigidbody body;
         Axles axles;
@@ -28,6 +29,7 @@ namespace PerkeleRim.Game
 
         void FixedUpdate()
         {
+            LastPush = 0f;
             if (body == null || body.isKinematic || Strength <= 0f || !Springs.Applies(Riding)) return;
             var wheels = axles != null ? axles.allWheels : null;
             if (wheels == null) return;
@@ -45,7 +47,7 @@ namespace PerkeleRim.Game
                 float share = w.compression / w.suspensionTravel;
                 deepest = Mathf.Max(deepest, share);
                 float push = Springs.Push(share, squeeze, weight, From, Strength);
-                if (push > 0f) body.AddForceAtPosition(up * push, w.transform.position);
+                if (push > 0f) { body.AddForceAtPosition(up * push, w.transform.position); LastPush += push / weight; }
             }
             if (deepest > 0.95f && Time.time >= nextLog && logs < 30 && Log != null)
             {
