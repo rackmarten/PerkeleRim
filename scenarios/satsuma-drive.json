@@ -49,6 +49,13 @@
     { "cmd": "pr.send", "line": "seat SATSUMA" },
     { "cmd": "wait", "seconds": 3 },
     { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false"] },
+    // How the body sits on its springs with Kumpo in it (SettleProbe, "settle:" lines in MSC's log): standing still for
+    // 4 s (it hopped on the spot with MSC's dampers under the tune's stiffer springs), then after a push down at its
+    // front, the same bump every run. satsuma-drive-test.ps1 wants it still at rest and settled within a second.
+    { "cmd": "pr.send", "line": "settle satsuma rest 4" },
+    { "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.send", "line": "settle satsuma kick 4" },
+    { "cmd": "wait", "seconds": 5 },
     // The choke about a third out, as a cold Satsuma wants (MSC's Mixture: air-fuel ratio Mixture x 14.7 with Mixture
     // divided by 1 + the choke, and it runs between 12.7 and 16; none read about 18, full about 11). The left button held
     // on it pulls it out, the right pushes it in: 0.4 s out read 0.7 (10.6, too rich to fire), 0.25 s back in 0.3 (13.8),
@@ -99,6 +106,9 @@
     { "label": "the choke all the way in", "cmd": "pr.key", "key": 324, "seconds": 0.8 },
     { "cmd": "wait", "seconds": 3 },
     { "label": "still running with the choke in", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true"] },
+    // Standing with the engine running: still too.
+    { "cmd": "pr.send", "line": "settle satsuma rest 4" },
+    { "cmd": "wait", "seconds": 5 },
     { "label": "at the garage door", "cmd": "screenshot", "name": "garage-door", "camera": "free 14941,-15303,-4431 yaw=227 pitch=5" },
     { "label": "MSC's view at the door", "cmd": "pr.mscshot", "name": "msc-garage-door" },
 
@@ -131,6 +141,8 @@
     // north of it too (rocks along its west edge). The northern points are read off a shot from straight above (the
     // road's middle, 17331 -11305 to 16242 -8982).
     { "cmd": "pr.send", "line": "autodrive 16700 -13820 17350 -13820 17480 -13760 17540 -13560 17550 -13300 17372 -12285 17331 -11305 17040 -10724 16798 -10144 16508 -9563 15800 -8550 kmh=15 reach=3" },
+    // Armed for the stop at the far end: how the body settles from there.
+    { "cmd": "pr.send", "line": "settle satsuma stop 4" },
     { "cmd": "wait", "seconds": 5 },
 
     // The curve to the signpost from above, with the waypoints through it (17350 -13820, 17480 -13760, 17540 -13560,
@@ -146,6 +158,12 @@
     { "label": "on the road at speed", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "speed > 120"] },
     { "cmd": "wait", "seconds": 38 },
     { "label": "at the far end, still running", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["engine == true", "driven == true"] },
+    // The same push down at its front on the road, once the stop probe is done: it records 4 s from the stop (under
+    // 1 km/h, about 20 units/s), and a kick while it still records isn't started.
+    { "label": "stopped at the far end", "cmd": "wait", "until": "speed < 20", "for": "pr.vehicle satsuma", "timeout": 60 },
+    { "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.send", "line": "settle satsuma kick 4" },
+    { "cmd": "wait", "seconds": 5 },
     { "label": "on the road", "cmd": "screenshot", "name": "road", "camera": "orbit pr.vehicle:satsuma yaw=135 distance=600 pitch=15" },
     { "label": "MSC's view on the road", "cmd": "pr.mscshot", "name": "msc-road" },
 
