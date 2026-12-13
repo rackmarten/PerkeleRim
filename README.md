@@ -128,7 +128,17 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 
 Kumpo can't be sitting in a vehicle or holding something when you pick a Satsuma entry, and one build runs at a time.
 
-The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Bent body panels and bent suspension stay bent.
+Repairing the Satsuma isn't in the menu yet. For that, PerkeleRim's debug command still works:
+
+1. Load your save, so Kumpo is in the game (not at a menu), then open the My Summer Car folder (the one with `mysummercar.exe`).
+2. Make a text file there called `PerkeleRim_cmd.txt` with one command on its first line, and save it. In Notepad, pick "All files" when saving so it doesn't become `PerkeleRim_cmd.txt.txt`.
+3. Within a second the mod runs the command and deletes the file. To run it again, make the file again. A mistyped command is deleted the same way and does nothing.
+
+| Command | What it does |
+|---|---|
+| `satsuma repair` | Repairs the Satsuma as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still |
+
+The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you repair the car with `satsuma repair` (above).
 
 Lost the spanner set? Pick "Get the spanner set back" in the workshop menu (`\`, or the garage board), near the garage. If Kumpo is carrying it, drop it first. A tool made anew lasts until My Summer Car loads its save again, which brings its own one back.
 

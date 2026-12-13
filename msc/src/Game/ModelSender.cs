@@ -135,6 +135,13 @@ namespace PerkeleRim.Game
         // ModelData last).
         public uint IdForRead(string key, Func<IEnumerable> steps) => Queue("built:" + key, steps, null, key);
 
+        // A model read in steps (IdForRead) is read again under a new id at its next ask: what it is made of
+        // changed (the Satsuma's body repaired), and Skyrim takes the newest model of a name.
+        public void Renew(string key)
+        {
+            if (ids.Remove("built:" + key)) log($"model: {key} read again at its next ask");
+        }
+
         // Whether a model id handed out earlier must be asked for again to reach Skyrim: not sent this
         // link session, not waiting or being read, and not waiting out a failed read's backoff (the link
         // came back up, "models again", or its read failed). A caller that asks only now and then

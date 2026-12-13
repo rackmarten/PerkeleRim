@@ -557,6 +557,10 @@ namespace PerkeleRim.Game
             l.Next = Time.realtimeSinceStartup + RekeyEvery * l.Count;
         }
 
+        // Every part asked again soon, its looks counted from scratch: the repair changed their meshes all at once,
+        // which isn't a part's look changing over and over (MaxLooks).
+        public void LookAgain() => looks.Clear();
+
         // Spike command "satsuma": every part on the car with its model.
         public void Dump()
         {
