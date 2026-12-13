@@ -77,6 +77,22 @@ namespace PerkeleRim
 
         public static string DamageTypeVariable(string part) => part == "Gearbox" ? "GearboxDamageType" : null;
 
+        // A part is also made fresh before it gives trouble, while still undamaged: MSC damages one once its wear is at
+        // 0 (MechanicalWear), but a piston already stops firing under 10 and the head gasket leaks at 8 or under
+        // (Combustion :: Cylinders). So one under WearFloor goes back to FreshWear, well clear of those, and MSC's own
+        // clamp of 99 isn't rewritten every look. One line per part a session; a damaged part is OnLook's.
+        public const float WearFloor = 90f;
+
+        public enum WearStep { Leave, TopUp, TopUpAndLog }
+
+        public static WearStep OnWear(Mend m, bool damaged, float wear)
+        {
+            if (damaged || wear >= WearFloor) return WearStep.Leave;
+            if (m.ToppedUp) return WearStep.TopUp;
+            m.ToppedUp = true;
+            return WearStep.TopUpAndLog;
+        }
+
         // The wear float of a database entry, among MechanicalWear's floats: Wear<Part> (case aside: RockerShaft is
         // WearRockershaft), the clutch plate's WearClutch. Null: the part doesn't wear.
         public static string WearVariable(string part, IEnumerable<string> floats)
@@ -98,6 +114,7 @@ namespace PerkeleRim
             public float Hold = float.MinValue;    // left damaged until then
             public int Back;                       // times running it came back damaged within BackSoon
             public bool Held;                      // given up on and not kept mended since: its tries go unlogged
+            public bool ToppedUp;                  // its wear was topped up, and the line said
         }
 
         // A part that can't be kept mended logs one give-up line per hold and nothing in between: the tries after
@@ -138,6 +155,8 @@ namespace PerkeleRim
 
         public static string DamageLine(string part, float? wear = null) =>
             $"satsuma upkeep: {part} damage cleared" + (wear.HasValue ? $", wear {N(wear.Value)} -> {N(FreshWear)}" : "");
+
+        public static string WearLine(string part, float was) => $"satsuma upkeep: {part} wear {N(was)} -> {N(FreshWear)}";
 
         public static string GiveUpLine(string part) =>
             $"satsuma upkeep: {part} damaged again straight after mending, left for {N(HoldOff / 60f)} min";

@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace PerkeleRim.Game
 {
-    // The Satsuma doesn't wear out (SatsumaWear): every couple of seconds while MSC plays, its tyres, its damaged
-    // parts (and their wear) and its front wheels' toe are put back the way Fleetari's jobs leave them, since his shop
+    // The Satsuma doesn't wear out (SatsumaWear): every couple of seconds while MSC plays, its tyres, its worn and
+    // damaged parts and its front wheels' toe are put back the way Fleetari's jobs leave them, since his shop
     // isn't on the island. Bent body panels and bent suspension stay as they are. Logs only what it changed.
     public class SatsumaUpkeep
     {
@@ -59,6 +59,7 @@ namespace PerkeleRim.Game
                 FindToes();
             }
             Tyres(car);
+            Wear();
             Damage(now);
             Toes();
         }
@@ -198,6 +199,20 @@ namespace PerkeleRim.Game
         {
             foreach (var e in fsm.FsmEvents) if (e.Name == name) return true;
             return false;
+        }
+
+        // Worn but undamaged parts made fresh, before MSC has a reason to damage them (SatsumaWear.WearFloor).
+        void Wear()
+        {
+            foreach (var p in parts)
+            {
+                if (p.Data == null || p.Wear == null) continue;
+                float was = p.Wear.Value;
+                var step = SatsumaWear.OnWear(p.Mend, p.Damaged.Value, was);
+                if (step == SatsumaWear.WearStep.Leave) continue;
+                p.Wear.Value = SatsumaWear.FreshWear;
+                if (step == SatsumaWear.WearStep.TopUpAndLog) log(SatsumaWear.WearLine(p.Name, was));
+            }
         }
 
         // As the parts salesman's repair does it: its wear fresh, Damaged false, then REPAIR. A part without a wear

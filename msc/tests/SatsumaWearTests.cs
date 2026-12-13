@@ -77,6 +77,7 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaWear.ToeLine("FL", 3f), Is.EqualTo("satsuma upkeep: FL toe 3 -> 0"));
             Assert.That(SatsumaWear.DamageLine("Block"), Is.EqualTo("satsuma upkeep: Block damage cleared"));
             Assert.That(SatsumaWear.DamageLine("Headgasket", 12.345f), Is.EqualTo("satsuma upkeep: Headgasket damage cleared, wear 12.35 -> 100"));
+            Assert.That(SatsumaWear.WearLine("Piston1", 27.394f), Is.EqualTo("satsuma upkeep: Piston1 wear 27.39 -> 100"));
             Assert.That(SatsumaWear.GiveUpLine("Headgasket"), Is.EqualTo("satsuma upkeep: Headgasket damaged again straight after mending, left for 5 min"));
         }
 
@@ -161,6 +162,41 @@ namespace PerkeleRim.Tests
             Assert.That(SatsumaWear.OnLook(m, false, back + SatsumaWear.BackSoon + 2f), Is.EqualTo(SatsumaWear.MendStep.Leave));
             // broken in a crash much later: said again
             Assert.That(SatsumaWear.OnLook(m, true, back + 600f), Is.EqualTo(SatsumaWear.MendStep.MendAndLog));
+        }
+
+        [Test]
+        public void AWornUndamagedPartIsToppedUp()
+        {
+            Assert.That(SatsumaWear.OnWear(new SatsumaWear.Mend(), false, 27.39f), Is.EqualTo(SatsumaWear.WearStep.TopUpAndLog));
+            Assert.That(SatsumaWear.OnWear(new SatsumaWear.Mend(), false, 0f), Is.EqualTo(SatsumaWear.WearStep.TopUpAndLog));
+            Assert.That(SatsumaWear.OnWear(new SatsumaWear.Mend(), false, 89.9f), Is.EqualTo(SatsumaWear.WearStep.TopUpAndLog));
+            // well before MSC's own limits: damaged at 0, a piston quits under 10, the head gasket leaks at 8
+            Assert.That(SatsumaWear.WearFloor, Is.GreaterThanOrEqualTo(50f));
+        }
+
+        [Test]
+        public void APartAsGoodAsFreshIsLeftAlone()
+        {
+            var m = new SatsumaWear.Mend();
+            Assert.That(SatsumaWear.OnWear(m, false, SatsumaWear.WearFloor), Is.EqualTo(SatsumaWear.WearStep.Leave));
+            Assert.That(SatsumaWear.OnWear(m, false, 99f), Is.EqualTo(SatsumaWear.WearStep.Leave));  // as MSC clamps a load
+            Assert.That(SatsumaWear.OnWear(m, false, SatsumaWear.FreshWear), Is.EqualTo(SatsumaWear.WearStep.Leave));
+        }
+
+        [Test]
+        public void ADamagedPartsWearIsTheMendsBusiness()
+        {
+            Assert.That(SatsumaWear.OnWear(new SatsumaWear.Mend(), true, 5f), Is.EqualTo(SatsumaWear.WearStep.Leave));
+        }
+
+        [Test]
+        public void APartsTopUpIsSaidOnce()
+        {
+            var m = new SatsumaWear.Mend();
+            Assert.That(SatsumaWear.OnWear(m, false, 40f), Is.EqualTo(SatsumaWear.WearStep.TopUpAndLog));
+            Assert.That(SatsumaWear.OnWear(m, false, 40f), Is.EqualTo(SatsumaWear.WearStep.TopUp));
+            // its damage is still mended and said as before
+            Assert.That(SatsumaWear.OnLook(m, true, 100f), Is.EqualTo(SatsumaWear.MendStep.MendAndLog));
         }
 
         [Test]
