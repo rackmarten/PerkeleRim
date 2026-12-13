@@ -212,9 +212,11 @@ namespace PerkeleRim.Game
             }
             if ((r.What & Wire.BayVehiclesHome) != 0)
                 brought = BringVehicles(r);
+            if ((r.What & Wire.BayToolsHome) != 0)
+                PutToolsHome(r, out slotted, out missed);
             if ((r.What & Wire.BayCheck) != 0)
                 Count(r, out slotted, out missed);
-            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} parts on their slots, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}");
+            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} {((r.What & Wire.BayToolsHome) != 0 ? "tools on their spots" : "parts on their slots")}, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}{((r.What & Wire.BayToolsHome) != 0 ? $", {missed} tools left where they are" : "")}");
             Answer(link, GarageMessages.Done(r, true, body, slotted, floor, brought, missed));
         }
 
@@ -241,6 +243,7 @@ namespace PerkeleRim.Game
             if ((what & Wire.BayPartsHome) != 0) parts.Add("parts home");
             if ((what & Wire.BayVehiclesHome) != 0) parts.Add("vehicles home");
             if ((what & Wire.BayStand) != 0) parts.Add("the stand");
+            if ((what & Wire.BayToolsHome) != 0) parts.Add("tools home");
             if ((what & Wire.BayCheck) != 0) parts.Add("a check");
             return parts.Count > 0 ? string.Join(" + ", parts.ToArray()) : "nothing";
         }
@@ -593,6 +596,46 @@ namespace PerkeleRim.Game
             }
         }
 
+        // The Workshop's "Get the spanner set back": every bay tool onto its spot, wherever it is, a gone one made anew.
+        void PutToolsHome(GarageMessages.Request r, out int done, out int left)
+        {
+            done = left = 0;
+            foreach (var tool in SatsumaBay.Tools)
+            {
+                if (BringTool(tool, BayPoint(r, tool.X, tool.Y, 0f), Yaw(r, tool.Along))) done++;
+                else left++;
+            }
+        }
+
+        // One bay tool to spot (on the ground there), turned yaw: moved, or made anew when it's gone (BayTools). False
+        // when it's left where it is (ToolReturn: in Kumpo's hand, or a raised jack) or no new one could be made. Also
+        // the Workshop's "Spawn car stuff", in front of Kumpo.
+        public bool BringTool(SatsumaBay.Tool tool, Vector3 spot, Quaternion yaw)
+        {
+            var p = player();
+            bool inHand = false;
+            var go = FindTool(tool.Name, log);
+            if (go == null) go = BayTools.Elsewhere(tool.Name, p, out inHand);
+            bool raised = go != null && !inHand && go.transform.position.y > IslandBelow && BayTools.Raised(go.transform);
+            var plan = ToolReturn.Decide(go != null, inHand, raised);
+            if (plan == ToolReturn.Plan.InHand) { log($"garage: the {tool.Name} is in Kumpo's hand, left to him"); return false; }
+            if (plan == ToolReturn.Plan.Raised) { log($"garage: the {tool.Name} is raised (maybe under the car), left there"); return false; }
+            if (plan == ToolReturn.Plan.Make)
+            {
+                go = BayTools.Make(tool.Name, spot, log);
+                if (go == null) return false;
+            }
+            if (!go.activeSelf) go.SetActive(true);
+            var body = go.GetComponent<Rigidbody>();
+            if (body == null) { log($"garage: the {tool.Name} has no body, left where it is"); return false; }
+            Forget(body);
+            if (tool.Upright) Stand(body, spot, yaw, tool.TiltX);
+            else Place(body, spot, yaw);
+            fresh.Add(body);  // this session's: not put away as one a restarted MSC left on the island
+            log($"garage: the {tool.Name} {(plan == ToolReturn.Plan.Make ? "was gone: a new one made" : "brought")} at ({spot.x:0.00},{spot.y:0.00},{spot.z:0.00})");
+            return true;
+        }
+
         // A bay tool where IsBayTool has it, active: under ITEMS, else at the scene's root (once MSC's hand dropped it).
         // Null in Kumpo's hand (under its ItemPivot), switched off or destroyed: Whereabouts says which. Should there be
         // more than one, always the same pick: the first under ITEMS in its order there, else the one at the root MSC
@@ -786,6 +829,7 @@ namespace PerkeleRim.Game
             if (Time.realtimeSinceStartup >= nextKeepScan)
             {
                 nextKeepScan = Time.realtimeSinceStartup + KeepScan;
+                BayTools.KeepTemplates(log);
                 foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
                 {
                     var t = body.transform;

@@ -527,15 +527,14 @@ namespace PerkeleRim::TestKit
 
             static std::uint32_t Count(Action a_action)
             {
-                return a_action == Action::VehiclesHome || a_action == Action::PartsHome ? Garage::LastBay().count : WorkshopMenu::LastDone().count;
+                return WorkshopMenu::BayRequest(a_action) != 0 ? Garage::LastBay().count : WorkshopMenu::LastDone().count;
             }
 
             explicit WorkshopWait(Action a_action) : action(a_action), before(Count(a_action)) {}
 
             std::optional<Json> Poll(Call& a_call)
             {
-                if (action == Action::VehiclesHome || action == Action::PartsHome) {
-                    const auto asked = action == Action::VehiclesHome ? Protocol::kBayVehiclesHome : Protocol::kBayPartsHome;
+                if (const auto asked = WorkshopMenu::BayRequest(action); asked != 0) {
                     if (Garage::LastBay().count == before || Garage::LastBay().done.asked != asked) {
                         return std::nullopt;
                     }
@@ -574,6 +573,10 @@ namespace PerkeleRim::TestKit
                     Json out = DescribeNeeds();
                     out["workshop"] = result;
                     return out;
+                }
+                if (action != Action::BuildSatsuma && action != Action::ReadySatsuma) {
+                    // Done at once (the spawns, the tyres): a moment for what it made to settle.
+                    return a_call.Seconds() - answeredAt < 1.0 ? std::nullopt : std::optional<Json>(JsonObject{ { "workshop", result } });
                 }
                 // The build and the ready: steady once MSC has started putting parts on (a second after its answer).
                 if (a_call.Seconds() - answeredAt < 1.0) {

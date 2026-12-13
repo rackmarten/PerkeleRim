@@ -45,8 +45,11 @@ namespace PerkeleRim.Game
 
         public SatsumaUpkeep(Action<string> log) { this.log = log; }
 
+        public bool Paused;  // the spike's "upkeep off", for a test of what it would mend first
+
         public void Update(Transform car)
         {
+            if (Paused) return;
             if (!SatsumaWear.Enabled || car == null) return;
             float now = Time.realtimeSinceStartup;
             if (now < next) return;

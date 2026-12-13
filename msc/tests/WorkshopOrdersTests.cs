@@ -61,6 +61,20 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void CarStuffComesOnFootAndTyresAreFixedAnyTime()
+        {
+            var plugs = Wire.WorkshopSpawn + Wire.SpawnSparkplugs;
+            Assert.That(WorkshopOrders.Refusal(plugs, false, false, false), Is.EqualTo(WorkshopOrders.NotPlayingLine));
+            Assert.That(WorkshopOrders.Refusal(plugs, true, true, false), Is.EqualTo(WorkshopOrders.DrivingLine));
+            Assert.That(WorkshopOrders.Refusal(plugs, true, false, true, holding: true), Is.Null);
+            Assert.That(WorkshopOrders.Refusal(Wire.WorkshopFixTyres, true, true, true, holding: true), Is.Null);
+            Assert.That(WorkshopOrders.DoneLine(plugs), Is.EqualTo("Made in front of Kumpo: spark plugs."));
+            Assert.That(WorkshopOrders.DoneLine(Wire.WorkshopSpawn + Wire.SpawnFloorJack), Is.EqualTo("The floor jack is in front of Kumpo."));
+            Assert.That(WorkshopOrders.DoneLine(Wire.WorkshopFixTyres), Is.EqualTo(WorkshopOrders.TyresLine));
+            Assert.That(WorkshopOrders.Name(plugs), Is.EqualTo("spawn spark plugs"));
+        }
+
+        [Test]
         public void AnUnknownEntryIsRefusedQuietly()
         {
             Assert.That(WorkshopOrders.Refusal(0, true, false, false), Is.EqualTo(""));

@@ -1,0 +1,45 @@
+// The Workshop's "Spawn car stuff", "Get the spanner set back" and "Fix the tyres" (msc/src/Link/CarStuff.cs,
+// msc/src/Game/BayTools.cs and Tyres.cs, docs/PROTOCOL.md "The Workshop menu"), with Kumpo in the garage's bay: spark plugs
+// and coolant made in front of him; the floor jack brought to him; the spanner set destroyed through the spike and brought back as a new one; the four
+// wheels put on, the right front tyre (the starter save's left wheels are bare rims) let flat (the wear upkeep paused,
+// or it would mend it first) and fixed.
+// scripts/workshop-test.ps1 runs it in a fresh session and checks MSC's log for what came of each step (about 3 min).
+{
+  "name": "workshop-stuff",
+  "steps": [
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 60 },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "cmd": "pr.send", "line": "upkeep off" },
+
+    { "label": "Spawn car stuff > Spark plugs", "cmd": "pr.workshop", "entry": "plugs", "expect": ["workshop == ok"] },
+    { "label": "Spawn car stuff > Coolant", "cmd": "pr.workshop", "entry": "coolant", "expect": ["workshop == ok"] },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "Kumpo looks down at them", "cmd": "pr.send", "line": "gaze coolant" },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "screenshot", "name": "car-stuff" },
+
+    { "label": "Spawn car stuff > Floor jack: MSC's one comes", "cmd": "pr.workshop", "entry": "jack", "expect": ["workshop == ok"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "screenshot", "name": "jack" },
+
+    { "label": "the spanner set destroyed", "cmd": "pr.send", "line": "destroy spanner" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Get the spanner set back", "cmd": "pr.workshop", "entry": "tools", "expect": ["last.slotted == 3", "last.missed == 0"] },
+
+    { "label": "the four wheels put on", "cmd": "pr.send", "line": "fit TriggerWheelFL_New TriggerWheelFR_New TriggerWheelRL_New TriggerWheelRR_New" },
+    { "cmd": "wait", "seconds": 40 },
+    { "label": "the right front wheel on", "cmd": "pr.part", "name": "wheelfr", "expect": ["installed == true"] },
+    { "label": "its tyre at 0.5", "cmd": "pr.send", "line": "tyre FR 0.5" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "flat", "cmd": "pr.send", "line": "tyre" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "Fix the tyres", "cmd": "pr.workshop", "entry": "tyres", "expect": ["workshop == ok"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "100 and holding air", "cmd": "pr.send", "line": "tyre" },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "the wheel still on", "cmd": "pr.part", "name": "wheelfr", "expect": ["installed == true"] },
+    { "cmd": "pr.send", "line": "upkeep on" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

@@ -275,6 +275,9 @@ namespace PerkeleRim.Game
         // Spike "autodrive x y ... [kmh=15]" / "autodrive off" (AutoDrive).
         public void AutoDriveCommand(string args) => autoDrive.Set(args);
 
+        // Spike "upkeep on|off" (SatsumaUpkeep).
+        public void UpkeepCommand(bool on) => upkeep.Paused = !on;
+
         // A beer case next to the player (spike command "beer").
         public void GiveBeer(int count) => beer.Give(count);
 
@@ -596,8 +599,59 @@ namespace PerkeleRim.Game
                 case Wire.WorkshopFillNeeds: return FillNeeds();
                 case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
                 case Wire.WorkshopReadySatsuma: return BuildSatsuma("ready");
-                default: return false;
+                case Wire.WorkshopFixTyres: return FixTyres();
+                default: return CarStuff.IsSpawn(action) && Spawn(CarStuff.For(action));
             }
+        }
+
+        // The Workshop's "Fix the tyres": every rim in the scene, fitted or loose.
+        bool FixTyres()
+        {
+            satsuma.Find();
+            var tyres = Tyres.Fix(UnityEngine.Object.FindObjectsOfType<PlayMakerFSM>(), satsuma.Car);
+            log(tyres.Count > 0 ? "workshop: tyres " + string.Join(", ", tyres.ToArray()) : "workshop: no tyres in MSC");
+            return tyres.Count > 0;
+        }
+
+        // The Workshop's "Spawn car stuff", in front of Kumpo: a store good from MSC's spawner, or one of the bay's
+        // tools (MSC has one of each, so that one comes, or a new one when it's gone). False when nothing came.
+        const float ToolAhead = 2f;  // meters: the hoist is over a meter long
+
+        const float ToolRoom = 0.9f;  // meters around that spot with no vehicle in it
+
+        bool Spawn(CarStuff.Item item)
+        {
+            if (player == null) return false;
+            if (item.Tool == null)
+            {
+                var made = ItemSpawner.InFront(this, player, item.Spawner, item.Count, log);
+                foreach (var go in made) log($"workshop: made {go.name} at {go.transform.position}, {(go.transform.position - player.position).magnitude:0.0} m from Kumpo");
+                return made.Count > 0;
+            }
+            var forward = player.forward;
+            forward.y = 0f;
+            var at = Feet() + forward.normalized * ToolAhead;
+            Vector3 ground;
+            if (FindGround(at + Vector3.up, out ground)) at = ground;
+            // The hoist and the jack weigh 9999 kg: set down into a vehicle they would throw it.
+            if (VehicleAt(at + Vector3.up * ToolRoom))
+            {
+                log($"workshop: no room for the {item.Name}: a vehicle is where it would go");
+                fuel.Flash(WorkshopOrders.NoRoomLine);
+                return false;
+            }
+            if (garage.BringTool(SatsumaBay.Tools[SatsumaBay.ToolIndex(item.Tool)], at, Quaternion.Euler(0f, player.eulerAngles.y, 0f))) return true;
+            fuel.Flash(WorkshopOrders.ToolLeftLine);
+            return false;
+        }
+
+        bool VehicleAt(Vector3 spot)
+        {
+            foreach (var v in vehicles) v.Find();
+            foreach (var hit in Physics.OverlapSphere(spot, ToolRoom))
+                foreach (var v in vehicles)
+                    if (v.Car != null && hit.transform.IsChildOf(v.Car)) return true;
+            return false;
         }
 
         // The Workshop's builds: false with no Satsuma in MSC (SatsumaCommand would only log it).

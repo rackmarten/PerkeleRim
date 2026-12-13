@@ -2,8 +2,8 @@
 // It is a chain of Skyrim message boxes laid out from the entry lists below, so a new entry is one
 // line in kMain (or a submenu). A page holds at most kMaxButtons buttons: entries, then "More..." when
 // more are left, "Back" past the first page or in a submenu, and always "Leave it" last. Each entry
-// does one Action: most go to MSC as a Workshop message (Protocol::kWorkshop*), the bring-home ones as
-// GarageBay. Header-only and free of Skyrim types, so the protocol tests cover it; the message boxes
+// does one Action: most go to MSC as a Workshop message (Protocol::kWorkshop*), the bring-home ones
+// (vehicles, parts, tools) as GarageBay. Header-only and free of Skyrim types, so the protocol tests cover it; the message boxes
 // themselves are skse/src/workshop/WorkshopMenu.cpp.
 
 #pragma once
@@ -30,14 +30,23 @@ namespace PerkeleRim::WorkshopMenu
         FillNeeds = Protocol::kWorkshopFillNeeds,
         BuildSatsuma = Protocol::kWorkshopBuildSatsuma,
         ReadySatsuma = Protocol::kWorkshopReadySatsuma,
+        FixTyres = Protocol::kWorkshopFixTyres,
         VehiclesHome = 100,  // GarageBay kBayVehiclesHome
         PartsHome = 101,     // GarageBay kBayPartsHome
+        ToolsHome = 102,     // GarageBay kBayToolsHome
     };
+
+    // The action that makes car item a_item (Protocol::kSpawn*) in front of Kumpo.
+    constexpr Action Spawn(std::uint32_t a_item)
+    {
+        return static_cast<Action>(Protocol::kWorkshopSpawn + a_item);
+    }
 
     enum class Menu : std::uint8_t
     {
         Main,
         Vehicles,
+        Stuff,
     };
 
     struct Entry
@@ -55,6 +64,9 @@ namespace PerkeleRim::WorkshopMenu
         Entry{ "ready", "Get the Satsuma ready", Action::ReadySatsuma },
         Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
         Entry{ "parts", "Bring loose car parts home", Action::PartsHome },
+        Entry{ "tools", "Get the spanner set back", Action::ToolsHome },
+        Entry{ "tyres", "Fix the tyres", Action::FixTyres },
+        Entry{ "spawn", "Spawn car stuff", Action::None, Menu::Stuff },
     };
 
     inline constexpr std::array kVehicles{
@@ -65,25 +77,76 @@ namespace PerkeleRim::WorkshopMenu
         Entry{ "satsuma", "Satsuma", Action::CallSatsuma },
     };
 
+    inline constexpr std::array kStuff{
+        Entry{ "oil", "Motor oil", Spawn(Protocol::kSpawnMotorOil) },
+        Entry{ "coolant", "Coolant", Spawn(Protocol::kSpawnCoolant) },
+        Entry{ "brakefluid", "Brake fluid", Spawn(Protocol::kSpawnBrakeFluid) },
+        Entry{ "twostroke", "Two-stroke fuel", Spawn(Protocol::kSpawnTwoStroke) },
+        Entry{ "plugs", "Spark plugs", Spawn(Protocol::kSpawnSparkplugs) },
+        Entry{ "belt", "Alternator belt", Spawn(Protocol::kSpawnAlternatorBelt) },
+        Entry{ "bulbs", "Light bulbs", Spawn(Protocol::kSpawnLightBulbs) },
+        Entry{ "battery", "Battery", Spawn(Protocol::kSpawnBattery) },
+        Entry{ "oilfilter", "Oil filter", Spawn(Protocol::kSpawnOilFilter) },
+        Entry{ "fuses", "Fuses", Spawn(Protocol::kSpawnFuses) },
+        Entry{ "nitrous", "Nitrous bottle", Spawn(Protocol::kSpawnNitrous) },
+        Entry{ "extinguisher", "Fire extinguisher", Spawn(Protocol::kSpawnExtinguisher) },
+        Entry{ "spanners", "Spanner set", Spawn(Protocol::kSpawnSpannerSet) },
+        Entry{ "jack", "Floor jack", Spawn(Protocol::kSpawnFloorJack) },
+        Entry{ "hoist", "Engine hoist", Spawn(Protocol::kSpawnHoist) },
+    };
+
     inline constexpr std::size_t kMaxButtons = 8;
     inline constexpr std::string_view kMore = "More...";
     inline constexpr std::string_view kBack = "Back";
     inline constexpr std::string_view kLeave = "Leave it";
 
+    // Every menu, for those who check all of them (is a box on screen ours?).
+    inline constexpr std::array kMenus{ Menu::Main, Menu::Vehicles, Menu::Stuff };
+
     inline std::span<const Entry> Entries(Menu a_menu)
     {
-        return a_menu == Menu::Vehicles ? std::span<const Entry>(kVehicles) : std::span<const Entry>(kMain);
+        switch (a_menu) {
+        case Menu::Vehicles:
+            return kVehicles;
+        case Menu::Stuff:
+            return kStuff;
+        default:
+            return kMain;
+        }
     }
 
     inline std::string_view Question(Menu a_menu)
     {
-        return a_menu == Menu::Vehicles ? "Which vehicle should come to you?" : "PerkeleRim workshop. What do you need?";
+        switch (a_menu) {
+        case Menu::Vehicles:
+            return "Which vehicle should come to you?";
+        case Menu::Stuff:
+            return "What should the workshop make?";
+        default:
+            return "PerkeleRim workshop. What do you need?";
+        }
+    }
+
+    // The GarageBay request an entry goes as (the bring-home ones: MSC needs the bay's pose for them), 0
+    // for the others.
+    inline std::uint32_t BayRequest(Action a_action)
+    {
+        switch (a_action) {
+        case Action::VehiclesHome:
+            return Protocol::kBayVehiclesHome;
+        case Action::PartsHome:
+            return Protocol::kBayPartsHome;
+        case Action::ToolsHome:
+            return Protocol::kBayToolsHome;
+        default:
+            return 0;
+        }
     }
 
     // MSC does it (a Workshop message), so it needs MSC to have the player and the link up.
     inline bool ForMsc(Action a_action)
     {
-        return a_action != Action::None && a_action != Action::VehiclesHome && a_action != Action::PartsHome;
+        return a_action != Action::None && BayRequest(a_action) == 0;
     }
 
     struct View

@@ -22,7 +22,7 @@ namespace PerkeleRim::WorkshopMenu
                 return false;
             }
             const std::string_view body(a_box->bodyText.c_str());
-            return body == Question(Menu::Main) || body == Question(Menu::Vehicles);
+            return std::ranges::any_of(kMenus, [&](Menu a_menu) { return body == Question(a_menu); });
         }
 
         void Answered(std::uint8_t a_button);
@@ -93,8 +93,7 @@ namespace PerkeleRim::WorkshopMenu
             return false;
         }
         bool sent = false;
-        if (a_action == Action::VehiclesHome || a_action == Action::PartsHome) {
-            const auto what = a_action == Action::VehiclesHome ? Protocol::kBayVehiclesHome : Protocol::kBayPartsHome;
+        if (const auto what = BayRequest(a_action); what != 0) {
             sent = Garage::RequestBay(what, PlayerSync::Generation(), "the workshop");
         } else {
             Protocol::Workshop message{};

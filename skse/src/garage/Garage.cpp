@@ -275,9 +275,14 @@ namespace PerkeleRim::Garage
         if ((d.request & Protocol::kBayPartsHome) != 0) {
             RE::SendHUDMessage::ShowHUDMessage(std::format("{} car parts back on their own slots, {} elsewhere in the bay.", d.slotted, d.floor).c_str());
         }
+        if ((d.request & Protocol::kBayToolsHome) != 0) {
+            RE::SendHUDMessage::ShowHUDMessage(d.missed == 0 ?
+                    "The spanner set, the floor jack and the engine hoist are in the bay." :
+                    std::format("{} of the tools are in the bay. {} left: in Kumpo's hand, or raised.", d.slotted, d.missed).c_str());
+        }
         if (d.request == 0) {
             SKSE::log::info("garage: MSC couldn't do {:X} (no ground under the bay in time, a new anchor, or the move with Kumpo in the Satsuma)", d.asked);
-            if ((d.asked & (Protocol::kBayVehiclesHome | Protocol::kBayPartsHome)) != 0) {
+            if ((d.asked & (Protocol::kBayVehiclesHome | Protocol::kBayPartsHome | Protocol::kBayToolsHome)) != 0) {
                 RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: try again in a moment.");
             }
         }
