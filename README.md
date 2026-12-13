@@ -123,7 +123,7 @@ Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bul
 | Build the Satsuma | Puts every stock part you own (at home or in the garage bay) on the Satsuma where it stands and bolts it. It fills nothing and doesn't charge the battery: that's Get the Satsuma ready |
 | Fill needs | Hunger, thirst, fatigue, stress, urine and dirtiness back to 0. Drunkenness stays |
 | Spawn car stuff | Makes it in front of Kumpo: motor oil, coolant, brake fluid, two-stroke fuel, four spark plugs, an alternator belt, two light bulbs, a battery, an oil filter, fuses, a nitrous bottle, a fire extinguisher, the spanner set, the floor jack or the engine hoist (there's one of each tool, so that one comes, or a new one if it's gone; the jack and the hoist need open floor in front of Kumpo) |
-| Get the spanner set back | Puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay, wherever they are; one that no longer exists is made again. Not one Kumpo is carrying, a raised jack, or a hoist with the engine block or anything else on its hook |
+| Get the spanner set back | Puts the spanner set, the floor jack and the engine hoist back on their spots in the Satsuma bay, wherever they are; one that no longer exists is made again. Not one Kumpo is carrying, a raised jack, or a hoist with the engine block or anything else on its hook (or the hook's bolts still tightened) |
 | Fix the tyres | Every tyre on the car and every loose rim's as new, a flat one holding air again |
 
 Kumpo can't be sitting in a vehicle or holding something when you pick a Satsuma entry, and one build runs at a time.
