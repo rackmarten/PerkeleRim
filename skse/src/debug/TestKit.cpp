@@ -999,6 +999,36 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
+            SkseTestKit::AddCommand("pr.menu", "[path=<buttons>] [close=<bool>]",
+                "The Workshop menu left open, for pictures of its pages: opens the page the path leads to (the buttons clicked from the "
+                "first page, counted from 0, as \"5,1\"; without one, the first page), and close=true takes it down again",
+                [](Call& a_call) -> Json {
+                    if (a_call.Has("close")) {
+                        if (!WorkshopMenu::Close()) {
+                            throw Error("the Workshop menu isn't open");
+                        }
+                        return JsonObject{ { "closed", true } };
+                    }
+                    if (WorkshopMenu::Showing()) {
+                        throw Error("the Workshop menu is already open");
+                    }
+                    WorkshopMenu::View view{};
+                    const auto         path = a_call.Has("path") ? std::string(a_call.Text("path")) : std::string();
+                    for (const auto part : std::views::split(path, ',')) {
+                        std::size_t button = 0;
+                        const auto  text = std::string_view(part.begin(), part.end());
+                        const auto  end = text.data() + text.size();
+                        const auto  read = std::from_chars(text.data(), end, button);
+                        const auto  step = WorkshopMenu::Press(view, button);
+                        if (read.ec != std::errc{} || read.ptr != end || !step.open) {
+                            throw Error(std::format("'{}' in path doesn't open a page", text));
+                        }
+                        view = step.view;
+                    }
+                    WorkshopMenu::Open(view);
+                    return JsonObject{ { "opened", std::string(WorkshopMenu::Question(view.menu)) } };
+                });
+
             SkseTestKit::AddCommand("pr.needs", "", "MSC's needs as its PlayerState has them: thirst, hunger, stress, urine, fatigue, dirtiness (0..100, 0 the good end) and drunk (0..8)",
                 [](Call&) -> Json { return DescribeNeeds(); });
 

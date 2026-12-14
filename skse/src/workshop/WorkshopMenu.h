@@ -9,9 +9,10 @@
 // answer as WorkshopDone. Free of charge. Main thread only.
 namespace PerkeleRim::WorkshopMenu
 {
-    void Open();                     // the main menu's first page; nothing while one of its boxes is open
+    void Open(const View& a_view = {});  // the main menu's first page (the test kit: any page); nothing while open
     bool Showing();                  // one of the menu's boxes is the open message box
     bool Choose(std::size_t a_button);  // answers the open box (the test kit); false: none of the menu's open
+    bool Close();                    // the test kit: Leave it, and the drawn box taken down with it (Choose leaves it up)
     bool Do(Action a_action);        // does an entry's action as choosing it does; false: refused or not sent
 
     void OnDone(const std::uint8_t* a_data, std::uint32_t a_size);  // MSC's WorkshopDone

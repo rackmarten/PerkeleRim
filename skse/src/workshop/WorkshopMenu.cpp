@@ -57,13 +57,25 @@ namespace PerkeleRim::WorkshopMenu
         }
     }
 
-    void Open()
+    void Open(const View& a_view)
     {
         if (Showing() || showPending) {
             return;
         }
         SKSE::log::info("workshop: opened");
-        Show(View{});
+        Show(a_view);
+    }
+
+    bool Close()
+    {
+        if (!Showing()) {
+            return false;
+        }
+        RE::MessageBoxMenu::SelectOption(static_cast<std::int32_t>(Layout(current).count - 1));  // Leave it
+        if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
+            queue->AddMessage(RE::MessageBoxMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+        }
+        return true;
     }
 
     bool Showing()
