@@ -57,13 +57,14 @@ namespace PerkeleRim::WorkshopMenu
         }
     }
 
-    void Open(const View& a_view)
+    bool Open(const View& a_view)
     {
         if (Showing() || showPending) {
-            return;
+            return false;
         }
         SKSE::log::info("workshop: opened");
         Show(a_view);
+        return true;
     }
 
     bool Close()

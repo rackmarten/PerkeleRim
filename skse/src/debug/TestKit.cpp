@@ -574,11 +574,11 @@ namespace PerkeleRim::TestKit
                     out["workshop"] = result;
                     return out;
                 }
-                if (action != Action::BuildSatsuma && action != Action::ReadySatsuma) {
+                if (action != Action::BuildSatsuma && action != Action::ReadySatsuma && action != Action::RepairSatsuma) {
                     // Done at once (the spawns, the tyres): a moment for what it made to settle.
                     return a_call.Seconds() - answeredAt < 1.0 ? std::nullopt : std::optional<Json>(JsonObject{ { "workshop", result } });
                 }
-                // The build and the ready: steady once MSC has started putting parts on (a second after its answer).
+                // The build, the ready and the repair: steady once MSC has started on the car (a second after its answer).
                 if (a_call.Seconds() - answeredAt < 1.0) {
                     return std::nullopt;
                 }
@@ -1003,7 +1003,7 @@ namespace PerkeleRim::TestKit
                 "The Workshop menu left open, for pictures of its pages: opens the page the path leads to (the buttons clicked from the "
                 "first page, counted from 0, as \"5,1\"; without one, the first page), and close=true takes it down again",
                 [](Call& a_call) -> Json {
-                    if (a_call.Has("close")) {
+                    if (a_call.Flag("close")) {
                         if (!WorkshopMenu::Close()) {
                             throw Error("the Workshop menu isn't open");
                         }
@@ -1025,7 +1025,9 @@ namespace PerkeleRim::TestKit
                         }
                         view = step.view;
                     }
-                    WorkshopMenu::Open(view);
+                    if (!WorkshopMenu::Open(view)) {
+                        throw Error("a page of the Workshop menu is still opening, try again");
+                    }
                     return JsonObject{ { "opened", std::string(WorkshopMenu::Question(view.menu)) } };
                 });
 
