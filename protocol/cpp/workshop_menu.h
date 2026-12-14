@@ -1,7 +1,8 @@
 // The Workshop menu: `\` anywhere in Skyrim, or reading the garage board, opens it. Free of charge.
 // It is a chain of Skyrim message boxes laid out from the entry lists below, so a new entry is one
-// line in kMain (or a submenu). A page holds at most kMaxButtons buttons: entries, then "More..." when
-// more are left, "Back" past the first page or in a submenu, and always "Leave it" last. Each entry
+// line in kMain (or a submenu). Skyrim lays the buttons out in one row that runs off the screen when it
+// is too long, so a page holds what fits kRowWidth, and never more than kMaxButtons: entries, then
+// "More..." when more are left, "Back" past the first page or in a submenu, and always "Leave it" last. Each entry
 // does one Action: most go to MSC as a Workshop message (Protocol::kWorkshop*), the bring-home ones
 // (vehicles, parts, tools) as GarageBay. Header-only and free of Skyrim types, so the protocol tests cover it; the message boxes
 // themselves are skse/src/workshop/WorkshopMenu.cpp.
@@ -58,7 +59,7 @@ namespace PerkeleRim::WorkshopMenu
         Menu             submenu = Menu::Main;  // with Action::None: opens this menu
     };
 
-    // The first page holds six beside "More..." and "Leave it": the most used ones come first.
+    // In the order of the pages: the most used ones come first.
     inline constexpr std::array kMain{
         Entry{ "vehicle", "Call a vehicle", Action::None, Menu::Vehicles },
         Entry{ "needs", "Fill needs", Action::FillNeeds },
@@ -66,10 +67,10 @@ namespace PerkeleRim::WorkshopMenu
         Entry{ "ready", "Get the Satsuma ready", Action::ReadySatsuma },
         Entry{ "repair", "Repair the Satsuma", Action::RepairSatsuma },
         Entry{ "parts", "Bring loose car parts home", Action::PartsHome },
+        Entry{ "spawn", "Spawn car stuff", Action::None, Menu::Stuff },
+        Entry{ "tyres", "Fix the tyres", Action::FixTyres },
         Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
         Entry{ "tools", "Get the spanner set back", Action::ToolsHome },
-        Entry{ "tyres", "Fix the tyres", Action::FixTyres },
-        Entry{ "spawn", "Spawn car stuff", Action::None, Menu::Stuff },
     };
 
     inline constexpr std::array kVehicles{
@@ -102,6 +103,19 @@ namespace PerkeleRim::WorkshopMenu
     inline constexpr std::string_view kMore = "More...";
     inline constexpr std::string_view kBack = "Back";
     inline constexpr std::string_view kLeave = "Leave it";
+
+    // A row of buttons on screen, in pixels at 1440 lines high (Skyrim's UI scales with the height), as
+    // measured from its message box: about 14 a letter and 109 between two buttons. 16:10, the narrowest
+    // shape to fit, is 2304 wide there; kRowWidth leaves a margin on both sides of that.
+    inline constexpr std::size_t kLetterWidth = 14;
+    inline constexpr std::size_t kButtonGap = 109;
+    inline constexpr std::size_t kRowWidth = 2080;
+
+    // How wide a row of a_buttons buttons with a_letters letters in their labels is.
+    constexpr std::size_t RowWidth(std::size_t a_letters, std::size_t a_buttons)
+    {
+        return a_buttons == 0 ? 0 : a_letters * kLetterWidth + (a_buttons - 1) * kButtonGap;
+    }
 
     // Every menu, for those who check all of them (is a box on screen ours?).
     inline constexpr std::array kMenus{ Menu::Main, Menu::Vehicles, Menu::Stuff };
@@ -184,22 +198,30 @@ namespace PerkeleRim::WorkshopMenu
 
     namespace detail
     {
-        // Entries on the first page: all of them when they fit beside "Leave it" (and "Back" in a
-        // submenu), else as many as leave room for "More...". Later pages hold kMaxButtons - 3
-        // (beside "More...", "Back" and "Leave it").
-        inline std::size_t FirstSlots(bool a_submenu, std::size_t a_total)
+        // Whether a page fits with entries [a_start, a_end) and "Leave it", "Back" and "More..." as given.
+        inline bool Fits(std::span<const Entry> a_entries, std::size_t a_start, std::size_t a_end, bool a_back, bool a_more)
         {
-            const std::size_t fixed = a_submenu ? 2 : 1;  // Leave it (+ Back in a submenu)
-            return a_total + fixed <= kMaxButtons ? a_total : kMaxButtons - fixed - 1;
+            std::size_t letters = kLeave.size() + (a_back ? kBack.size() : 0) + (a_more ? kMore.size() : 0);
+            for (std::size_t i = a_start; i < a_end; ++i) {
+                letters += a_entries[i].label.size();
+            }
+            const std::size_t buttons = a_end - a_start + 1 + (a_back ? 1 : 0) + (a_more ? 1 : 0);
+            return buttons <= kMaxButtons && RowWidth(letters, buttons) <= kRowWidth;
         }
 
-        inline std::size_t Start(bool a_submenu, std::size_t a_total, std::size_t a_page)
+        // One past the last entry of the page that starts with a_start: all that are left when they fit, else
+        // as many as fit beside "More...", one at least.
+        inline std::size_t End(std::span<const Entry> a_entries, std::size_t a_start, bool a_back)
         {
-            if (a_page == 0) {
-                return 0;
+            const std::size_t total = a_entries.size();
+            if (Fits(a_entries, a_start, total, a_back, false)) {
+                return total;
             }
-            const std::size_t later = kMaxButtons - 3;  // beside More, Back, Leave it
-            return FirstSlots(a_submenu, a_total) + (a_page - 1) * later;
+            std::size_t end = a_start + 1;
+            while (end + 1 < total && Fits(a_entries, a_start, end + 1, a_back, true)) {
+                ++end;
+            }
+            return end < total ? end : total;
         }
     }
 
@@ -207,21 +229,18 @@ namespace PerkeleRim::WorkshopMenu
     // the last shows only "Back" and "Leave it".
     inline Page Layout(std::span<const Entry> a_entries, bool a_submenu, std::size_t a_page)
     {
-        const std::size_t total = a_entries.size();
-        const std::size_t start = detail::Start(a_submenu, total, a_page);
-        const bool        back = a_page > 0 || a_submenu;
-        const std::size_t fixed = 1 + (back ? 1 : 0);
-
-        Page        page;
-        std::size_t end = start + (kMaxButtons - fixed);
-        if (end < total) {
-            end -= 1;  // room for "More..."
+        std::size_t start = 0;
+        for (std::size_t p = 0; p < a_page; ++p) {
+            start = detail::End(a_entries, start, p > 0 || a_submenu);
         }
-        end = end < total ? end : total;
+        const bool        back = a_page > 0 || a_submenu;
+        const std::size_t end = detail::End(a_entries, start, back);
+
+        Page page;
         for (std::size_t i = start; i < end; ++i) {
             page.Add({ Kind::Entry, &a_entries[i], a_entries[i].label });
         }
-        if (end < total) {
+        if (end < a_entries.size()) {
             page.Add({ Kind::More, nullptr, kMore });
         }
         if (back) {

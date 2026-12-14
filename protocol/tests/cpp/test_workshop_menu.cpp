@@ -21,16 +21,19 @@ namespace
     }
 }
 
-TEST_CASE("the main menu lists every entry over two pages, each with Leave it")
+TEST_CASE("the main menu lists every entry over three pages, each with Leave it")
 {
     CHECK(Labels(View{}) == std::vector<std::string>{ "Call a vehicle", "Fill needs", "Build the Satsuma", "Get the Satsuma ready",
-                                                      "Repair the Satsuma", "Bring loose car parts home", "More...", "Leave it" });
-    CHECK(Labels(View{ Menu::Main, 1 }) == std::vector<std::string>{ "Bring all vehicles home", "Get the spanner set back",
-                                                                     "Fix the tyres", "Spawn car stuff", "Back", "Leave it" });
-    CHECK(Press(View{ Menu::Main, 1 }, 0).action == Action::VehiclesHome);
-    CHECK(Press(View{ Menu::Main, 1 }, 1).action == Action::ToolsHome);
+                                                      "Repair the Satsuma", "More...", "Leave it" });
+    CHECK(Labels(View{ Menu::Main, 1 }) == std::vector<std::string>{ "Bring loose car parts home", "Spawn car stuff", "Fix the tyres",
+                                                                     "Bring all vehicles home", "More...", "Back", "Leave it" });
+    CHECK(Labels(View{ Menu::Main, 2 }) == std::vector<std::string>{ "Get the spanner set back", "Back", "Leave it" });
+    CHECK(Press(View{ Menu::Main, 1 }, 0).action == Action::PartsHome);
     CHECK(Press(View{ Menu::Main, 1 }, 2).action == Action::FixTyres);
-    const Step stuff = Press(View{ Menu::Main, 1 }, 3);
+    CHECK(Press(View{ Menu::Main, 1 }, 3).action == Action::VehiclesHome);
+    CHECK(Press(View{ Menu::Main, 2 }, 0).action == Action::ToolsHome);
+    CHECK(Press(View{ Menu::Main, 2 }, 1).view == View{ Menu::Main, 1 });
+    const Step stuff = Press(View{ Menu::Main, 1 }, 1);
     CHECK(stuff.open);
     CHECK(stuff.view == View{ Menu::Stuff, 0 });
 }
@@ -69,8 +72,7 @@ TEST_CASE("pressing an entry opens its submenu or does its action; a button past
     CHECK(Press(View{}, 2).action == Action::BuildSatsuma);
     CHECK(Press(View{}, 3).action == Action::ReadySatsuma);
     CHECK(Press(View{}, 4).action == Action::RepairSatsuma);
-    CHECK(Press(View{}, 5).action == Action::PartsHome);
-    CHECK(Press(View{}, 6).view == View{ Menu::Main, 1 });
+    CHECK(Press(View{}, 5).view == View{ Menu::Main, 1 });
     const Step past = Press(View{}, 42);
     CHECK_FALSE(past.open);
     CHECK(past.action == Action::None);
@@ -96,7 +98,7 @@ TEST_CASE("the actions MSC does are the wire's kWorkshop values; the bring-home 
     CHECK_FALSE(ForMsc(Action::None));
 }
 
-TEST_CASE("every page fits the message box and every entry key is unique")
+TEST_CASE("every page fits the message box and the screen, and every entry key is unique")
 {
     std::set<std::string_view> keys;
     for (const Menu menu : kMenus) {
@@ -104,9 +106,28 @@ TEST_CASE("every page fits the message box and every entry key is unique")
             CHECK(keys.insert(entry.key).second);
             CHECK_FALSE(entry.label.empty());
         }
-        const Page page = Layout(View{ menu, 0 });
-        CHECK(page.count <= kMaxButtons);
-        CHECK(page.buttons[page.count - 1].kind == Kind::Leave);
+        for (std::size_t p = 0; p < 6; ++p) {
+            const Page  page = Layout(View{ menu, p });
+            std::size_t letters = 0;
+            for (std::size_t b = 0; b < page.count; ++b) {
+                letters += page.buttons[b].label.size();
+            }
+            CHECK(page.count <= kMaxButtons);
+            CHECK(RowWidth(letters, page.count) <= kRowWidth);
+            CHECK(page.buttons[page.count - 1].kind == Kind::Leave);
+        }
+    }
+    CHECK(kRowWidth < 1440 * 16 / 10);
+}
+
+TEST_CASE("a label too long for the row still gets a page of its own")
+{
+    const std::string        wide(200, 'x');
+    const std::vector<Entry> entries{ Entry{ "a", wide, Action::FillNeeds }, Entry{ "b", wide, Action::FillNeeds } };
+    for (std::size_t p = 0; p < 2; ++p) {
+        const Page page = Layout(entries, false, p);
+        CHECK(page.buttons[0].entry == &entries[p]);
+        CHECK((page.buttons[1].kind == Kind::More) == (p == 0));
     }
 }
 
@@ -114,13 +135,13 @@ TEST_CASE("the test kit's path to an entry presses through submenus")
 {
     CHECK(PathTo("needs") == std::vector<std::size_t>{ 1 });
     CHECK(PathTo("repair") == std::vector<std::size_t>{ 4 });
-    CHECK(PathTo("parts") == std::vector<std::size_t>{ 5 });
+    CHECK(PathTo("parts") == std::vector<std::size_t>{ 5, 0 });  // More..., then it
     CHECK(PathTo("van") == std::vector<std::size_t>{ 0, 0 });
     CHECK(PathTo("satsuma") == std::vector<std::size_t>{ 0, 4 });
     CHECK(PathTo("vehicle").size() == 1);  // the submenu itself
-    CHECK(PathTo("tools") == std::vector<std::size_t>{ 6, 1 });    // More..., then it
-    CHECK(PathTo("coolant") == std::vector<std::size_t>{ 6, 3, 1 });  // More..., Spawn car stuff, it
-    CHECK(PathTo("hoist").size() == 5);  // More..., Spawn car stuff, More... twice, it
+    CHECK(PathTo("tools") == std::vector<std::size_t>{ 5, 4, 0 });    // More... twice, then it
+    CHECK(PathTo("coolant") == std::vector<std::size_t>{ 5, 1, 1 });  // More..., Spawn car stuff, it
+    CHECK(PathTo("hoist") == std::vector<std::size_t>{ 5, 1, 5, 5, 4 });  // More..., Spawn car stuff, More... twice, it
     CHECK(PathTo("nothing").empty());
 }
 
