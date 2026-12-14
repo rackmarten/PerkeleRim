@@ -70,6 +70,7 @@ namespace PerkeleRim.Game
         const float GroundedReach = 25f;
 
         readonly Island island = new Island();
+        public Island IslandNow => island;  // the spike's probes, for Skyrim x y in their lines
         readonly InputFrame input = new InputFrame();
         bool inputStale;
         readonly PunchButton punch = new PunchButton();
