@@ -57,7 +57,7 @@
     // The Workshop menu's way: the right door dented, then `\` > Repair the Satsuma, as a player picks it.
     { "label": "the right door dented", "cmd": "pr.send", "line": "satsuma dent door right" },
     { "cmd": "wait", "seconds": 2 },
-    { "label": "the Workshop menu's Repair the Satsuma", "cmd": "pr.workshop", "entry": "repair", "expect": ["workshop == ok"] },
+    { "label": "the Workshop menu's Repair the Satsuma", "cmd": "pr.workshop", "entry": "repair", "expect": ["workshop == ok", "drawn == true", "attached > 50"] },
     { "label": "its line on Skyrim's HUD", "cmd": "pr.fuel", "expect": ["shown contains The Satsuma is repaired"] },
     { "cmd": "wait", "seconds": 3 },
     { "label": "the panels after the menu's repair", "cmd": "pr.send", "line": "satsuma repair check" },
