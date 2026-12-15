@@ -527,15 +527,14 @@ namespace PerkeleRim::TestKit
 
             static std::uint32_t Count(Action a_action)
             {
-                return a_action == Action::VehiclesHome || a_action == Action::PartsHome ? Garage::LastBay().count : WorkshopMenu::LastDone().count;
+                return WorkshopMenu::BayRequest(a_action) != 0 ? Garage::LastBay().count : WorkshopMenu::LastDone().count;
             }
 
             explicit WorkshopWait(Action a_action) : action(a_action), before(Count(a_action)) {}
 
             std::optional<Json> Poll(Call& a_call)
             {
-                if (action == Action::VehiclesHome || action == Action::PartsHome) {
-                    const auto asked = action == Action::VehiclesHome ? Protocol::kBayVehiclesHome : Protocol::kBayPartsHome;
+                if (const auto asked = WorkshopMenu::BayRequest(action); asked != 0) {
                     if (Garage::LastBay().count == before || Garage::LastBay().done.asked != asked) {
                         return std::nullopt;
                     }
@@ -575,7 +574,11 @@ namespace PerkeleRim::TestKit
                     out["workshop"] = result;
                     return out;
                 }
-                // The build and the ready: steady once MSC has started putting parts on (a second after its answer).
+                if (action != Action::BuildSatsuma && action != Action::ReadySatsuma && action != Action::RepairSatsuma) {
+                    // Done at once (the spawns, the tyres): a moment for what it made to settle.
+                    return a_call.Seconds() - answeredAt < 1.0 ? std::nullopt : std::optional<Json>(JsonObject{ { "workshop", result } });
+                }
+                // The build, the ready and the repair: steady once MSC has started on the car (a second after its answer).
                 if (a_call.Seconds() - answeredAt < 1.0) {
                     return std::nullopt;
                 }
@@ -933,7 +936,8 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.workshop", "<entry>",
                 "Opens the Workshop menu as the backslash key does and clicks through to an entry as a player does (needs, build, "
-                "ready, repair, vehicles, parts; a vehicle to call: van, moped, kekmet, gifu, satsuma; vehicle: just its submenu); answers "
+                "ready, repair, vehicles, parts, tyres, spannerset; a vehicle to call: van, moped, kekmet, gifu, satsuma; an item of Spawn car "
+                "stuff: plugs, coolant, jack, ...; vehicle: just its submenu); answers "
                 "with what came of it: a call as pr.call, needs as pr.needs, build, ready and repair once the Satsuma has settled (as pr.vehicle "
                 "satsuma), vehicles and parts with MSC's GarageDone (as pr.garage), each with workshop ok or refused",
                 [](Call& a_call) -> Step {
@@ -994,6 +998,38 @@ namespace PerkeleRim::TestKit
                         }
                         return seen->wait->Poll(a_call);
                     };
+                });
+
+            SkseTestKit::AddCommand("pr.menu", "[path=<buttons>] [close=<bool>]",
+                "The Workshop menu left open, for pictures of its pages: opens the page the path leads to (the buttons clicked from the "
+                "first page, counted from 0, as \"5,1\"; without one, the first page), and close=true takes it down again",
+                [](Call& a_call) -> Json {
+                    if (a_call.Flag("close")) {
+                        if (!WorkshopMenu::Close()) {
+                            throw Error("the Workshop menu isn't open");
+                        }
+                        return JsonObject{ { "closed", true } };
+                    }
+                    if (WorkshopMenu::Showing()) {
+                        throw Error("the Workshop menu is already open");
+                    }
+                    WorkshopMenu::View view{};
+                    const auto         path = a_call.Has("path") ? std::string(a_call.Text("path")) : std::string();
+                    for (const auto part : std::views::split(path, ',')) {
+                        std::size_t button = 0;
+                        const auto  text = std::string_view(part.begin(), part.end());
+                        const auto  end = text.data() + text.size();
+                        const auto  read = std::from_chars(text.data(), end, button);
+                        const auto  step = WorkshopMenu::Press(view, button);
+                        if (read.ec != std::errc{} || read.ptr != end || !step.open) {
+                            throw Error(std::format("'{}' in path doesn't open a page", text));
+                        }
+                        view = step.view;
+                    }
+                    if (!WorkshopMenu::Open(view)) {
+                        throw Error("a page of the Workshop menu is still opening, try again");
+                    }
+                    return JsonObject{ { "opened", std::string(WorkshopMenu::Question(view.menu)) } };
                 });
 
             SkseTestKit::AddCommand("pr.needs", "", "MSC's needs as its PlayerState has them: thirst, hunger, stress, urine, fatigue, dirtiness (0..100, 0 the good end) and drunk (0..8)",

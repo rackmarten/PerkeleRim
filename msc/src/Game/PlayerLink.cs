@@ -287,6 +287,9 @@ namespace PerkeleRim.Game
         // Spike "autodrive x y ... [kmh=15]" / "autodrive off" (AutoDrive).
         public void AutoDriveCommand(string args) => autoDrive.Set(args);
 
+        // Spike "upkeep on|off" (SatsumaUpkeep).
+        public void UpkeepCommand(bool on) => upkeep.Paused = !on;
+
         // A beer case next to the player (spike command "beer").
         public void GiveBeer(int count) => beer.Give(count);
 
@@ -649,9 +652,11 @@ namespace PerkeleRim.Game
             var refusal = generation != island.Generation
                 ? WorkshopOrders.StaleLine
                 : WorkshopOrders.Refusal(action, playing && player != null, driving, satsumaParts.Busy, HandHolds());
+            int said = fuel.Flashes;
             bool ok = refusal == null;
             if (ok) ok = DoWorkshop(action);
             else if (refusal.Length > 0) fuel.Flash(refusal);
+            if (!ok && fuel.Flashes == said) fuel.Flash(WorkshopOrders.FailedLine);  // never silent
             log($"workshop: {WorkshopOrders.Name(action)}: {(ok ? "done" : refusal != null && refusal.Length > 0 ? refusal : "not done")}");
             if (ok)
             {
@@ -678,9 +683,118 @@ namespace PerkeleRim.Game
                 case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
                 case Wire.WorkshopReadySatsuma: return BuildSatsuma("ready");
                 case Wire.WorkshopRepairSatsuma: return RepairSatsuma(hud: true);
-                default: return false;
+                case Wire.WorkshopFixTyres: return FixTyres();
+                default: return CarStuff.IsSpawn(action) && Spawn(CarStuff.For(action));
             }
         }
+
+        // The Workshop's "Fix the tyres": every rim in the scene, fitted or loose.
+        bool FixTyres()
+        {
+            satsuma.Find();
+            var tyres = Tyres.Fix(UnityEngine.Object.FindObjectsOfType<PlayMakerFSM>(), satsuma.Car);
+            log(tyres.Count > 0 ? "workshop: tyres " + string.Join(", ", tyres.ToArray()) : "workshop: no tyres in MSC");
+            return tyres.Count > 0;
+        }
+
+        // The Workshop's "Spawn car stuff" and "Bring the spanner set", in front of Kumpo: a store good from MSC's spawner,
+        // or one of the bay's tools (MSC has one of each, so that one comes, or a new one when it's gone). False when
+        // nothing came.
+        const float ToolAhead = 2f;  // meters: the hoist is over a meter long
+
+        const float UprightRoom = 1f;    // meters around that spot, UprightRoomUp over the floor, with nothing solid in
+        const float UprightRoomUp = 1.3f;
+        const float SmallRoom = 0.35f;   // and for the spanner set, which lies on the floor
+        const float SmallRoomUp = 0.45f;
+
+        bool Spawn(CarStuff.Item item)
+        {
+            if (player == null) return false;
+            if (item.Tool == null)
+            {
+                var made = ItemSpawner.InFront(this, player, item.Spawner, item.Count, log);
+                foreach (var go in made) log($"workshop: made {go.name} at {go.transform.position}, {(go.transform.position - player.position).magnitude:0.0} m from Kumpo");
+                return made.Count > 0;
+            }
+            var tool = SatsumaBay.Tools[SatsumaBay.ToolIndex(item.Tool)];
+            var existing = GarageMover.FindTool(tool.Name);
+            Vector3 at;
+            string how;
+            string there = ToolSpot(tool, existing, out at, out how);
+            if (there != null)
+            {
+                log($"workshop: no room for the {item.Name}: {there} is where it would go");
+                fuel.Flash(WorkshopOrders.NoRoomLine);
+                return false;
+            }
+            var result = garage.BringTool(tool, at, Quaternion.Euler(0f, player.eulerAngles.y, 0f));
+            if (result == ToolResult.Brought)
+            {
+                log($"workshop: brought the {item.Name}, {(at - player.position).magnitude:0.0} m from Kumpo{(how == null ? "" : ", " + how)}");
+                return true;
+            }
+            fuel.Flash(result == ToolResult.Left ? WorkshopOrders.ToolLeftLine : WorkshopOrders.NotMadeLine);
+            return false;
+        }
+
+        // Where a tool goes: on the ground ToolAhead in front of Kumpo, wherever he is. The spanner set, which is small,
+        // goes beside him or behind him when the way ahead is blocked (a car or a wall right in front of him): the others
+        // want the room ahead, or they're refused. Null with the spot in at (how says when it isn't the one ahead);
+        // else what stands in the way ahead. Only the spot ahead may stand where no ground is found (as before): the
+        // others need it, so nothing is set down in the air.
+        string ToolSpot(SatsumaBay.Tool tool, GameObject existing, out Vector3 at, out string how)
+        {
+            var forward = player.forward;
+            forward.y = 0f;
+            forward = forward.normalized;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var offsets = new List<Vector3> { forward * ToolAhead };
+            var names = new List<string> { null };
+            if (!tool.Upright)
+            {
+                offsets.Add(forward * 1.2f); names.Add("nearer, the way ahead is blocked");
+                offsets.Add(right * 1.5f); names.Add("to his right, the way ahead is blocked");
+                offsets.Add(-right * 1.5f); names.Add("to his left, the way ahead is blocked");
+                offsets.Add(-forward * 1.5f); names.Add("behind him, the way ahead is blocked");
+            }
+            string blocked = null;
+            at = Feet() + offsets[0];
+            how = null;
+            for (int i = 0; i < offsets.Count; i++)
+            {
+                var spot = Feet() + offsets[i];
+                Vector3 ground;
+                if (FindGround(spot + Vector3.up, out ground)) spot = ground;
+                else if (i > 0) continue;
+                var there = SolidAt(spot, existing, tool.Upright);
+                if (i == 0) { at = spot; blocked = there; }
+                if (there == null)
+                {
+                    at = spot;
+                    how = names[i];
+                    return null;
+                }
+            }
+            return blocked;
+        }
+
+        // What solid stands where a tool would go (a wall, a car, a loose part) or between Kumpo and there, null when
+        // nothing does: set into something, or behind a wall, it would be thrown (the hoist and the jack weigh 9999 kg)
+        // or lost.
+        string SolidAt(Vector3 floor, GameObject tool, bool upright)
+        {
+            float up = upright ? UprightRoomUp : SmallRoomUp;
+            foreach (var hit in Physics.OverlapSphere(floor + Vector3.up * up, upright ? UprightRoom : SmallRoom))
+                if (Blocks(hit, tool)) return hit.name;
+            var from = Feet() + Vector3.up * up;
+            var to = floor + Vector3.up * up - from;
+            foreach (var hit in Physics.RaycastAll(from, to.normalized, to.magnitude))
+                if (Blocks(hit.collider, tool)) return hit.collider.name;
+            return null;
+        }
+
+        bool Blocks(Collider hit, GameObject tool) =>
+            !hit.isTrigger && !hit.transform.IsChildOf(player) && (tool == null || !hit.transform.IsChildOf(tool.transform));
 
         // The Workshop's builds: false with no Satsuma in MSC (SatsumaCommand would only log it).
         bool BuildSatsuma(string what)

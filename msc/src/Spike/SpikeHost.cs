@@ -38,6 +38,9 @@ namespace PerkeleRim.Spike
     //   fsmvar <object> <fsm> <var> <v>  set a float, int or bool of every FSM of that name on objects of
     //                        that name (fsmvar FPSCamera Hangover TimeLeft 0 ends MSC's hangover shaking)
     //   spawn <product> [n]  a shop product in front of the player, from its Spawner/CreateItems FSM
+    //   destroy <tool>       the spanner set, floor jack or engine hoist destroyed (spanner, jack, hoist)
+    //   upkeep off|on        the Satsuma's wear upkeep (SatsumaUpkeep) paused or running
+    //   tyre [corner health] every rim's tyre health and its wheel's state; with a corner, that tyre's health set
     //                        (spawn Sausages 2; Pizza, Chips, MacaronBox, Cigarettes, Beer, ...)
     //   event <NAME>         broadcast a global PlayMaker event (DRINKBEER: the beer drinking animation)
     //   aim <words>          stand at the nearest control surface ("Use" FSM) with those words in its path, looking
@@ -77,31 +80,52 @@ namespace PerkeleRim.Spike
     // If <MSC>/PerkeleRim_autoload.txt exists, "continue" runs by itself on the main menu.
     public class SpikeHost : MonoBehaviour
     {
-        // Sends SPAWNITEM to one Spawner/CreateItems FSM (it is a global event: broadcast, every shop
-        // product would spawn) and moves what it made from the store's bag spot to in front of the player.
-        // The spawner copies the condition of whatever lies at the bag spot (an old bag: spoiled food),
-        // so the new item's Use FSM is held at Condition 100 while it loads.
+        // "spawn <product> [n]": shop products in front of the player (ItemSpawner).
         void Spawn(string product, int count)
         {
-            PlayMakerFSM spawner = null;
-            var items = GameObject.Find("Spawner/CreateItems");
-            if (items != null)
-                foreach (var f in items.GetComponents<PlayMakerFSM>())
-                    if (f.FsmName == product) spawner = f;
             var player = GameObject.Find("PLAYER");
-            if (spawner == null || player == null) { SpikeLog.Write($"cmd: no Spawner/CreateItems :: {product} or no PLAYER"); return; }
-            var t = player.transform;
-            for (int i = 0; i < count; i++)
-            {
-                spawner.SendEvent("SPAWNITEM");
-                var made = spawner.FsmVariables.FindFsmGameObject("New").Value;
-                if (made == null) { SpikeLog.Write($"cmd: {product} spawned nothing"); return; }
-                made.transform.position = t.position + t.forward * 0.8f + t.right * (0.25f * (i - (count - 1) / 2f)) + Vector3.up * 0.3f;
-                var body = made.GetComponent<Rigidbody>();
-                if (body != null) body.velocity = Vector3.zero;
-                foreach (var f in made.GetComponents<PlayMakerFSM>())
-                    if (f.FsmName == "Use" && f.FsmVariables.FindFsmFloat("Condition") != null) StartCoroutine(KeepFresh(f));
+            if (player == null) { SpikeLog.Write("cmd: spawn: no PLAYER"); return; }
+            foreach (var made in ItemSpawner.InFront(this, player.transform, product, count, SpikeLog.Write))
                 SpikeLog.Write($"cmd: spawned {made.name} in front of the player");
+        }
+
+        // "destroy spanner|jack|hoist": that bay tool destroyed, for the test of its way back.
+        static void DestroyTool(string which)
+        {
+            string name = which == "spanner" ? SatsumaBay.SpannerSet : which == "jack" ? SatsumaBay.FloorJack : which == "hoist" ? SatsumaBay.MotorHoist : null;
+            var go = name != null ? GarageMover.FindTool(name) : null;
+            if (go == null) { SpikeLog.Write($"cmd: destroy: no bay tool '{which}' (spanner, jack or hoist)"); return; }
+            UnityEngine.Object.Destroy(go);
+            SpikeLog.Write($"cmd: destroy: the {name} destroyed");
+        }
+
+        // "tyre FL 0.5": the tyre on that corner set to that health (under 1 it goes flat). "tyre" alone lists every
+        // rim's health, and each corner's wheel: State 1 with air in it, Flat friction without.
+        static void Tyre(string[] words)
+        {
+            float health = 0f;
+            bool set = words.Length > 2 && float.TryParse(words[2], NumberStyles.Float, CultureInfo.InvariantCulture, out health);
+            foreach (var f in UnityEngine.Object.FindObjectsOfType<PlayMakerFSM>())
+            {
+                if (f.FsmName != "Use") continue;
+                var value = f.FsmVariables.FindFsmFloat("TireHealth");
+                if (value == null) continue;
+                var corner = f.FsmVariables.FindFsmString("Corner");
+                string at = corner != null ? corner.Value : "";
+                if (set)
+                {
+                    if (!string.Equals(at, words[1], StringComparison.OrdinalIgnoreCase) || f.GetComponent<Rigidbody>() != null) continue;
+                    value.Value = health;
+                    SpikeLog.Write($"cmd: tyre: {at} set to {health.ToString("0.##", CultureInfo.InvariantCulture)}");
+                    continue;
+                }
+                var wheel = f.FsmVariables.FindFsmGameObject("WheelCurrent");
+                var type = f.FsmVariables.FindFsmInt("TireType");
+                string state = "none";
+                if (at.Length > 0 && wheel != null && wheel.Value != null)
+                    foreach (var w in wheel.Value.GetComponents<PlayMakerFSM>())
+                        if (w.FsmName == "Condition") state = w.ActiveStateName;
+                SpikeLog.Write($"cmd: tyre: {f.name} corner '{at}' type {(type != null ? type.Value : -1)} health {value.Value.ToString("0.##", CultureInfo.InvariantCulture)}, wheel {state}");
             }
         }
 
@@ -1068,16 +1092,6 @@ namespace PerkeleRim.Spike
             SpikeLog.Write($"cmd: voices clips like {text}: {string.Join(", ", loose.ToArray())}");
         }
 
-        static System.Collections.IEnumerator KeepFresh(PlayMakerFSM use)
-        {
-            for (float until = Time.realtimeSinceStartup + 3f; Time.realtimeSinceStartup < until && use != null; )
-            {
-                use.FsmVariables.FindFsmFloat("Condition").Value = 100f;
-                yield return null;
-            }
-            if (use != null) SpikeLog.Write($"cmd: {use.name} condition {use.FsmVariables.FindFsmFloat("Condition").Value}, state {use.ActiveStateName}");
-        }
-
         class Step
         {
             public float Seconds;
@@ -1244,6 +1258,11 @@ namespace PerkeleRim.Spike
                         if (link != null) link.GiveBeer(words.Length > 1 ? int.Parse(words[1]) : 1);
                         else SpikeLog.Write("cmd: no PlayerLink");
                         break;
+                    case "upkeep":  // "upkeep off|on": the Satsuma's wear upkeep paused, so a worn tyre stays worn
+                        var upkeeper = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                        if (upkeeper != null) upkeeper.UpkeepCommand(words.Length < 2 || words[1] != "off");
+                        else SpikeLog.Write("cmd: no PlayerLink");
+                        break;
                     case "parts":  // "parts door": the Satsuma's parts as MSC's database has them, and their bolts (PartLink)
                         var partLister = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
                         if (partLister != null) partLister.DumpParts(words.Length > 1 ? words[1] : "");
@@ -1376,6 +1395,12 @@ namespace PerkeleRim.Spike
                         adjusted.Value = Mathf.Clamp(wanted * (weight != null && weight.Value > 0f ? weight.Value / 83f : 1f), 0f, 8f);
                         level.Value = wanted;
                         SpikeLog.Write($"cmd: drunk {wanted}, PlayerDrunkAdjusted = {adjusted.Value}");
+                        break;
+                    case "destroy":
+                        DestroyTool(words.Length > 1 ? words[1] : "");
+                        break;
+                    case "tyre":
+                        Tyre(words);
                         break;
                     case "spawn":
                         if (words.Length < 2) { SpikeLog.Write("cmd: spawn <product> [count]"); break; }

@@ -1,0 +1,44 @@
+// A picture of every page of the Workshop menu (protocol/cpp/workshop_menu.h), to see that each button is on screen.
+// Each path is the buttons clicked from the first page to reach it, so a changed entry or width moves them. Nothing is
+// sent to MSC. Look at the pictures: each must show its own page, all of its buttons inside the box.
+// scripts/skytest.ps1 run scenarios/workshop-menu-pages.json, in any session.
+{
+  "name": "workshop-menu-pages",
+  "steps": [
+    { "label": "menu-main-1", "cmd": "pr.menu", "path": "" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-main-1", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-call-vehicle", "cmd": "pr.menu", "path": "0" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-call-vehicle", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-main-2", "cmd": "pr.menu", "path": "5" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-main-2", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-car-stuff-1", "cmd": "pr.menu", "path": "5,1" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-car-stuff-1", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-car-stuff-2", "cmd": "pr.menu", "path": "5,1,5" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-car-stuff-2", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-car-stuff-3", "cmd": "pr.menu", "path": "5,1,5,5" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-car-stuff-3", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "menu-main-3", "cmd": "pr.menu", "path": "5,4" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "menu-main-3", "hud": true },
+    { "cmd": "pr.menu", "close": true },
+    { "cmd": "wait", "seconds": 1 }
+  ]
+}

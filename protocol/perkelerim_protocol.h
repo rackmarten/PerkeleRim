@@ -18,7 +18,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 65;
+    inline constexpr std::uint32_t kProtocolVersion = 66;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -1128,6 +1128,25 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kWorkshopBuildSatsuma = 7;  // every Satsuma part fitted (assembly only)
     inline constexpr std::uint32_t kWorkshopReadySatsuma = 8;  // built, filled and tuned so it starts
     inline constexpr std::uint32_t kWorkshopRepairSatsuma = 9; // dents, bent suspension and fitted parts as Fleetari's shop does
+    inline constexpr std::uint32_t kWorkshopFixTyres = 10;     // every fitted tyre and loose rim as new, a flat re-inflated
+    // Workshop.action kWorkshopSpawn + kSpawn*: that car item made in front of Kumpo ("Spawn car stuff";
+    // msc/src/Link/CarStuff.cs has what each makes).
+    inline constexpr std::uint32_t kWorkshopSpawn = 32;
+    inline constexpr std::uint32_t kSpawnMotorOil = 0;
+    inline constexpr std::uint32_t kSpawnCoolant = 1;
+    inline constexpr std::uint32_t kSpawnBrakeFluid = 2;
+    inline constexpr std::uint32_t kSpawnTwoStroke = 3;
+    inline constexpr std::uint32_t kSpawnSparkplugs = 4;
+    inline constexpr std::uint32_t kSpawnAlternatorBelt = 5;
+    inline constexpr std::uint32_t kSpawnLightBulbs = 6;
+    inline constexpr std::uint32_t kSpawnBattery = 7;
+    inline constexpr std::uint32_t kSpawnOilFilter = 8;
+    inline constexpr std::uint32_t kSpawnFuses = 9;
+    inline constexpr std::uint32_t kSpawnNitrous = 10;
+    inline constexpr std::uint32_t kSpawnExtinguisher = 11;
+    inline constexpr std::uint32_t kSpawnSpannerSet = 12;
+    inline constexpr std::uint32_t kSpawnFloorJack = 13;
+    inline constexpr std::uint32_t kSpawnHoist = 14;
     inline constexpr std::uint32_t kWorkshopDoneOk = 1;        // WorkshopDone.result: done, or started (the Satsuma's build)
     inline constexpr std::uint32_t kWorkshopDoneRefused = 2;   // refused (driving, the Satsuma still building, ...)
 

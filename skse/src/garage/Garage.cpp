@@ -278,7 +278,7 @@ namespace PerkeleRim::Garage
         if (d.request == 0) {
             SKSE::log::info("garage: MSC couldn't do {:X} (no ground under the bay in time, a new anchor, or the move with Kumpo in the Satsuma)", d.asked);
             if ((d.asked & (Protocol::kBayVehiclesHome | Protocol::kBayPartsHome)) != 0) {
-                RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: try again in a moment.");
+                RE::SendHUDMessage::ShowHUDMessage("The workshop couldn't bring them home: try again by the garage near Whiterun.");
             }
         }
         if (d.request == 0 && d.generation == state.bayGeneration && (d.asked & (Protocol::kBayMoveSatsuma | Protocol::kBayStand)) != 0) {
