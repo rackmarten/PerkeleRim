@@ -142,11 +142,18 @@ namespace PerkeleRim.Game
         // The ramps over short steps on roads (Fillets): off, they bumped the vehicles more than they
         // helped and stood up as walls in gateways. Spike "island ramps on|off" to compare.
         public static bool RoadRamps;
+        // The smooth skin over the roads (RoadSkin), so the cars don't hop from facet to facet at
+        // speed. Spike "island skin on|off" to compare.
+        public static bool RoadSkins = true;
         static Material islandMaterial;
         // Where each chunk mesh's ramps (Fillets) start in its triangle list; drawn blue.
         static readonly Dictionary<Mesh, int> filletFrom = new Dictionary<Mesh, int>();
         // Each chunk mesh's road triangles (CollisionChunk.Roads), in the chunk's own space.
         static readonly Dictionary<Mesh, float[]> roadsOf = new Dictionary<Mesh, float[]>();
+        // Where each chunk mesh's road skin (RoadSkin) starts in its triangle list, after its ramps.
+        static readonly Dictionary<Mesh, int> skinFrom = new Dictionary<Mesh, int>();
+        // How many of each chunk mesh's vertices are the ground's own, before its ramps and skin.
+        static readonly Dictionary<Mesh, int> vertexFrom = new Dictionary<Mesh, int>();
         float nextPrune;
         uint placedGeneration;  // island generation the player was put down for; 0 = none
         uint holdingGeneration;  // generation the player is held for while its ground loads
@@ -1182,8 +1189,10 @@ namespace PerkeleRim.Game
             if (chunk.Generation != island.Generation) return;  // for an older anchor
 
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            int sampled = chunk.Triangles.Length;
+            int sampled = chunk.Triangles.Length, sampledVertices = chunk.Vertices.Length;
             int fillets = RoadRamps ? Fillets.Add(ref chunk.Vertices, ref chunk.Triangles, chunk.Roads) : 0;
+            int skinStart = chunk.Triangles.Length;
+            int skin = AddSkin(ref chunk.Vertices, ref chunk.Triangles, chunk.Roads, chunk.Key);
             watch.Stop();
 
             var vertices = new Vector3[chunk.Vertices.Length];
@@ -1192,6 +1201,8 @@ namespace PerkeleRim.Game
             mesh.RecalculateBounds();
             filletFrom[mesh] = sampled;
             roadsOf[mesh] = chunk.Roads;
+            skinFrom[mesh] = skinStart;
+            vertexFrom[mesh] = sampledVertices;
 
             GameObject go;
             bool rebuilt = chunks.TryGetValue(chunk.Key, out go);
@@ -1206,11 +1217,11 @@ namespace PerkeleRim.Game
             if (collider == null) collider = go.AddComponent<MeshCollider>();
             var old = collider.sharedMesh;
             collider.sharedMesh = mesh;
-            if (old != null) { filletFrom.Remove(old); roadsOf.Remove(old); Destroy(old); }
+            if (old != null) { Forget(old); Destroy(old); }
             CopyGround(go);
             if (ChunkBuilt != null) ChunkBuilt(collider);
             DrawChunk(go);
-            log($"player: chunk ({chunk.ChunkX},{chunk.ChunkY}) gen {chunk.Generation}: {vertices.Length} vertices, {chunk.Triangles.Length / 3} triangles ({fillets} ramp), {chunk.Roads.Length / 6} road triangles, ramps took {watch.Elapsed.TotalMilliseconds:0.0} ms, {(rebuilt ? "rebuilt" : "new")}");
+            log($"player: chunk ({chunk.ChunkX},{chunk.ChunkY}) gen {chunk.Generation}: {vertices.Length} vertices, {chunk.Triangles.Length / 3} triangles ({fillets} ramp, {skin} skin), {chunk.Roads.Length / 6} road triangles, ramps and skin took {watch.Elapsed.TotalMilliseconds:0.0} ms, {(rebuilt ? "rebuilt" : "new")}");
         }
 
         // Makes the island look like MSC's own ground to the vehicles, once a vehicle has shown which
@@ -1250,10 +1261,29 @@ namespace PerkeleRim.Game
             go.transform.parent = null;
             var collider = go.GetComponent<MeshCollider>();
             if (collider != null) collider.enabled = false;
-            if (collider != null && collider.sharedMesh != null) { filletFrom.Remove(collider.sharedMesh); roadsOf.Remove(collider.sharedMesh); Destroy(collider.sharedMesh); }
+            if (collider != null && collider.sharedMesh != null) { Forget(collider.sharedMesh); Destroy(collider.sharedMesh); }
             var filter = go.GetComponent<MeshFilter>();
             if (filter != null && filter.sharedMesh != null) Destroy(filter.sharedMesh);
             Destroy(go);
+        }
+
+        static void Forget(Mesh mesh)
+        {
+            filletFrom.Remove(mesh);
+            roadsOf.Remove(mesh);
+            skinFrom.Remove(mesh);
+            vertexFrom.Remove(mesh);
+        }
+
+        // The skin over a chunk's roads (RoadSkin), when RoadSkins is on; returns the triangles added.
+        int AddSkin(ref Vec3[] vertices, ref int[] triangles, float[] roads, long key)
+        {
+            if (!RoadSkins) return 0;
+            int x = (int)(key >> 32), y = (int)key;
+            float units = Wire.CollisionChunkUnits;
+            var a = island.SkyrimToIsland(new Vec3(x * units, y * units, island.Anchor.z));
+            var b = island.SkyrimToIsland(new Vec3((x + 1) * units, (y + 1) * units, island.Anchor.z));
+            return RoadSkin.Add(ref vertices, ref triangles, roads, a.x, a.z, b.x, b.z);
         }
 
         // Spike "island why [m]": what the ramp pass (Fillets) made of the steep island triangles
@@ -1299,9 +1329,26 @@ namespace PerkeleRim.Game
         public void SetRoadRamps(bool on)
         {
             RoadRamps = on;
-            int added = 0;
-            foreach (var go in chunks.Values)
+            int ramps, skins;
+            RebuildChunks(out ramps, out skins);
+            log($"player: road ramps {(on ? "on" : "off")}, {chunks.Count} chunks rebuilt, {ramps} ramp triangles");
+        }
+
+        // Spike "island skin on|off": every chunk rebuilt with or without its road skin.
+        public void SetRoadSkins(bool on)
+        {
+            RoadSkins = on;
+            int ramps, skins;
+            RebuildChunks(out ramps, out skins);
+            log($"player: road skin {(on ? "on" : "off")}, {chunks.Count} chunks rebuilt, {skins} skin triangles");
+        }
+
+        void RebuildChunks(out int ramps, out int skins)
+        {
+            ramps = skins = 0;
+            foreach (var kv in chunks)
             {
+                var go = kv.Value;
                 var collider = go.GetComponent<MeshCollider>();
                 if (collider == null || collider.sharedMesh == null) continue;
                 var old = collider.sharedMesh;
@@ -1310,25 +1357,29 @@ namespace PerkeleRim.Game
                 float[] roads;
                 roadsOf.TryGetValue(old, out roads);
                 var from = old.vertices;
-                var vertices = new Vec3[from.Length];
-                for (int i = 0; i < from.Length; i++) vertices[i] = ToVec3(from[i]);
+                int sampledVertices;
+                if (!vertexFrom.TryGetValue(old, out sampledVertices)) sampledVertices = from.Length;
+                var vertices = new Vec3[sampledVertices];
+                for (int i = 0; i < sampledVertices; i++) vertices[i] = ToVec3(from[i]);
                 var triangles = new int[sampled];
                 Array.Copy(old.triangles, triangles, sampled);
-                if (on) added += Fillets.Add(ref vertices, ref triangles, roads);
+                if (RoadRamps) ramps += Fillets.Add(ref vertices, ref triangles, roads);
+                int skinStart = triangles.Length;
+                skins += AddSkin(ref vertices, ref triangles, roads, kv.Key);
                 var points = new Vector3[vertices.Length];
                 for (int i = 0; i < points.Length; i++) points[i] = ToVector3(vertices[i]);
                 var mesh = new Mesh { name = old.name, vertices = points, triangles = triangles };
                 mesh.RecalculateBounds();
                 filletFrom[mesh] = sampled;
                 roadsOf[mesh] = roads;
+                skinFrom[mesh] = skinStart;
+                vertexFrom[mesh] = sampledVertices;
                 collider.sharedMesh = mesh;
                 if (ChunkBuilt != null) ChunkBuilt(collider);
-                filletFrom.Remove(old);
-                roadsOf.Remove(old);
+                Forget(old);
                 Destroy(old);
                 DrawChunk(go);
             }
-            log($"player: road ramps {(on ? "on" : "off")}, {chunks.Count} chunks rebuilt, {added} ramp triangles");
         }
 
         public void SetIslandVisible(bool show)
@@ -1354,8 +1405,9 @@ namespace PerkeleRim.Game
             var source = collider.sharedMesh;
             var from = source.vertices;
             var tris = source.triangles;
-            int ramps;
+            int ramps, skin;
             if (!filletFrom.TryGetValue(source, out ramps)) ramps = tris.Length;
+            if (!skinFrom.TryGetValue(source, out skin)) skin = tris.Length;
             float[] roads;
             roadsOf.TryGetValue(source, out roads);
             var roadColor = new Color(0.1f, 0.85f, 0.7f);
@@ -1367,8 +1419,8 @@ namespace PerkeleRim.Game
                 Vector3 a = from[tris[i]], b = from[tris[i + 1]], c = from[tris[i + 2]];
                 float up = Mathf.Abs(Vector3.Cross(b - a, c - a).normalized.y);
                 var mid = (a + b + c) / 3f;
-                var flat = i < ramps && Fillets.InRoad(roads, mid.x, mid.z) ? roadColor : Color.green;
-                var color = i >= ramps ? new Color(0.2f, 0.4f, 1f) : Color.Lerp(Color.red, flat, Mathf.InverseLerp(0.5f, 0.97f, up));
+                var flat = i >= skin || i < ramps && Fillets.InRoad(roads, mid.x, mid.z) ? roadColor : Color.green;
+                var color = i >= ramps && i < skin ? new Color(0.2f, 0.4f, 1f) : Color.Lerp(Color.red, flat, Mathf.InverseLerp(0.5f, 0.97f, up));
                 vertices[i] = a; vertices[i + 1] = b; vertices[i + 2] = c;
                 colors[i] = colors[i + 1] = colors[i + 2] = color;
                 order[i] = i; order[i + 1] = i + 1; order[i + 2] = i + 2;
@@ -1506,6 +1558,7 @@ namespace PerkeleRim.Game
             var at = Feet();
             var all = new SurfaceKinks();
             var road = new SurfaceKinks();
+            var skin = new SurfaceKinks();
             int group = 0;
             foreach (var go in chunks.Values)
             {
@@ -1514,6 +1567,9 @@ namespace PerkeleRim.Game
                 if (collider == null || collider.sharedMesh == null) continue;
                 float[] roads;
                 roadsOf.TryGetValue(collider.sharedMesh, out roads);
+                int sampled, skinStart;
+                if (!filletFrom.TryGetValue(collider.sharedMesh, out sampled)) sampled = int.MaxValue;
+                if (!skinFrom.TryGetValue(collider.sharedMesh, out skinStart)) skinStart = int.MaxValue;
                 var v = collider.sharedMesh.vertices;
                 var t = collider.sharedMesh.triangles;
                 var to = go.transform;
@@ -1522,12 +1578,14 @@ namespace PerkeleRim.Game
                     Vector3 a = to.TransformPoint(v[t[i]]), b = to.TransformPoint(v[t[i + 1]]), c = to.TransformPoint(v[t[i + 2]]);
                     var mid = (a + b + c) / 3f;
                     if (new Vector2(mid.x - at.x, mid.z - at.z).magnitude > radius) continue;
+                    if (i >= skinStart) { skin.Add(ToVec3(a), ToVec3(b), ToVec3(c), group); continue; }
                     all.Add(ToVec3(a), ToVec3(b), ToVec3(c), group);
-                    if (roads != null && OnRoad(roads, mid.x, mid.z)) road.Add(ToVec3(a), ToVec3(b), ToVec3(c), group);
+                    if (i < sampled && roads != null && OnRoad(roads, mid.x, mid.z)) road.Add(ToVec3(a), ToVec3(b), ToVec3(c), group);
                 }
             }
             log($"player: road kinks: island within {radius:0} m: {SurfaceKinks.Text(all.Measure())}");
             log($"player: road kinks: island roads within {radius:0} m: {SurfaceKinks.Text(road.Measure())}");
+            log($"player: road kinks: island road skin within {radius:0} m: {SurfaceKinks.Text(skin.Measure())}");
 
             var msc = new SurfaceKinks();
             int meshes = 0, others = 0, unreadable = 0;
