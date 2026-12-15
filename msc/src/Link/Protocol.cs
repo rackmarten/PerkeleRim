@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 65;
+        public const uint ProtocolVersion = 66;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -187,6 +187,7 @@ namespace PerkeleRim.Protocol
         public const uint BayVehiclesHome = 0x4;
         public const uint BayCheck = 0x8;
         public const uint BayStand = 0x10;
+        public const uint BayToolsHome = 0x20;
         public const uint WorkshopCallVan = 1;    // Workshop.action
         public const uint WorkshopCallMoped = 2;
         public const uint WorkshopCallKekmet = 3;
@@ -196,6 +197,23 @@ namespace PerkeleRim.Protocol
         public const uint WorkshopBuildSatsuma = 7;
         public const uint WorkshopReadySatsuma = 8;
         public const uint WorkshopRepairSatsuma = 9;
+        public const uint WorkshopFixTyres = 10;
+        public const uint WorkshopSpawn = 32;     // + Spawn*
+        public const uint SpawnMotorOil = 0;
+        public const uint SpawnCoolant = 1;
+        public const uint SpawnBrakeFluid = 2;
+        public const uint SpawnTwoStroke = 3;
+        public const uint SpawnSparkplugs = 4;
+        public const uint SpawnAlternatorBelt = 5;
+        public const uint SpawnLightBulbs = 6;
+        public const uint SpawnBattery = 7;
+        public const uint SpawnOilFilter = 8;
+        public const uint SpawnFuses = 9;
+        public const uint SpawnNitrous = 10;
+        public const uint SpawnExtinguisher = 11;
+        public const uint SpawnSpannerSet = 12;
+        public const uint SpawnFloorJack = 13;
+        public const uint SpawnHoist = 14;
         public const uint WorkshopDoneOk = 1;     // WorkshopDone.result
         public const uint WorkshopDoneRefused = 2;
         public const uint FuelPumpsMax = 8;
@@ -997,7 +1015,7 @@ namespace PerkeleRim.Protocol
         public uint request;
         public uint body;
         public uint slotted;
-        public uint floor;
+        public uint floor;  // with BayToolsHome: tools gone that couldn't be made anew
         public uint vehicles;
         public uint missed;
         public uint asked;

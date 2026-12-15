@@ -173,7 +173,7 @@ namespace PerkeleRim.Game
             }
 
             bool body = false;
-            int slotted = 0, floor = 0, brought = 0, missed = 0;
+            int slotted = 0, floor = 0, brought = 0, missed = 0;  // floor: with kBayToolsHome, tools not remade
             var car = satsuma();
             // A stand request in an MSC session that hasn't laid the bay out (it restarted: its parts on the
             // island are where its save had them, for another anchor): laid out again, as by the board, once.
@@ -212,9 +212,12 @@ namespace PerkeleRim.Game
             }
             if ((r.What & Wire.BayVehiclesHome) != 0)
                 brought = BringVehicles(r);
+            if ((r.What & Wire.BayToolsHome) != 0)
+                PutToolsHome(r, out slotted, out missed, out floor);
             if ((r.What & Wire.BayCheck) != 0)
                 Count(r, out slotted, out missed);
-            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} parts on their slots, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}");
+            bool toolsAsked = (r.What & Wire.BayToolsHome) != 0;
+            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} {(toolsAsked ? "tools on their spots" : "parts on their slots")}, {floor} {(toolsAsked ? "tools not made anew" : "on the floor")}, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}{(toolsAsked ? $", {missed} tools left where they are" : "")}");
             Answer(link, GarageMessages.Done(r, true, body, slotted, floor, brought, missed));
         }
 
@@ -241,6 +244,7 @@ namespace PerkeleRim.Game
             if ((what & Wire.BayPartsHome) != 0) parts.Add("parts home");
             if ((what & Wire.BayVehiclesHome) != 0) parts.Add("vehicles home");
             if ((what & Wire.BayStand) != 0) parts.Add("the stand");
+            if ((what & Wire.BayToolsHome) != 0) parts.Add("tools home");
             if ((what & Wire.BayCheck) != 0) parts.Add("a check");
             return parts.Count > 0 ? string.Join(" + ", parts.ToArray()) : "nothing";
         }
@@ -582,15 +586,63 @@ namespace PerkeleRim.Game
                 }
                 // A raised jack on the island may be holding the car up: left there. One put away below (a restarted
                 // MSC's, or waiting for its space) holds nothing up and goes to its spot as it is.
-                var lift = t.Find("Lifter/lift");
                 bool reallyOnIsland = t.position.y > IslandBelow && !stale && !(k != null && k.Away);
-                if (reallyOnIsland && lift != null && lift.localPosition.y > Wire.ToolLiftMoved) { log($"garage: the {tool.Name} is raised (maybe under the car), left there"); continue; }
+                if (reallyOnIsland && BayTools.InUse(t)) { log($"garage: the {tool.Name} is in use (maybe holding the car or its engine), left there"); continue; }
                 var spot = BayPoint(r, tool.X, tool.Y, 0f);
                 if (tool.Upright) Stand(body, spot, Yaw(r, tool.Along), tool.TiltX);
                 else Place(body, spot, Yaw(r, tool.Along));
                 Forget(body);
                 log($"garage: the {tool.Name} put on its spot in the bay");
             }
+        }
+
+        // The Workshop's "Get the spanner set back": every bay tool onto its spot, wherever it is, a gone one made anew.
+        void PutToolsHome(GarageMessages.Request r, out int done, out int left, out int notMade)
+        {
+            done = left = notMade = 0;
+            foreach (var tool in SatsumaBay.Tools)
+            {
+                var result = BringTool(tool, BayPoint(r, tool.X, tool.Y, 0f), Yaw(r, tool.Along));
+                if (result == ToolResult.Brought) done++;
+                else if (result == ToolResult.Left) left++;
+                else notMade++;
+            }
+        }
+
+        // One bay tool to spot (on the ground there), turned yaw: moved, or made anew when it's gone (BayTools); left
+        // where it is when it's in Kumpo's hand or in use (ToolReturn). Also the Workshop's "Spawn car stuff", in
+        // front of Kumpo.
+        public ToolResult BringTool(SatsumaBay.Tool tool, Vector3 spot, Quaternion yaw)
+        {
+            var p = player();
+            bool inHand = false;
+            var go = FindTool(tool.Name, log);
+            if (go == null) go = BayTools.Elsewhere(tool.Name, p, out inHand);
+            // The jack and the hoist aren't parented to the hand: it drags them on a joint.
+            inHand |= go != null && JackHandle.InHand(go);
+            // Not one put away below (waiting for its space): it holds nothing up.
+            bool inUse = go != null && !inHand && go.transform.position.y > LostBelow && BayTools.InUse(go.transform);
+            var plan = ToolReturn.Decide(go != null, inHand, inUse);
+            if (plan == ToolReturn.Plan.InHand) { log($"garage: the {tool.Name} is in Kumpo's hand, left to him"); return ToolResult.Left; }
+            if (plan == ToolReturn.Plan.InUse) { log($"garage: the {tool.Name} is in use (maybe holding the car or its engine), left there"); return ToolResult.Left; }
+            if (plan == ToolReturn.Plan.Make)
+            {
+                go = BayTools.Make(tool.Name, spot, log);
+                if (go == null) return ToolResult.NotMade;
+            }
+            var body = go.GetComponent<Rigidbody>();
+            if (body == null) { log($"garage: the {tool.Name} has no body, left where it is"); return ToolResult.Left; }
+            // Back under ITEMS, where the keeper looks, from wherever else it hung (not the root, where MSC's hand
+            // leaves one).
+            var items = GameObject.Find("ITEMS");
+            if (go.transform.parent != null && items != null && go.transform.parent != items.transform) go.transform.parent = items.transform;
+            if (!go.activeSelf) go.SetActive(true);
+            Forget(body);
+            if (tool.Upright) Stand(body, spot, yaw, tool.TiltX);
+            else Place(body, spot, yaw);
+            fresh.Add(body);  // this session's: not put away as one a restarted MSC left on the island
+            log($"garage: the {tool.Name} {(plan == ToolReturn.Plan.Make ? "was gone: a new one made" : "brought")} at ({spot.x:0.00},{spot.y:0.00},{spot.z:0.00})");
+            return ToolResult.Brought;
         }
 
         // A bay tool where IsBayTool has it, active: under ITEMS, else at the scene's root (once MSC's hand dropped it).
@@ -786,6 +838,7 @@ namespace PerkeleRim.Game
             if (Time.realtimeSinceStartup >= nextKeepScan)
             {
                 nextKeepScan = Time.realtimeSinceStartup + KeepScan;
+                BayTools.KeepTemplates(log);
                 foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
                 {
                     var t = body.transform;
@@ -916,6 +969,27 @@ namespace PerkeleRim.Game
                 else k.Ground.LetGo(false, false, false, Time.realtimeSinceStartup);  // the ground it had is gone again (a chunk dropped): its wait starts afresh
             }
             foreach (var b in gone) kept.Remove(b);
+            // A destroyed body isn't found by its key any more (its Unity hash goes with it), so the one above stays
+            // and would be said again every frame: the rest carried over without it.
+            if (gone.Exists(b => b == null))
+            {
+                var rest = new List<KeyValuePair<Rigidbody, Kept>>(kept);
+                kept.Clear();
+                foreach (var pair in rest)
+                    if (pair.Key != null) kept[pair.Key] = pair.Value;
+                Prune(fresh);
+                Prune(placed);
+                Prune(heldWhenTaken);
+            }
+        }
+
+        // The destroyed bodies out of set (rebuilt: they can't be removed one by one either).
+        static void Prune(HashSet<Rigidbody> set)
+        {
+            var rest = new List<Rigidbody>(set);
+            set.Clear();
+            foreach (var body in rest)
+                if (body != null) set.Add(body);
         }
 
         // ItemLink.Carry, on a new anchor (after Keep, the same frame): a bay tool, or a body under one (the hoist's hook,

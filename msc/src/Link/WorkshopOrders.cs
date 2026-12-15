@@ -27,6 +27,13 @@ namespace PerkeleRim
         public const string NeedsLine = "Kumpo is fed, watered, rested, relieved, calm and clean.";
         public const string BuildLine = "Building the Satsuma: every part goes on.";
         public const string ReadyLine = "Getting the Satsuma ready to drive.";
+        public const string TyresLine = "Every tyre is as good as new.";
+        // A bay tool spawned: something stands where it would go, or it's in Kumpo's hand or in use.
+        public const string NoRoomLine = "No room for it there: turn to open floor.";
+        public const string ToolLeftLine = "Left where it is: it's carried or in use.";
+        public const string NotMadeLine = "Couldn't make a new one. My Summer Car's own comes back when it loads its save.";
+        // Any other entry that came to nothing without a line of its own (a spawner that made nothing, say).
+        public const string FailedLine = "That didn't work: try again in a moment.";
 
         public static bool Decode(byte[] payload, int size, out uint generation, out uint action)
         {
@@ -46,7 +53,8 @@ namespace PerkeleRim
             return bytes;
         }
 
-        public static bool Known(uint action) => action >= Wire.WorkshopCallVan && action <= Wire.WorkshopRepairSatsuma;
+        public static bool Known(uint action) =>
+            (action >= Wire.WorkshopCallVan && action <= Wire.WorkshopRepairSatsuma) || action == Wire.WorkshopFixTyres || CarStuff.IsSpawn(action);
 
         public static bool Calls(uint action) => action >= Wire.WorkshopCallVan && action <= Wire.WorkshopCallSatsuma;
 
@@ -64,7 +72,7 @@ namespace PerkeleRim
         {
             if (!Known(action)) return "";
             if (!playing) return NotPlayingLine;
-            if ((Calls(action) || Builds(action) || Repairs(action)) && driving) return DrivingLine;
+            if ((Calls(action) || Builds(action) || Repairs(action) || CarStuff.IsSpawn(action) || action == Wire.WorkshopFixTyres) && driving) return DrivingLine;
             if ((Builds(action) || Repairs(action)) && building) return BuildingLine;
             if (Builds(action) && holding) return HoldingLine;
             return null;
@@ -77,6 +85,12 @@ namespace PerkeleRim
             if (action == Wire.WorkshopFillNeeds) return NeedsLine;
             if (action == Wire.WorkshopBuildSatsuma) return BuildLine;
             if (action == Wire.WorkshopReadySatsuma) return ReadyLine;
+            if (action == Wire.WorkshopFixTyres) return TyresLine;
+            if (CarStuff.IsSpawn(action))
+            {
+                var item = CarStuff.For(action);
+                return item.Tool != null ? $"The {item.Name} is in front of Kumpo." : $"Made in front of Kumpo: {item.Name}.";
+            }
             return null;
         }
 
@@ -93,7 +107,8 @@ namespace PerkeleRim
                 case Wire.WorkshopBuildSatsuma: return "build the Satsuma";
                 case Wire.WorkshopReadySatsuma: return "get the Satsuma ready";
                 case Wire.WorkshopRepairSatsuma: return "repair the Satsuma";
-                default: return $"unknown ({action})";
+                case Wire.WorkshopFixTyres: return "fix the tyres";
+                default: return CarStuff.IsSpawn(action) ? $"spawn {CarStuff.For(action).Name}" : $"unknown ({action})";
             }
         }
 

@@ -18,7 +18,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 65;
+    inline constexpr std::uint32_t kProtocolVersion = 66;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -1084,6 +1084,8 @@ namespace PerkeleRim::Protocol
     // its wheels over the pit and its loose parts at MSC's home onto their slots); the garage board's
     // kBayPartsHome (every loose car part, wherever it is, back to the bay) and kBayVehiclesHome
     // (every vehicle to its spot by the garage); kBayCheck only counts (the test kit's probe);
+    // kBayToolsHome (the Workshop's "Get the spanner set back": the spanner set, the floor jack and
+    // the engine hoist onto their spots, a destroyed one made again);
     // kBayStand, at every handover near the bay of a save that had the move, says the Satsuma lives
     // over the pit (a restarted MSC that hasn't placed it yet sets the car back there). MSC
     // answers each with GarageDone once it is done (it waits for the island's ground at the bay, 20 s
@@ -1093,6 +1095,7 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kBayVehiclesHome = 0x4;
     inline constexpr std::uint32_t kBayCheck = 0x8;
     inline constexpr std::uint32_t kBayStand = 0x10;
+    inline constexpr std::uint32_t kBayToolsHome = 0x20;
 
     struct GarageBay
     {
@@ -1108,10 +1111,10 @@ namespace PerkeleRim::Protocol
         std::uint32_t generation;  // as asked
         std::uint32_t request;     // as asked; 0 = it couldn't (no ground at the bay in time, a new anchor, or the move with Kumpo in the body)
         std::uint32_t body;        // 1: the Satsuma is over the bay's pit (moved, or found there)
-        std::uint32_t slotted;     // Satsuma parts on their slots (put there, or kBayCheck: lying there)
-        std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's)
+        std::uint32_t slotted;     // Satsuma parts on their slots (put there, or kBayCheck: lying there); kBayToolsHome: tools put on their spots
+        std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's); kBayToolsHome: tools gone that couldn't be made anew
         std::uint32_t vehicles;    // vehicles brought to their spots
-        std::uint32_t missed;      // kBayCheck: the Satsuma's parts on the island off their slots
+        std::uint32_t missed;      // kBayCheck: the Satsuma's parts on the island off their slots; kBayToolsHome: tools left where they are
         std::uint32_t asked;       // the request as asked (kBay*), done or not
     };
 
@@ -1128,6 +1131,25 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kWorkshopBuildSatsuma = 7;  // every Satsuma part fitted (assembly only)
     inline constexpr std::uint32_t kWorkshopReadySatsuma = 8;  // built, filled and tuned so it starts
     inline constexpr std::uint32_t kWorkshopRepairSatsuma = 9; // dents, bent suspension and fitted parts as Fleetari's shop does
+    inline constexpr std::uint32_t kWorkshopFixTyres = 10;     // every fitted tyre and loose rim as new, a flat re-inflated
+    // Workshop.action kWorkshopSpawn + kSpawn*: that car item made in front of Kumpo ("Spawn car stuff";
+    // msc/src/Link/CarStuff.cs has what each makes).
+    inline constexpr std::uint32_t kWorkshopSpawn = 32;
+    inline constexpr std::uint32_t kSpawnMotorOil = 0;
+    inline constexpr std::uint32_t kSpawnCoolant = 1;
+    inline constexpr std::uint32_t kSpawnBrakeFluid = 2;
+    inline constexpr std::uint32_t kSpawnTwoStroke = 3;
+    inline constexpr std::uint32_t kSpawnSparkplugs = 4;
+    inline constexpr std::uint32_t kSpawnAlternatorBelt = 5;
+    inline constexpr std::uint32_t kSpawnLightBulbs = 6;
+    inline constexpr std::uint32_t kSpawnBattery = 7;
+    inline constexpr std::uint32_t kSpawnOilFilter = 8;
+    inline constexpr std::uint32_t kSpawnFuses = 9;
+    inline constexpr std::uint32_t kSpawnNitrous = 10;
+    inline constexpr std::uint32_t kSpawnExtinguisher = 11;
+    inline constexpr std::uint32_t kSpawnSpannerSet = 12;
+    inline constexpr std::uint32_t kSpawnFloorJack = 13;
+    inline constexpr std::uint32_t kSpawnHoist = 14;
     inline constexpr std::uint32_t kWorkshopDoneOk = 1;        // WorkshopDone.result: done, or started (the Satsuma's build)
     inline constexpr std::uint32_t kWorkshopDoneRefused = 2;   // refused (driving, the Satsuma still building, ...)
 

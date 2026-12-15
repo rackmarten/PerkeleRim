@@ -194,8 +194,11 @@ namespace PerkeleRim.Game
         }
 
         // Shows line on the fuel line for a few seconds (a refused call: SatsumaCall).
+        public int Flashes { get; private set; }  // lines flashed so far: whether an entry said anything
+
         public void Flash(string line)
         {
+            Flashes++;
             flash = line;
             flashUntil = Time.realtimeSinceStartup + FlashShown;
         }
