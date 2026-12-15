@@ -29,6 +29,31 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void ItLetsGoOfTheKeyBeforeTheHeadingGetsThere()
+        {
+            var s = Rolling(0f, 20f);
+            var keys = Autopilot.Keys(s, 100f, 1000f, false, 20f);  // about 6 degrees right
+            Assert.That(keys, Does.Contain(Autopilot.Right), "not turning yet");
+            s.YawRate = 30f;  // turning right fast: 7.5 degrees of lead
+            keys = Autopilot.Keys(s, 100f, 1000f, false, 20f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Right), "it would get there on its own");
+            Assert.That(keys, Does.Contain(Autopilot.Left), "and past it: a touch the other way");
+        }
+
+        [Test]
+        public void AtSpeedItTurnsNoHarderThanItsSidewaysLimit()
+        {
+            var s = Rolling(0f, 45f);
+            var keys = Autopilot.Keys(s, 1000f, 1000f, false, 45f);  // 45 degrees right
+            Assert.That(keys, Does.Contain(Autopilot.Right), "not turning yet");
+            s.YawRate = 20f;  // over 0.4 g at 45 km/h (about 18 deg/s)
+            keys = Autopilot.Keys(s, 1000f, 1000f, false, 45f);
+            Assert.That(keys, Does.Not.Contain(Autopilot.Right), "turning as hard as it should");
+            Assert.That(keys, Does.Not.Contain(Autopilot.Left), "and not back the other way either");
+            Assert.That(Autopilot.MostYaw(2f), Is.EqualTo(float.MaxValue), "a crawl turns as hard as it likes");
+        }
+
+        [Test]
         public void LuggingInGearItGivesGasAndClutchesOnlyAboutToStall()
         {
             var s = Rolling(0f, 9f);
@@ -161,6 +186,47 @@ namespace PerkeleRim.Tests
             Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 0f), Is.EqualTo(1), "4 m past it heading on: passed");
             Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f, 180f), Is.EqualTo(0), "facing it: still ahead");
             Assert.That(Autopilot.Next(line, 0, 50f, 300f, 3f * 70f), Is.EqualTo(0), "heading not known: only the reach counts");
+        }
+
+        [Test]
+        public void FirstGearOnlyUnlessMoreGearsAreAsked()
+        {
+            var s = Rolling(0f, 30f);
+            s.Gear = 1;
+            s.Rpm = 5000f;
+            Assert.That(Autopilot.Shift(s, 60f, 1), Is.EqualTo(0), "gears=1, the default: first only");
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 60f), Does.Not.Contain(Autopilot.ShiftUp));
+            Assert.That(Autopilot.Shift(s, 60f, 3), Is.EqualTo(1));
+            Assert.That(Autopilot.Shift(s, 31f, 3), Is.EqualTo(0), "about at the speed asked for, it stays");
+            s.Gear = 3;
+            Assert.That(Autopilot.Shift(s, 60f, 3), Is.EqualTo(0), "the top gear asked for");
+            s.Rpm = 1200f;
+            Assert.That(Autopilot.Shift(s, 60f, 3), Is.EqualTo(-1), "lugging, down one");
+            s.SinceShift = 0.5f;
+            Assert.That(Autopilot.Shift(s, 60f, 3), Is.EqualTo(0), "one shift at a time");
+            s.SinceShift = 100f;
+            Assert.That(Autopilot.Shift(s, 60f, 3, creep: true), Is.EqualTo(0), "creeping stays in first");
+        }
+
+        [Test]
+        public void AShiftClutchesFirstThenTapsTheKey()
+        {
+            var s = Rolling(0f, 30f);
+            s.Gear = 2;
+            s.Rpm = 5000f;
+            var keys = Autopilot.Keys(s, 0f, 5000f, false, 60f, gears: 4);
+            Assert.That(keys, Does.Contain(Autopilot.Clutch));
+            Assert.That(keys, Does.Not.Contain(Autopilot.Throttle), "the gas off for the shift");
+            Assert.That(keys, Does.Not.Contain(Autopilot.ShiftUp), "the clutch not down yet");
+            s.ClutchHeld = 0.35f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 60f, gears: 4), Does.Contain(Autopilot.ShiftUp));
+            s.ClutchHeld = 0.6f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 60f, gears: 4), Does.Not.Contain(Autopilot.ShiftUp), "let go, so a retry is a new press");
+            s.ClutchHeld = 1.32f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 60f, gears: 4), Does.Contain(Autopilot.ShiftUp), "again a second on");
+            s.Rpm = 1000f;
+            s.ClutchHeld = 0.35f;
+            Assert.That(Autopilot.Keys(s, 0f, 5000f, false, 60f, gears: 4), Does.Contain(Autopilot.ShiftDown));
         }
     }
 }

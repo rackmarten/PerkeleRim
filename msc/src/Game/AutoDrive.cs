@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace PerkeleRim.Game
 {
-    // Spike "autodrive x y [x y ...] [kmh=15] [reach=8]" (Skyrim world units; reach: meters from a waypoint that count as
+    // Spike "autodrive x y [x y ...] [kmh=15] [reach=8] [gears=1]" (gears: the top gear it shifts up to; Skyrim world units; reach: meters from a waypoint that count as
     // passing it; the last one stops it 8 m short whatever reach says, Autopilot.Reached, so a stop lands where a
     // scenario planned it): the vehicle Kumpo sits in driven through
     // those waypoints by MSC's own driving keys (Autopilot has the rules), for the test kit's drive out of the
@@ -22,7 +22,7 @@ namespace PerkeleRim.Game
     {
         static readonly int[] Owned =
         {
-            Autopilot.Throttle, Autopilot.Brake, Autopilot.Left, Autopilot.Right, Autopilot.Clutch, Autopilot.ShiftUp, Autopilot.Handbrake,
+            Autopilot.Throttle, Autopilot.Brake, Autopilot.Left, Autopilot.Right, Autopilot.Clutch, Autopilot.ShiftUp, Autopilot.ShiftDown, Autopilot.Handbrake,
         };
 
         readonly Action<string> log;
@@ -39,6 +39,9 @@ namespace PerkeleRim.Game
         float lastSpeed, accel;  // km/h along its forward, last frame; its change a second, smoothed
         float reach = Autopilot.Reached;  // how near a waypoint counts as passed ("reach=" meters)
         bool creep;  // "creep": Autopilot.Keys' creep
+        int gears = 1;  // "gears=N": the top gear it shifts up to (Autopilot.Shift)
+        int lastGear = int.MinValue;
+        float clutchSince = -1f;  // since when it has held the clutch down, -1 when it hasn't
         // Each of the car's MSC wheels this drive: frames off the ground and the peak roadTorqueImpulse, with where.
         sealed class WheelWatch
         {
@@ -101,6 +104,8 @@ namespace PerkeleRim.Game
             reach = Autopilot.Reached;
             speed = 15f;  // each drive's own kmh=, not the last one's
             creep = false;
+            gears = 1;
+            clutchSince = -1f;
             var numbers = new List<float>();
             foreach (var word in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -108,6 +113,7 @@ namespace PerkeleRim.Game
                 if (word.StartsWith("kmh=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(4), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) speed = v;
                 else if (word.StartsWith("reach=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(6), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0f) reach = v * (float)Coords.UnitsPerMeter;
                 else if (word.Equals("creep", StringComparison.OrdinalIgnoreCase)) creep = true;
+                else if (word.StartsWith("gears=", StringComparison.OrdinalIgnoreCase) && float.TryParse(word.Substring(6), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 1f) gears = (int)v;
                 else if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) numbers.Add(v);
             }
             if (args.TrimStart().StartsWith("ahead", StringComparison.OrdinalIgnoreCase) && numbers.Count > 0)
@@ -117,7 +123,7 @@ namespace PerkeleRim.Game
             }
             else
                 for (int i = 0; i + 1 < numbers.Count; i += 2) points.Add(new[] { numbers[i], numbers[i + 1] });
-            log(points.Count > 0 ? $"autodrive: {points.Count} waypoints at {speed:0} km/h{(creep ? ", creeping" : "")}" : "autodrive: off");
+            log(points.Count > 0 ? $"autodrive: {points.Count} waypoints at {speed:0} km/h{(creep ? ", creeping" : "")}{(gears > 1 ? $", up to gear {gears}" : "")}" : "autodrive: off");
         }
 
         // In FeedInput, while Kumpo drives: the driving keys this frame, the player's own taken out.
@@ -151,25 +157,32 @@ namespace PerkeleRim.Game
                 ahead = 0f;
             }
             bool neutral = drivetrain != null && drivetrain.gear == drivetrain.neutral;
-            if (wasNeutral && !neutral) shiftedAt = Time.time;
+            int gear = drivetrain != null ? drivetrain.gear - drivetrain.neutral : 0;
+            if ((wasNeutral && !neutral) || (lastGear != int.MinValue && gear != lastGear && !neutral)) shiftedAt = Time.time;  // into first, or a gear up or down
             wasNeutral = neutral;
+            lastGear = gear;
             var body = driven.Body;
             var step = new Autopilot.Step
             {
                 X = at.x, Y = at.y,
                 Heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg,
+                YawRate = body != null ? body.angularVelocity.y * Mathf.Rad2Deg : 0f,  // Unity's +y turns +z toward +x: right
                 Speed = body != null ? Vector3.Dot(body.velocity, f) * 3.6f : 0f,
                 InNeutral = neutral,
                 SinceShift = Time.time - shiftedAt,
                 Accel = accel,
                 Rpm = drivetrain != null ? drivetrain.rpm : 0f,
+                Gear = neutral ? 0 : gear,
             };
             if (Time.deltaTime > 0f) accel = Mathf.Lerp(accel, (step.Speed - lastSpeed) / Time.deltaTime, 0.1f);  // over ~10 frames
             lastSpeed = step.Speed;
             step.Accel = accel;
             index = Autopilot.Next(points, index, step.X, step.Y, reach, step.Heading);
             bool last = index == points.Count - 1;
-            var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed, creep);
+            step.ClutchHeld = clutchSince < 0f ? 0f : Time.time - clutchSince;
+            var drive = Autopilot.Keys(step, points[index][0], points[index][1], last, speed, creep, gears);
+            if (!drive.Contains(Autopilot.Clutch)) clutchSince = -1f;
+            else if (clutchSince < 0f) clutchSince = Time.time;
             if (!drive.Contains(Autopilot.Handbrake)) WatchWheels(car, at, step.Speed);  // the way, not the stop at its end
             keys.RemoveAll(k => Array.IndexOf(Owned, k) >= 0);
             keys.AddRange(drive);
