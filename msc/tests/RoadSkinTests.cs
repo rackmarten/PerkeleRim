@@ -263,5 +263,203 @@ namespace PerkeleRim.Tests
             }
             Assert.That(inner, Is.GreaterThan(500));
         }
+
+        // Two chunks side by side along a faceted road, x 0 to Size and Size to 2 Size, welded at
+        // x = Size. Each fits its planes to its own side only, so unwelded their skins would differ
+        // there. With static, the first one's ground has a static 6 cm high over its last half meter
+        // that the second's hasn't (a static belongs to the chunk that holds its middle and isn't cut
+        // at the seam).
+        static float Facets(float x, float z) { return 0.02f * x + 0.03f * (float)Math.Sin(x * 2.1f) + 0.01f * z; }
+
+        static Vec3[] Welded(bool firstOneFirst, bool withStatic, out Vec3[] second)
+        {
+            var seams = new RoadSkin.Seams(0f, 0f);
+            var road = new[] { -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth,
+                               -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth, -1f, RoadZ + HalfWidth };
+            Vec3[] a, b; int[] ta, tb;
+            Ground((x, z) => Facets(x, z) + (withStatic && x > Size - 0.5f ? 0.06f : 0f), out a, out ta);
+            Ground((x, z) => Facets(x + Size, z), out b, out tb);
+            for (int i = 0; i < b.Length; i++) b[i] = new Vec3(b[i].x + Size, b[i].y, b[i].z);
+            int fromA = ta.Length, fromB = tb.Length;
+            if (firstOneFirst)
+            {
+                Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+                Assert.That(RoadSkin.Add(ref b, ref tb, road, Size, 0f, 2 * Size, Size, seams), Is.GreaterThan(0));
+            }
+            else
+            {
+                Assert.That(RoadSkin.Add(ref b, ref tb, road, Size, 0f, 2 * Size, Size, seams), Is.GreaterThan(0));
+                Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+            }
+            Assert.That(seams.Count, Is.GreaterThan(0));
+            second = SkinVertices(b, tb, fromB);
+            return SkinVertices(a, ta, fromA);
+        }
+
+        static Vec3[] SkinVertices(Vec3[] v, int[] t, int from)
+        {
+            var seen = new HashSet<int>();
+            var list = new List<Vec3>();
+            for (int i = from; i < t.Length; i++)
+                if (seen.Add(t[i])) list.Add(v[t[i]]);
+            return list.ToArray();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TwoChunksSkinsMeetOverTheirSeam(bool firstOneFirst)
+        {
+            Vec3[] b;
+            var a = Welded(firstOneFirst, false, out b);
+            int met = 0;
+            foreach (var p in a)
+            {
+                if (Math.Abs(p.x - Size) > 0.001f || Math.Abs(p.z - RoadZ) > HalfWidth - 1f) continue;
+                Vec3 q = default(Vec3);
+                bool found = false;
+                foreach (var o in b)
+                    if (Math.Abs(o.x - Size) < 0.001f && Math.Abs(o.z - p.z) < 0.001f) { q = o; found = true; }
+                Assert.That(found, $"no skin across the seam at z {p.z}");
+                Assert.That(q.y, Is.EqualTo(p.y).Within(0.0001f), $"at z {p.z}");
+                // On the skin, not down on either chunk's ground.
+                Assert.That(p.y - Facets(Size, p.z), Is.GreaterThan(RoadSkin.Lift / 2f), $"at z {p.z}");
+                met++;
+            }
+            Assert.That(met, Is.GreaterThan(5));
+        }
+
+        // The chunk with the static on its last half meter came first, so its skin set the seam's
+        // height over the static, and the next chunk's skin leans down from there with no step at the
+        // seam. (Had the other come first, the static would stand out of the skin by what it stands
+        // over the other's ground, as it does on the bare ground.)
+        [Test]
+        public void ASkinOverAStaticAtTheSeamLeansDownFromIt()
+        {
+            Vec3[] b;
+            var a = Welded(true, true, out b);
+            // Along a line down the road the skin's height changes like the ground's slope, with no step at the seam.
+            var line = new SortedDictionary<float, float>();
+            foreach (var p in a) if (Math.Abs(p.z - RoadZ) < Size / 128f) line[p.x] = p.y;
+            foreach (var p in b) if (Math.Abs(p.z - RoadZ) < Size / 128f) line[p.x] = p.y;
+            float? lastX = null, lastY = null;
+            int steps = 0;
+            foreach (var kv in line)
+            {
+                if (lastX.HasValue && kv.Key - lastX.Value < Size / 32f)
+                {
+                    float slope = (kv.Value - lastY.Value) / (kv.Key - lastX.Value);
+                    Assert.That(Math.Abs(slope - 0.02f), Is.LessThan(0.12f), $"at x {kv.Key}");
+                    steps++;
+                }
+                lastX = kv.Key; lastY = kv.Value;
+            }
+            Assert.That(steps, Is.GreaterThan(100));
+        }
+
+        // A chunk built again (resent without the static, say) sets its seam anew instead of keeping
+        // the height it set the first time, and the neighbor built again after it meets it there.
+        [Test]
+        public void AChunkBuiltAgainSetsItsSeamAnew()
+        {
+            var seams = new RoadSkin.Seams(0f, 0f);
+            var road = new[] { -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth,
+                               -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth, -1f, RoadZ + HalfWidth };
+            Vec3[] a, b; int[] ta, tb;
+            Ground((x, z) => Facets(x, z) + (x > Size - 0.5f ? 0.2f : 0f), out a, out ta);
+            Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+            Ground((x, z) => Facets(x, z), out a, out ta);
+            int fromA = ta.Length;
+            Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+            Ground((x, z) => Facets(x + Size, z), out b, out tb);
+            for (int i = 0; i < b.Length; i++) b[i] = new Vec3(b[i].x + Size, b[i].y, b[i].z);
+            int fromB = tb.Length;
+            Assert.That(RoadSkin.Add(ref b, ref tb, road, Size, 0f, 2 * Size, Size, seams), Is.GreaterThan(0));
+            var sa = SkinVertices(a, ta, fromA);
+            var sb = SkinVertices(b, tb, fromB);
+            int met = 0;
+            foreach (var p in sa)
+            {
+                if (Math.Abs(p.x - Size) > 0.001f || Math.Abs(p.z - RoadZ) > HalfWidth - 1f) continue;
+                Assert.That(p.y - Facets(Size, p.z), Is.LessThan(0.1f), $"still over the old static at z {p.z}");
+                foreach (var o in sb)
+                    if (Math.Abs(o.x - Size) < 0.001f && Math.Abs(o.z - p.z) < 0.001f)
+                    {
+                        Assert.That(o.y, Is.EqualTo(p.y).Within(0.0001f), $"at z {p.z}");
+                        met++;
+                    }
+            }
+            Assert.That(met, Is.GreaterThan(5));
+        }
+
+        // A chunk built again after its neighbor meets the neighbor's skin, not the height it set
+        // itself the first time.
+        [Test]
+        public void AChunkBuiltAgainMeetsTheNeighborBuiltBeforeIt()
+        {
+            var seams = new RoadSkin.Seams(0f, 0f);
+            var road = new[] { -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth,
+                               -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth, -1f, RoadZ + HalfWidth };
+            Vec3[] a, b; int[] ta, tb;
+            Ground((x, z) => Facets(x, z) + (x > Size - 0.5f ? 0.06f : 0f), out a, out ta);
+            Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+            Ground((x, z) => Facets(x + Size, z), out b, out tb);
+            for (int i = 0; i < b.Length; i++) b[i] = new Vec3(b[i].x + Size, b[i].y, b[i].z);
+            int fromB = tb.Length;
+            Assert.That(RoadSkin.Add(ref b, ref tb, road, Size, 0f, 2 * Size, Size, seams), Is.GreaterThan(0));
+            Ground((x, z) => Facets(x, z), out a, out ta);
+            int fromA = ta.Length;
+            Assert.That(RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams), Is.GreaterThan(0));
+            var sa = SkinVertices(a, ta, fromA);
+            var sb = SkinVertices(b, tb, fromB);
+            int met = 0;
+            foreach (var p in sa)
+            {
+                if (Math.Abs(p.x - Size) > 0.001f || Math.Abs(p.z - RoadZ) > HalfWidth - 1f) continue;
+                foreach (var o in sb)
+                    if (Math.Abs(o.x - Size) < 0.001f && Math.Abs(o.z - p.z) < 0.001f)
+                    {
+                        Assert.That(p.y, Is.EqualTo(o.y).Within(0.0001f), $"at z {p.z}");
+                        met++;
+                    }
+            }
+            Assert.That(met, Is.GreaterThan(5));
+        }
+
+        // A neighbor height more than MaxStep off (a wall or a deck on its side) is left alone: the
+        // skin doesn't climb to it.
+        [Test]
+        public void ANeighborHeightFarOffIsNotMet()
+        {
+            var seams = new RoadSkin.Seams(0f, 0f);
+            var road = new[] { -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth,
+                               -1f, RoadZ - HalfWidth, 2 * Size + 1f, RoadZ + HalfWidth, -1f, RoadZ + HalfWidth };
+            Vec3[] a, b; int[] ta, tb;
+            Ground((x, z) => Facets(x, z) + 1f, out a, out ta);
+            RoadSkin.Add(ref a, ref ta, road, 0f, 0f, Size, Size, seams);
+            Ground((x, z) => Facets(x + Size, z), out b, out tb);
+            for (int i = 0; i < b.Length; i++) b[i] = new Vec3(b[i].x + Size, b[i].y, b[i].z);
+            int fromB = tb.Length;
+            Assert.That(RoadSkin.Add(ref b, ref tb, road, Size, 0f, 2 * Size, Size, seams), Is.GreaterThan(0));
+            foreach (var p in SkinVertices(b, tb, fromB))
+                Assert.That(p.y - Facets(p.x, p.z), Is.LessThan(RoadSkin.Lift + 0.05f), $"at {p.x}, {p.z}");
+        }
+
+        // Chunks are counted from the origin, below it too, and a chunk's heights go when it is
+        // dropped, its corners given either way round.
+        [Test]
+        public void ADroppedChunkFarFromTheOriginLeavesNoHeights()
+        {
+            var seams = new RoadSkin.Seams(-1234.5f, 517.3f);
+            float x0 = -1234.5f - 3 * Size, z0 = 517.3f - 2 * Size;
+            var road = new[] { x0 - 1f, z0 + RoadZ - HalfWidth, x0 + Size + 1f, z0 + RoadZ - HalfWidth, x0 + Size + 1f, z0 + RoadZ + HalfWidth,
+                               x0 - 1f, z0 + RoadZ - HalfWidth, x0 + Size + 1f, z0 + RoadZ + HalfWidth, x0 - 1f, z0 + RoadZ + HalfWidth };
+            Vec3[] a; int[] ta;
+            Ground((x, z) => Facets(x, z), out a, out ta);
+            for (int i = 0; i < a.Length; i++) a[i] = new Vec3(a[i].x + x0, a[i].y, a[i].z + z0);
+            Assert.That(RoadSkin.Add(ref a, ref ta, road, x0, z0, x0 + Size, z0 + Size, seams), Is.GreaterThan(0));
+            Assert.That(seams.Count, Is.GreaterThan(0));
+            seams.Forget(x0 + Size, z0 + Size, x0, z0);
+            Assert.That(seams.Count, Is.EqualTo(0));
+        }
     }
 }

@@ -21,10 +21,10 @@ namespace PerkeleRim
     // over the road doesn't pull the skin up or down. A grid square with a corner more than
     // MaxStep off a raised corner's slope keeps the ground instead, and the skin around it comes
     // down onto the ground there: no skin climbs a wall or joins the road to a deck over it (the
-    // road under a deck keeps the ground's facets). Off the roads, and in the last Fade before
-    // the chunk's edges, the skin comes down to the ground itself (so the ground's facets are back
-    // for a meter or so at each seam): two chunks' skins meet on the ground where their chunks do,
-    // whichever loads first.
+    // road under a deck keeps the ground's facets). Off the roads the skin comes down to the ground
+    // itself. At a chunk's edges (Seams) the first chunk's skin sets the height along its border and
+    // a neighbor's skin leans over to that height in the last Fade, so a car crosses a seam on the
+    // skin, not on the ground's facets; with no Seams the skin comes down to the ground there.
     // Unity-free, island meters, y up; triangles face up the way Unity expects.
     public static class RoadSkin
     {
@@ -36,15 +36,99 @@ namespace PerkeleRim
         const float Raised = 0.005f;    // a grid square with no corner this far over the ground isn't skin
         const int MaxVertices = 65000;  // a Unity 5 mesh indexes with 16 bits; past this the chunk keeps its ground
 
-        // Appends the skin over the road triangles inside the chunk's square (island x, z from x0, z0
-        // to x1, z1) to vertices and triangles; returns how many triangles it added.
-        public static int Add(ref Vec3[] vertices, ref int[] triangles, float[] roads, float x0, float z0, float x1, float z1)
+        // The skin's height on the chunks' borders, shared by the chunks that meet there, so two
+        // chunks' skins meet each other at a seam instead of both coming down to the ground. Each
+        // chunk samples only its own triangles, and a static that crosses a seam belongs to one chunk
+        // (by its middle) without being cut, so the two sides' grounds can differ by a few
+        // centimeters along a seam. Points are keyed on the grid of every chunk, counted from Origin
+        // (a chunk's corner). Every chunk keeps its own heights there and reads its neighbors': a
+        // chunk built again (resent with better sampling, a door moved) meets the neighbors as they
+        // are built, and a dropped chunk's heights go with it (Forget).
+        public sealed class Seams
         {
-            if (triangles.Length < 3 || roads == null || roads.Length < 6) return 0;
+            public readonly float OriginX, OriginZ;
+            readonly Dictionary<long, List<KeyValuePair<long, float>>> heights = new Dictionary<long, List<KeyValuePair<long, float>>>();
+            readonly Dictionary<long, List<long>> keptBy = new Dictionary<long, List<long>>();
+
+            public Seams(float originX, float originZ)
+            {
+                OriginX = originX;
+                OriginZ = originZ;
+            }
+
+            // How many border points have a height kept.
+            public int Count { get { return heights.Count; } }
+
+            internal static long Pack(long i, long j) { return (i << 32) ^ (j & 0xffffffffL); }
+
+            internal long Chunk(float minX, float minZ, float size)
+            {
+                return Pack((long)Math.Round((minX - OriginX) / size), (long)Math.Round((minZ - OriginZ) / size));
+            }
+
+            // The height another chunk than this one keeps at the point.
+            internal bool TryGet(long chunk, long key, out float y)
+            {
+                List<KeyValuePair<long, float>> list;
+                if (heights.TryGetValue(key, out list))
+                    foreach (var kv in list)
+                        if (kv.Key != chunk) { y = kv.Value; return true; }
+                y = 0;
+                return false;
+            }
+
+            internal void Keep(long chunk, long key, float y)
+            {
+                List<KeyValuePair<long, float>> list;
+                if (!heights.TryGetValue(key, out list)) heights[key] = list = new List<KeyValuePair<long, float>>(2);
+                list.Add(new KeyValuePair<long, float>(chunk, y));
+                List<long> keys;
+                if (!keptBy.TryGetValue(chunk, out keys)) keptBy[chunk] = keys = new List<long>();
+                keys.Add(key);
+            }
+
+            internal void Forget(long chunk)
+            {
+                List<long> keys;
+                if (!keptBy.TryGetValue(chunk, out keys)) return;
+                foreach (long key in keys)
+                {
+                    List<KeyValuePair<long, float>> list;
+                    if (!heights.TryGetValue(key, out list)) continue;
+                    list.RemoveAll(kv => kv.Key == chunk);
+                    if (list.Count == 0) heights.Remove(key);
+                }
+                keptBy.Remove(chunk);
+            }
+
+            // Drops the heights the chunk over the square (island x, z from x0, z0 to x1, z1) kept,
+            // when the chunk itself is dropped.
+            public void Forget(float x0, float z0, float x1, float z1)
+            {
+                float size = Math.Abs(x1 - x0);
+                if (size > 0) Forget(Chunk(Math.Min(x0, x1), Math.Min(z0, z1), size));
+            }
+        }
+
+        // Appends the skin over the road triangles inside the chunk's square (island x, z from x0, z0
+        // to x1, z1) to vertices and triangles; returns how many triangles it added. With seams, the
+        // skin meets the skins already on the chunk's borders (Seams) and leaves its own border there
+        // for the chunks to come; without, it comes down to the ground in the last Fade to the border.
+        public static int Add(ref Vec3[] vertices, ref int[] triangles, float[] roads, float x0, float z0, float x1, float z1, Seams seams = null)
+        {
             float minX = Math.Min(x0, x1), minZ = Math.Min(z0, z1), size = Math.Abs(x1 - x0);
             if (size <= 0 || Math.Abs(Math.Abs(z1 - z0) - size) > 0.01f * size) return 0;
             float cell = size / Side;
             int n = Side + 1;
+            long chunkX = 0, chunkZ = 0, chunk = 0;
+            if (seams != null)
+            {
+                chunkX = (long)Math.Round((minX - seams.OriginX) / size);
+                chunkZ = (long)Math.Round((minZ - seams.OriginZ) / size);
+                chunk = seams.Chunk(minX, minZ, size);
+                seams.Forget(chunk);
+            }
+            if (triangles.Length < 3 || roads == null || roads.Length < 6) return 0;
 
             var h = Fillets.Sample(vertices, triangles, minX, minZ, n, n, cell);
             var road = Fillets.RoadMask(roads, minX, minZ, n, n, cell);
@@ -88,19 +172,64 @@ namespace PerkeleRim
 
             // A plane through the tops within Blur of each road point.
             var f = (float[])h.Clone();
-            int raised = 0;
+            var planed = new bool[n * n];
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {
                     int s = i * n + j;
                     double plane, q, r;
                     if (road[s] != Fillets.OnRoad || float.IsNaN(top[s]) || !Fit(top, road, h[s], i, j, n, reach, cell, out plane, out q, out r)) continue;
-                    float edge = Math.Min(Math.Min(i, n - 1 - i), Math.Min(j, n - 1 - j)) * cell;
-                    float w = Math.Min(1f, edge / Fade);
+                    planed[s] = true;
+                    float w = 1f;
+                    if (seams == null) w = Math.Min(1f, Math.Min(Math.Min(i, n - 1 - i), Math.Min(j, n - 1 - j)) * cell / Fade);
                     f[s] = h[s] + w * ((float)plane + Lift - h[s]);
-                    if (f[s] - h[s] >= Raised) raised++;
                 }
-            if (raised == 0) return 0;
+
+            // Welded: the border points a neighbor's skin already set take that height, and the skin
+            // leans over to them in the last Fade before the border. A height more than MaxStep off is
+            // a wall or a deck on the neighbor's side, not the same road: that point stays as it is.
+            // A road point with no plane of its own (too little road around it) takes the neighbor's
+            // height too, so the neighbor's skin comes down onto this chunk's ground over one grid
+            // step instead of ending in a Lift-high step.
+            if (seams != null)
+            {
+                var off = new float[n * n];
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n; j++)
+                    {
+                        int s = i * n + j;
+                        float y;
+                        if ((i != 0 && j != 0 && i != n - 1 && j != n - 1) || !seams.TryGet(chunk, Key(i, j), out y)) continue;
+                        if (planed[s] && Math.Abs(y - f[s]) <= MaxStep) off[s] = y - f[s];
+                        else if (!planed[s] && road[s] == Fillets.OnRoad && !float.IsNaN(h[s]) && Math.Abs(y - h[s]) <= MaxStep)
+                        {
+                            f[s] = y;
+                            planed[s] = true;
+                        }
+                    }
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n; j++)
+                    {
+                        int s = i * n + j;
+                        if (!planed[s]) continue;
+                        // The nearest border point, straight out.
+                        int bi = i, bj = j, edge = i;
+                        if (n - 1 - i < edge) { edge = n - 1 - i; }
+                        if (j < edge) { edge = j; }
+                        if (n - 1 - j < edge) { edge = n - 1 - j; }
+                        if (edge == i) bi = 0;
+                        else if (edge == n - 1 - i) bi = n - 1;
+                        else if (edge == j) bj = 0;
+                        else bj = n - 1;
+                        float w = Math.Min(1f, edge * cell / Fade);
+                        f[s] += (1f - w) * off[bi * n + bj];
+                    }
+            }
+            var index = new Dictionary<int, int>();
+            int raised = 0;
+            for (int s = 0; s < f.Length; s++)
+                if (planed[s] && f[s] - h[s] >= Raised) raised++;
+            if (raised == 0) { KeepBorder(false); return 0; }
 
             // Grid squares with a corner raised become the skin; the others keep the ground. So does a
             // square with a corner more than MaxStep off a raised corner's slope: it spans a wall, a
@@ -129,7 +258,6 @@ namespace PerkeleRim
 
             var newVertices = new List<Vec3>();
             var newTriangles = new List<int>();
-            var index = new Dictionary<int, int>();
             int baseIndex = vertices.Length;
             for (int i = 0; i + 1 < n; i++)
                 for (int j = 0; j + 1 < n; j++)
@@ -143,7 +271,8 @@ namespace PerkeleRim
                     newTriangles.Add(v00); newTriangles.Add(v11); newTriangles.Add(v10);
                 }
 
-            if (newTriangles.Count == 0 || vertices.Length + newVertices.Count > MaxVertices) return 0;
+            if (newTriangles.Count == 0 || vertices.Length + newVertices.Count > MaxVertices) { KeepBorder(false); return 0; }
+            KeepBorder(true);
             var v = new Vec3[vertices.Length + newVertices.Count];
             Array.Copy(vertices, v, vertices.Length);
             newVertices.CopyTo(v, vertices.Length);
@@ -164,6 +293,26 @@ namespace PerkeleRim
             {
                 float expected = f[c] + slopeX[c] * (d / n - c / n) * cell + slopeZ[c] * (d % n - c % n) * cell;
                 return Math.Abs(f[d] - expected) > MaxStep;
+            }
+
+            // The neighbors' skins meet this chunk's surface at its border: the skin where a skin
+            // square touches the point, the ground elsewhere on the road (and all of it when the
+            // chunk got no skin).
+            void KeepBorder(bool withSkin)
+            {
+                if (seams == null) return;
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n; j++)
+                    {
+                        int s = i * n + j;
+                        if ((i != 0 && j != 0 && i != n - 1 && j != n - 1) || road[s] != Fillets.OnRoad || float.IsNaN(h[s])) continue;
+                        seams.Keep(chunk, Key(i, j), withSkin && index.ContainsKey(s) ? f[s] : h[s]);
+                    }
+            }
+
+            long Key(int i, int j)
+            {
+                return Seams.Pack(chunkX * Side + i, chunkZ * Side + j);
             }
 
             int Vertex(int c)

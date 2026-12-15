@@ -152,6 +152,8 @@ namespace PerkeleRim.Game
         static readonly Dictionary<Mesh, float[]> roadsOf = new Dictionary<Mesh, float[]>();
         // Where each chunk mesh's road skin (RoadSkin) starts in its triangle list, after its ramps.
         static readonly Dictionary<Mesh, int> skinFrom = new Dictionary<Mesh, int>();
+        // The skin's heights on the chunks' borders (RoadSkin.Seams), for this anchor and build.
+        RoadSkin.Seams seams;
         // How many of each chunk mesh's vertices are the ground's own, before its ramps and skin.
         static readonly Dictionary<Mesh, int> vertexFrom = new Dictionary<Mesh, int>();
         float nextPrune;
@@ -1249,6 +1251,7 @@ namespace PerkeleRim.Game
 
         void ClearChunks()
         {
+            seams = null;
             foreach (var go in chunks.Values) DestroyChunk(go);
             chunks.Clear();
             chunkChanges++;
@@ -1279,11 +1282,23 @@ namespace PerkeleRim.Game
         int AddSkin(ref Vec3[] vertices, ref int[] triangles, float[] roads, long key)
         {
             if (!RoadSkins) return 0;
+            Vec3 a, b;
+            ChunkSquare(key, out a, out b);
+            if (seams == null)
+            {
+                var origin = island.SkyrimToIsland(new Vec3(0, 0, island.Anchor.z));
+                seams = new RoadSkin.Seams(origin.x, origin.z);
+            }
+            return RoadSkin.Add(ref vertices, ref triangles, roads, a.x, a.z, b.x, b.z, seams);
+        }
+
+        // The island corners of a chunk's square.
+        void ChunkSquare(long key, out Vec3 a, out Vec3 b)
+        {
             int x = (int)(key >> 32), y = (int)key;
             float units = Wire.CollisionChunkUnits;
-            var a = island.SkyrimToIsland(new Vec3(x * units, y * units, island.Anchor.z));
-            var b = island.SkyrimToIsland(new Vec3((x + 1) * units, (y + 1) * units, island.Anchor.z));
-            return RoadSkin.Add(ref vertices, ref triangles, roads, a.x, a.z, b.x, b.z);
+            a = island.SkyrimToIsland(new Vec3(x * units, y * units, island.Anchor.z));
+            b = island.SkyrimToIsland(new Vec3((x + 1) * units, (y + 1) * units, island.Anchor.z));
         }
 
         // Spike "island why [m]": what the ramp pass (Fillets) made of the steep island triangles
@@ -1346,6 +1361,7 @@ namespace PerkeleRim.Game
         void RebuildChunks(out int ramps, out int skins)
         {
             ramps = skins = 0;
+            seams = null;
             foreach (var kv in chunks)
             {
                 var go = kv.Value;
@@ -1608,6 +1624,20 @@ namespace PerkeleRim.Game
             log($"player: road kinks: MSC asphalt ({meshes} meshes, {others} other colliders, {unreadable} unreadable): {SurfaceKinks.Text(msc.Measure())}");
         }
 
+        // What a wheel's ray hit (HandlingProbe's hop lines): "skin", "ramp", "road ground" (in a road, no skin) or "ground" on an
+        // island chunk, else the collider's name.
+        internal static string SurfaceOf(RaycastHit hit)
+        {
+            var mc = hit.collider as MeshCollider;
+            if (mc == null || mc.sharedMesh == null) return hit.collider != null ? hit.collider.name : "nothing";
+            int fillets, skin, i = hit.triangleIndex * 3;
+            if (!filletFrom.TryGetValue(mc.sharedMesh, out fillets)) return mc.name;
+            if (skinFrom.TryGetValue(mc.sharedMesh, out skin) && i >= skin) return "skin";
+            if (i >= fillets) return "ramp";
+            float[] roads;
+            return roadsOf.TryGetValue(mc.sharedMesh, out roads) && roads != null && OnRoad(roads, hit.point.x, hit.point.z) ? "road ground" : "ground";
+        }
+
         // Whether x, z lies in one of a chunk's road triangles (x, z of three corners each).
         static bool OnRoad(float[] roads, float x, float z)
         {
@@ -1640,6 +1670,12 @@ namespace PerkeleRim.Game
             {
                 DestroyChunk(chunks[key]);
                 chunks.Remove(key);
+                if (seams != null)
+                {
+                    Vec3 a, b;
+                    ChunkSquare(key, out a, out b);
+                    seams.Forget(a.x, a.z, b.x, b.z);
+                }
                 chunkChanges++;
             }
             if (drop.Count == 0) return;
