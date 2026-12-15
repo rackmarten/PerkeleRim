@@ -4,7 +4,7 @@
 // is too long, so a page holds what fits kRowWidth, and never more than kMaxButtons: entries, then
 // "More..." when more are left, "Back" past the first page or in a submenu, and always "Leave it" last. Each entry
 // does one Action: most go to MSC as a Workshop message (Protocol::kWorkshop*), the bring-home ones
-// (vehicles, parts, tools) as GarageBay. Header-only and free of Skyrim types, so the protocol tests cover it; the message boxes
+// (vehicles, parts) as GarageBay. Header-only and free of Skyrim types, so the protocol tests cover it; the message boxes
 // themselves are skse/src/workshop/WorkshopMenu.cpp.
 
 #pragma once
@@ -35,7 +35,6 @@ namespace PerkeleRim::WorkshopMenu
         FixTyres = Protocol::kWorkshopFixTyres,
         VehiclesHome = 100,  // GarageBay kBayVehiclesHome
         PartsHome = 101,     // GarageBay kBayPartsHome
-        ToolsHome = 102,     // GarageBay kBayToolsHome
     };
 
     // The action that makes car item a_item (Protocol::kSpawn*) in front of Kumpo.
@@ -70,7 +69,7 @@ namespace PerkeleRim::WorkshopMenu
         Entry{ "spawn", "Spawn car stuff", Action::None, Menu::Stuff },
         Entry{ "tyres", "Fix the tyres", Action::FixTyres },
         Entry{ "vehicles", "Bring all vehicles home", Action::VehiclesHome },
-        Entry{ "tools", "Get the spanner set back", Action::ToolsHome },
+        Entry{ "spannerset", "Bring the spanner set", Spawn(Protocol::kSpawnSpannerSet) },
     };
 
     inline constexpr std::array kVehicles{
@@ -153,8 +152,6 @@ namespace PerkeleRim::WorkshopMenu
             return Protocol::kBayVehiclesHome;
         case Action::PartsHome:
             return Protocol::kBayPartsHome;
-        case Action::ToolsHome:
-            return Protocol::kBayToolsHome;
         default:
             return 0;
         }

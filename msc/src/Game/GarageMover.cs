@@ -173,7 +173,7 @@ namespace PerkeleRim.Game
             }
 
             bool body = false;
-            int slotted = 0, floor = 0, brought = 0, missed = 0;  // floor: with kBayToolsHome, tools not remade
+            int slotted = 0, floor = 0, brought = 0, missed = 0;
             var car = satsuma();
             // A stand request in an MSC session that hasn't laid the bay out (it restarted: its parts on the
             // island are where its save had them, for another anchor): laid out again, as by the board, once.
@@ -212,12 +212,9 @@ namespace PerkeleRim.Game
             }
             if ((r.What & Wire.BayVehiclesHome) != 0)
                 brought = BringVehicles(r);
-            if ((r.What & Wire.BayToolsHome) != 0)
-                PutToolsHome(r, out slotted, out missed, out floor);
             if ((r.What & Wire.BayCheck) != 0)
                 Count(r, out slotted, out missed);
-            bool toolsAsked = (r.What & Wire.BayToolsHome) != 0;
-            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} {(toolsAsked ? "tools on their spots" : "parts on their slots")}, {floor} {(toolsAsked ? "tools not made anew" : "on the floor")}, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}{(toolsAsked ? $", {missed} tools left where they are" : "")}");
+            log($"garage: {What(r.What)} done: body {(body ? "over the pit" : "not there")}, {slotted} parts on their slots, {floor} on the floor, {brought} vehicles home{((r.What & Wire.BayCheck) != 0 ? $", {missed} off their slots" : "")}");
             Answer(link, GarageMessages.Done(r, true, body, slotted, floor, brought, missed));
         }
 
@@ -244,7 +241,6 @@ namespace PerkeleRim.Game
             if ((what & Wire.BayPartsHome) != 0) parts.Add("parts home");
             if ((what & Wire.BayVehiclesHome) != 0) parts.Add("vehicles home");
             if ((what & Wire.BayStand) != 0) parts.Add("the stand");
-            if ((what & Wire.BayToolsHome) != 0) parts.Add("tools home");
             if ((what & Wire.BayCheck) != 0) parts.Add("a check");
             return parts.Count > 0 ? string.Join(" + ", parts.ToArray()) : "nothing";
         }
@@ -596,22 +592,9 @@ namespace PerkeleRim.Game
             }
         }
 
-        // The Workshop's "Get the spanner set back": every bay tool onto its spot, wherever it is, a gone one made anew.
-        void PutToolsHome(GarageMessages.Request r, out int done, out int left, out int notMade)
-        {
-            done = left = notMade = 0;
-            foreach (var tool in SatsumaBay.Tools)
-            {
-                var result = BringTool(tool, BayPoint(r, tool.X, tool.Y, 0f), Yaw(r, tool.Along));
-                if (result == ToolResult.Brought) done++;
-                else if (result == ToolResult.Left) left++;
-                else notMade++;
-            }
-        }
-
         // One bay tool to spot (on the ground there), turned yaw: moved, or made anew when it's gone (BayTools); left
-        // where it is when it's in Kumpo's hand or in use (ToolReturn). Also the Workshop's "Spawn car stuff", in
-        // front of Kumpo.
+        // where it is when it's in Kumpo's hand or in use (ToolReturn). The Workshop's tools, in front of Kumpo
+        // (PlayerLink.Spawn).
         public ToolResult BringTool(SatsumaBay.Tool tool, Vector3 spot, Quaternion yaw)
         {
             var p = player();

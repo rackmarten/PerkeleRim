@@ -27,11 +27,11 @@ TEST_CASE("the main menu lists every entry over three pages, each with Leave it"
                                                       "Repair the Satsuma", "More...", "Leave it" });
     CHECK(Labels(View{ Menu::Main, 1 }) == std::vector<std::string>{ "Bring loose car parts home", "Spawn car stuff", "Fix the tyres",
                                                                      "Bring all vehicles home", "More...", "Back", "Leave it" });
-    CHECK(Labels(View{ Menu::Main, 2 }) == std::vector<std::string>{ "Get the spanner set back", "Back", "Leave it" });
+    CHECK(Labels(View{ Menu::Main, 2 }) == std::vector<std::string>{ "Bring the spanner set", "Back", "Leave it" });
     CHECK(Press(View{ Menu::Main, 1 }, 0).action == Action::PartsHome);
     CHECK(Press(View{ Menu::Main, 1 }, 2).action == Action::FixTyres);
     CHECK(Press(View{ Menu::Main, 1 }, 3).action == Action::VehiclesHome);
-    CHECK(Press(View{ Menu::Main, 2 }, 0).action == Action::ToolsHome);
+    CHECK(Press(View{ Menu::Main, 2 }, 0).action == Spawn(Protocol::kSpawnSpannerSet));
     CHECK(Press(View{ Menu::Main, 2 }, 1).view == View{ Menu::Main, 1 });
     const Step stuff = Press(View{ Menu::Main, 1 }, 1);
     CHECK(stuff.open);
@@ -88,12 +88,12 @@ TEST_CASE("the actions MSC does are the wire's kWorkshop values; the bring-home 
     CHECK(ForMsc(Action::CallSatsuma));
     CHECK_FALSE(ForMsc(Action::VehiclesHome));
     CHECK_FALSE(ForMsc(Action::PartsHome));
-    CHECK_FALSE(ForMsc(Action::ToolsHome));
+    CHECK(ForMsc(Spawn(Protocol::kSpawnSpannerSet)));
     CHECK(ForMsc(Action::FixTyres));
     CHECK(ForMsc(Spawn(Protocol::kSpawnBattery)));
     CHECK(BayRequest(Action::VehiclesHome) == Protocol::kBayVehiclesHome);
     CHECK(BayRequest(Action::PartsHome) == Protocol::kBayPartsHome);
-    CHECK(BayRequest(Action::ToolsHome) == Protocol::kBayToolsHome);
+    CHECK(BayRequest(Spawn(Protocol::kSpawnSpannerSet)) == 0);
     CHECK(BayRequest(Action::FixTyres) == 0);
     CHECK_FALSE(ForMsc(Action::None));
 }
@@ -139,7 +139,7 @@ TEST_CASE("the test kit's path to an entry presses through submenus")
     CHECK(PathTo("van") == std::vector<std::size_t>{ 0, 0 });
     CHECK(PathTo("satsuma") == std::vector<std::size_t>{ 0, 4 });
     CHECK(PathTo("vehicle").size() == 1);  // the submenu itself
-    CHECK(PathTo("tools") == std::vector<std::size_t>{ 5, 4, 0 });    // More... twice, then it
+    CHECK(PathTo("spannerset") == std::vector<std::size_t>{ 5, 4, 0 });  // More... twice, then it
     CHECK(PathTo("coolant") == std::vector<std::size_t>{ 5, 1, 1 });  // More..., Spawn car stuff, it
     CHECK(PathTo("hoist") == std::vector<std::size_t>{ 5, 1, 5, 5, 4 });  // More..., Spawn car stuff, More... twice, it
     CHECK(PathTo("nothing").empty());

@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    The Workshop's Spawn car stuff, Get the spanner set back and Fix the tyres on the test kit (hidden, never focused):
+    The Workshop's Spawn car stuff, Bring the spanner set and Fix the tyres on the test kit (hidden, never focused):
     makes sure a test session runs (scripts/skytest.ps1 session; one already up for this build is reused), runs
     scenarios/workshop-stuff.json and checks MSC's logs for what came of each step: the spark plugs and the coolant made
-    in front of Kumpo, the floor jack brought to him, a new spanner set for the destroyed one, and the right front tyre flat before the fix and at 100
+    in front of Kumpo, the floor jack brought to him, a new spanner set for the destroyed one (beside him, with the floor jack in front of him), and the right front tyre flat before the fix and at 100
     holding air after it. MSC's log goes to out/<time>-workshop-stuff/ as msc.log and msc-spike.log. A session this
     script started is stopped at the end (-Keep leaves it up). Run it in a fresh session (the wheels stay on).
 .EXAMPLE
@@ -55,6 +55,9 @@ try {
         @{ Log = $lines; Want = 1; What = 'coolant made near Kumpo'; Match = 'workshop: made coolant.*, [0-2][.,]\d m from Kumpo' }
         @{ Log = $lines; Want = 1; What = 'the floor jack brought to Kumpo'; Match = 'workshop: spawn floor jack: done' }
         @{ Log = $lines; Want = 1; What = 'a new spanner set for the destroyed one'; Match = 'garage: the spanner set\(itemx\) was gone: a new one made' }
+        @{ Log = $lines; Want = 2; What = 'the spanner set brought to Kumpo twice'; Match = 'workshop: brought the spanner set, [0-3][.,]\d m from Kumpo' }
+        @{ Log = $lines; Want = 1; What = 'the spanner set beside or behind Kumpo with the floor jack in front of him'
+           Match = 'workshop: brought the spanner set, [0-3][.,]\d m from Kumpo, (nearer|to his right|to his left|behind him)' }
         @{ Log = $spike; Want = 1; What = 'the right front tyre flat before the fix, at 100 holding air after it'
            Match = "cmd: tyre: .* corner 'FR' type [1-9] health (0, wheel Flat friction|100, wheel State 1)"
            Then = @('health 0, wheel Flat friction', 'health 100, wheel State 1') }

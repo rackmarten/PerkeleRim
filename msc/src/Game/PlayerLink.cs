@@ -687,8 +687,9 @@ namespace PerkeleRim.Game
             return tyres.Count > 0;
         }
 
-        // The Workshop's "Spawn car stuff", in front of Kumpo: a store good from MSC's spawner, or one of the bay's
-        // tools (MSC has one of each, so that one comes, or a new one when it's gone). False when nothing came.
+        // The Workshop's "Spawn car stuff" and "Bring the spanner set", in front of Kumpo: a store good from MSC's spawner,
+        // or one of the bay's tools (MSC has one of each, so that one comes, or a new one when it's gone). False when
+        // nothing came.
         const float ToolAhead = 2f;  // meters: the hoist is over a meter long
 
         const float UprightRoom = 1f;    // meters around that spot, UprightRoomUp over the floor, with nothing solid in
@@ -705,13 +706,11 @@ namespace PerkeleRim.Game
                 foreach (var go in made) log($"workshop: made {go.name} at {go.transform.position}, {(go.transform.position - player.position).magnitude:0.0} m from Kumpo");
                 return made.Count > 0;
             }
-            var forward = player.forward;
-            forward.y = 0f;
-            var at = Feet() + forward.normalized * ToolAhead;
-            Vector3 ground;
-            if (FindGround(at + Vector3.up, out ground)) at = ground;
             var tool = SatsumaBay.Tools[SatsumaBay.ToolIndex(item.Tool)];
-            string there = SolidAt(at, GarageMover.FindTool(tool.Name), tool.Upright);
+            var existing = GarageMover.FindTool(tool.Name);
+            Vector3 at;
+            string how;
+            string there = ToolSpot(tool, existing, out at, out how);
             if (there != null)
             {
                 log($"workshop: no room for the {item.Name}: {there} is where it would go");
@@ -719,9 +718,54 @@ namespace PerkeleRim.Game
                 return false;
             }
             var result = garage.BringTool(tool, at, Quaternion.Euler(0f, player.eulerAngles.y, 0f));
-            if (result == ToolResult.Brought) return true;
+            if (result == ToolResult.Brought)
+            {
+                log($"workshop: brought the {item.Name}, {(at - player.position).magnitude:0.0} m from Kumpo{(how == null ? "" : ", " + how)}");
+                return true;
+            }
             fuel.Flash(result == ToolResult.Left ? WorkshopOrders.ToolLeftLine : WorkshopOrders.NotMadeLine);
             return false;
+        }
+
+        // Where a tool goes: on the ground ToolAhead in front of Kumpo, wherever he is. The spanner set, which is small,
+        // goes beside him or behind him when the way ahead is blocked (a car or a wall right in front of him): the others
+        // want the room ahead, or they're refused. Null with the spot in at (how says when it isn't the one ahead);
+        // else what stands in the way ahead. Only the spot ahead may stand where no ground is found (as before): the
+        // others need it, so nothing is set down in the air.
+        string ToolSpot(SatsumaBay.Tool tool, GameObject existing, out Vector3 at, out string how)
+        {
+            var forward = player.forward;
+            forward.y = 0f;
+            forward = forward.normalized;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var offsets = new List<Vector3> { forward * ToolAhead };
+            var names = new List<string> { null };
+            if (!tool.Upright)
+            {
+                offsets.Add(forward * 1.2f); names.Add("nearer, the way ahead is blocked");
+                offsets.Add(right * 1.5f); names.Add("to his right, the way ahead is blocked");
+                offsets.Add(-right * 1.5f); names.Add("to his left, the way ahead is blocked");
+                offsets.Add(-forward * 1.5f); names.Add("behind him, the way ahead is blocked");
+            }
+            string blocked = null;
+            at = Feet() + offsets[0];
+            how = null;
+            for (int i = 0; i < offsets.Count; i++)
+            {
+                var spot = Feet() + offsets[i];
+                Vector3 ground;
+                if (FindGround(spot + Vector3.up, out ground)) spot = ground;
+                else if (i > 0) continue;
+                var there = SolidAt(spot, existing, tool.Upright);
+                if (i == 0) { at = spot; blocked = there; }
+                if (there == null)
+                {
+                    at = spot;
+                    how = names[i];
+                    return null;
+                }
+            }
+            return blocked;
         }
 
         // What solid stands where a tool would go (a wall, a car, a loose part) or between Kumpo and there, null when
