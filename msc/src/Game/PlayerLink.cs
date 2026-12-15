@@ -1469,6 +1469,101 @@ namespace PerkeleRim.Game
             for (int i = 0; i < found.Count && i < 30; i++) log("player:   " + found[i].Value);
         }
 
+        // Spike "road kinks [radius]": how rough the island's ground is within radius (m, default 30) of the player, all of
+        // it and only where Skyrim's roads are, against MSC's own asphalt (every MeshCollider tagged as its road), by the
+        // angles at the edges and the steps at the chunk seams (SurfaceKinks). "road flat on|off": a smooth flat road under
+        // the driven vehicle (FlatRoad).
+        public void RoadCommand(string args)
+        {
+            var words = args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length >= 1 && words[0] == "kinks")
+            {
+                float radius = 30f;
+                if (words.Length > 1) float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out radius);
+                LogKinks(radius);
+                return;
+            }
+            if (words.Length >= 2 && words[0] == "flat")
+            {
+                var old = FindObjectOfType<FlatRoad>();
+                if (old != null) { old.End(); Destroy(old); }
+                if (words[1] != "on") return;
+                var driven = Driven();
+                if (driven == null || driven.Car == null) { log("flat road: nobody drives a vehicle"); return; }
+                var flat = driven.Car.gameObject.AddComponent<FlatRoad>();
+                flat.Car = driven.Car;
+                flat.Surfaces = IslandSurfaces;
+                flat.Log = log;
+                flat.Begin(groundTemplate, c => { if (ChunkBuilt != null) ChunkBuilt(c); });
+                return;
+            }
+            log("player: road: road kinks [radius m] | road flat on|off");
+        }
+
+        void LogKinks(float radius)
+        {
+            if (player == null) { log("player: road kinks: no player"); return; }
+            var at = Feet();
+            var all = new SurfaceKinks();
+            var road = new SurfaceKinks();
+            int group = 0;
+            foreach (var go in chunks.Values)
+            {
+                group++;
+                var collider = go.GetComponent<MeshCollider>();
+                if (collider == null || collider.sharedMesh == null) continue;
+                float[] roads;
+                roadsOf.TryGetValue(collider.sharedMesh, out roads);
+                var v = collider.sharedMesh.vertices;
+                var t = collider.sharedMesh.triangles;
+                var to = go.transform;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    Vector3 a = to.TransformPoint(v[t[i]]), b = to.TransformPoint(v[t[i + 1]]), c = to.TransformPoint(v[t[i + 2]]);
+                    var mid = (a + b + c) / 3f;
+                    if (new Vector2(mid.x - at.x, mid.z - at.z).magnitude > radius) continue;
+                    all.Add(ToVec3(a), ToVec3(b), ToVec3(c), group);
+                    if (roads != null && OnRoad(roads, mid.x, mid.z)) road.Add(ToVec3(a), ToVec3(b), ToVec3(c), group);
+                }
+            }
+            log($"player: road kinks: island within {radius:0} m: {SurfaceKinks.Text(all.Measure())}");
+            log($"player: road kinks: island roads within {radius:0} m: {SurfaceKinks.Text(road.Measure())}");
+
+            var msc = new SurfaceKinks();
+            int meshes = 0, others = 0, unreadable = 0;
+            int terrain = LayerMask.NameToLayer("Terrain");
+            foreach (var c in FindObjectsOfType<Collider>())
+            {
+                if (!c.CompareTag("Concrete") || c.gameObject.layer != terrain || c.isTrigger) continue;
+                if (islandObject != null && c.transform.IsChildOf(islandObject.transform)) continue;
+                var mc = c as MeshCollider;
+                if (mc == null || mc.sharedMesh == null) { others++; continue; }
+                var mesh = mc.sharedMesh;
+                var v = mesh.vertices;
+                if (v == null || v.Length == 0) { unreadable++; continue; }
+                meshes++;
+                var t = mesh.triangles;
+                var to = mc.transform;
+                for (int i = 0; i < t.Length; i += 3)
+                    msc.Add(ToVec3(to.TransformPoint(v[t[i]])), ToVec3(to.TransformPoint(v[t[i + 1]])), ToVec3(to.TransformPoint(v[t[i + 2]])), meshes);
+            }
+            log($"player: road kinks: MSC asphalt ({meshes} meshes, {others} other colliders, {unreadable} unreadable): {SurfaceKinks.Text(msc.Measure())}");
+        }
+
+        // Whether x, z lies in one of a chunk's road triangles (x, z of three corners each).
+        static bool OnRoad(float[] roads, float x, float z)
+        {
+            for (int k = 0; k + 5 < roads.Length; k += 6)
+            {
+                float d1 = (x - roads[k + 2]) * (roads[k + 1] - roads[k + 3]) - (roads[k] - roads[k + 2]) * (z - roads[k + 3]);
+                float d2 = (x - roads[k + 4]) * (roads[k + 3] - roads[k + 5]) - (roads[k + 2] - roads[k + 4]) * (z - roads[k + 5]);
+                float d3 = (x - roads[k]) * (roads[k + 5] - roads[k + 1]) - (roads[k + 4] - roads[k]) * (z - roads[k + 1]);
+                bool neg = d1 < 0f || d2 < 0f || d3 < 0f, pos = d1 > 0f || d2 > 0f || d3 > 0f;
+                if (!(neg && pos)) return true;
+            }
+            return false;
+        }
+
         // Drops chunks the player has walked away from, once a second.
         void PruneChunks()
         {

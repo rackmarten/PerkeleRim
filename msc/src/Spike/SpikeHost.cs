@@ -1272,6 +1272,13 @@ namespace PerkeleRim.Spike
                         }
                         surfaceLink.LogSurfaces(float.Parse(words[1], CultureInfo.InvariantCulture), float.Parse(words[2], CultureInfo.InvariantCulture));
                         break;
+                    case "road":  // "road kinks 30": how rough the island's ground and roads are around the player against MSC's asphalt; "road flat on|off": a smooth flat road under the driven vehicle (FlatRoad)
+                        {
+                            var roadLink = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                            if (roadLink == null) { SpikeLog.Write("cmd: road needs PlayerLink"); break; }
+                            roadLink.RoadCommand(lines[0].Trim().Substring(4).Trim());
+                        }
+                        break;
                     case "handlayer":
                         string mode = words.Length > 1 ? words[1].ToLower() : "on";
                         if (mode == "tint") PerkeleRim.Game.HandLayerSender.Tint = !PerkeleRim.Game.HandLayerSender.Tint;
