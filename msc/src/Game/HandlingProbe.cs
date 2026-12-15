@@ -5,7 +5,7 @@ using UnityEngine;
 namespace PerkeleRim.Game
 {
     // The spike's "handling <vehicle> [seconds]" (VehicleTune.HandlingCommand): how it holds the road as it is driven.
-    // Each physics step for some seconds (60 by default) it tallies Handling's speed bands: speed, yaw rate, sideslip,
+    // Each physics step for some seconds (60 by default) it tallies Handling's speed bands: speed, yaw rate, sideslip (at the rear axle),
     // roll and each wheel in the air, on the ground carrying under a tenth of its share (UnityCar's normalForce), or at
     // the end of its travel. Once a second a line with that second's worst, and at each dart (the sideslip past
     // Handling.DartSlip) a line with every wheel's state the step it started. At the end the bands' summary and the
@@ -34,7 +34,7 @@ namespace PerkeleRim.Game
             var axles = GetComponent<Axles>();
             wheels = axles != null ? axles.allWheels : null;
             if (body == null || wheels == null || wheels.Length == 0) { Say("no body or wheels, nothing to record"); enabled = false; return; }
-            seconds = Mathf.Clamp(seconds, 5f, 600f);
+            seconds = Mathf.Clamp(seconds, 5f, 1800f);
             tally = new Handling.Tally();
             until = Time.time + seconds;
             nextLine = Time.time + 1f;
@@ -51,6 +51,20 @@ namespace PerkeleRim.Game
             Report();
         }
 
+        // The middle of the wheels behind the body's middle, in the world.
+        Vector3 RearAxle()
+        {
+            float mid = 0f;
+            int count = 0;
+            foreach (var w in wheels) if (w != null) { mid += transform.InverseTransformPoint(w.transform.position).z; count++; }
+            if (count == 0) return body.worldCenterOfMass;
+            mid /= count;
+            Vector3 sum = Vector3.zero;
+            int behind = 0;
+            foreach (var w in wheels) if (w != null && transform.InverseTransformPoint(w.transform.position).z < mid) { sum += w.transform.position; behind++; }
+            return behind > 0 ? sum / behind : body.worldCenterOfMass;
+        }
+
         void ResetSecond()
         {
             kmhMost = slipMost = yawMost = rollMost = 0f;
@@ -61,11 +75,14 @@ namespace PerkeleRim.Game
         {
             if (body == null) { enabled = false; return; }
             var local = transform.InverseTransformDirection(body.velocity);
+            // Sideslip at the rear axle, not the centre of mass: a car turning slowly on gripping tyres has the centre
+            // of mass slip a few degrees toward the inside (a 10 m turn at 20 km/h about 6) while the rear axle's is 0.
+            var rear = transform.InverseTransformDirection(body.GetPointVelocity(RearAxle()));
             var s = new Handling.Sample
             {
                 Kmh = new Vector2(local.x, local.z).magnitude * 3.6f,
                 YawRate = Vector3.Dot(body.angularVelocity, transform.up) * Mathf.Rad2Deg,
-                SideSlip = Handling.SideSlip(local.z, local.x),
+                SideSlip = Handling.SideSlip(rear.z, rear.x),
                 Roll = Mathf.Asin(Mathf.Clamp(transform.right.y, -1f, 1f)) * Mathf.Rad2Deg,
             };
             int count = 0;
