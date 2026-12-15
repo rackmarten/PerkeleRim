@@ -1,6 +1,7 @@
-// The Workshop's "Spawn car stuff", "Get the spanner set back" and "Fix the tyres" (msc/src/Link/CarStuff.cs,
+// The Workshop's "Spawn car stuff", "Bring the spanner set" and "Fix the tyres" (msc/src/Link/CarStuff.cs,
 // msc/src/Game/BayTools.cs and Tyres.cs, docs/PROTOCOL.md "The Workshop menu"), with Kumpo in the garage's bay: spark plugs
-// and coolant made in front of him; the spanner set brought to him, destroyed through the spike and brought back as a new one; the floor jack brought to him; the four
+// and coolant made in front of him; the spanner set brought to him and destroyed through the spike; the floor jack brought to him,
+// and the spanner set brought again, as a new one, with the jack in front of him (it goes beside him); the four
 // wheels put on, the right front tyre (the starter save's left wheels are bare rims) let flat (the wear upkeep paused,
 // or it would mend it first) and fixed.
 // scripts/workshop-test.ps1 runs it in a fresh session and checks MSC's log for what came of each step (about 3 min).
@@ -19,19 +20,21 @@
     { "cmd": "wait", "seconds": 2 },
     { "cmd": "screenshot", "name": "car-stuff" },
 
-    { "label": "Spawn car stuff > Spanner set: it has room too", "cmd": "pr.workshop", "entry": "spanners", "expect": ["workshop == ok"] },
+    { "label": "Spawn car stuff > Spanner set: in front of Kumpo", "cmd": "pr.workshop", "entry": "spanners", "expect": ["workshop == ok"] },
     { "cmd": "wait", "seconds": 3 },
 
     { "label": "the spanner set destroyed", "cmd": "pr.send", "line": "destroy spanner" },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "Get the spanner set back", "cmd": "pr.workshop", "entry": "tools", "expect": ["last.slotted == 3", "last.missed == 0", "last.floor == 0"] },
-    { "label": "the new one still where it was put (the script compares)", "cmd": "wait", "seconds": 5 },
-    { "cmd": "pr.send", "line": "inspect spanner set(itemx)" },
-    { "cmd": "wait", "seconds": 1 },
 
     { "label": "Spawn car stuff > Floor jack: MSC's one comes", "cmd": "pr.workshop", "entry": "jack", "expect": ["workshop == ok"] },
     { "cmd": "wait", "seconds": 3 },
     { "cmd": "screenshot", "name": "jack" },
+
+    { "label": "Bring the spanner set, the floor jack in front of Kumpo: a new one goes beside or behind him", "cmd": "pr.workshop", "entry": "spannerset", "expect": ["workshop == ok"] },
+    { "label": "the new one still where it was put (the script compares)", "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.send", "line": "inspect spanner set(itemx)" },
+    { "cmd": "wait", "seconds": 1 },
+    { "cmd": "screenshot", "name": "spanner-beside-jack" },
 
     { "label": "the four wheels put on", "cmd": "pr.send", "line": "fit TriggerWheelFL_New TriggerWheelFR_New TriggerWheelRL_New TriggerWheelRR_New" },
     { "cmd": "wait", "seconds": 40 },

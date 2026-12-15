@@ -187,7 +187,6 @@ namespace PerkeleRim.Protocol
         public const uint BayVehiclesHome = 0x4;
         public const uint BayCheck = 0x8;
         public const uint BayStand = 0x10;
-        public const uint BayToolsHome = 0x20;
         public const uint WorkshopCallVan = 1;    // Workshop.action
         public const uint WorkshopCallMoped = 2;
         public const uint WorkshopCallKekmet = 3;
@@ -1015,7 +1014,7 @@ namespace PerkeleRim.Protocol
         public uint request;
         public uint body;
         public uint slotted;
-        public uint floor;  // with BayToolsHome: tools gone that couldn't be made anew
+        public uint floor;
         public uint vehicles;
         public uint missed;
         public uint asked;

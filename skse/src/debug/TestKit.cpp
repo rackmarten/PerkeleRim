@@ -936,7 +936,8 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddTask("pr.workshop", "<entry>",
                 "Opens the Workshop menu as the backslash key does and clicks through to an entry as a player does (needs, build, "
-                "ready, repair, vehicles, parts; a vehicle to call: van, moped, kekmet, gifu, satsuma; vehicle: just its submenu); answers "
+                "ready, repair, vehicles, parts, tyres, spannerset; a vehicle to call: van, moped, kekmet, gifu, satsuma; an item of Spawn car "
+                "stuff: plugs, coolant, jack, ...; vehicle: just its submenu); answers "
                 "with what came of it: a call as pr.call, needs as pr.needs, build, ready and repair once the Satsuma has settled (as pr.vehicle "
                 "satsuma), vehicles and parts with MSC's GarageDone (as pr.garage), each with workshop ok or refused",
                 [](Call& a_call) -> Step {

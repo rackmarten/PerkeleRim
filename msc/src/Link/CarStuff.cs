@@ -2,8 +2,8 @@ using PerkeleRim.Protocol;
 
 namespace PerkeleRim
 {
-    // The Workshop menu's "Spawn car stuff": what each entry makes in front of Kumpo, by its Wire.Spawn* id (the labels
-    // are in protocol/cpp/workshop_menu.h). The store's goods come from MSC's own spawners (Spawner/CreateItems, the FSM
+    // The Workshop menu's "Spawn car stuff" (and "Bring the spanner set", the same spanner set item): what each entry
+    // makes in front of Kumpo, by its Wire.Spawn* id (the labels are in protocol/cpp/workshop_menu.h). The store's goods come from MSC's own spawners (Spawner/CreateItems, the FSM
     // named here; names from a live dump), as buying one makes them. The bay's tools (SatsumaBay.Tools) have no spawner
     // and MSC has one of each: that one is brought, or remade when it's gone (ToolReturn). Unity-free, so the tests cover it.
     public static class CarStuff
@@ -57,8 +57,8 @@ namespace PerkeleRim
         NotMade,  // gone, and no new one could be made
     }
 
-    // What to do with one of the bay's tools when the Workshop is asked for it: the spanner set's way back ("Get the
-    // spanner set back", onto its spot in the bay) and "Spawn car stuff" (in front of Kumpo).
+    // What to do with one of the bay's tools when the Workshop is asked for it ("Spawn car stuff", "Bring the spanner
+    // set": in front of Kumpo).
     public static class ToolReturn
     {
         public enum Plan
