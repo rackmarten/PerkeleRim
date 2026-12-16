@@ -614,7 +614,7 @@ namespace PerkeleRim::TestKit
                 { "x", s.position.x }, { "y", s.position.y }, { "z", s.position.z }, { "heading", s.heading * 57.29578 },
                 { "distance", s.distance }, { "offPlayer", s.offPlayer * 57.29578 }, { "visiting", s.visiting }, { "lines", static_cast<double>(s.lines) }, { "lastClip", s.lastClip },
                 { "lastTopic", s.lastTopic }, { "lastAt", s.lastAt }, { "caption", s.caption }, { "billCount", static_cast<double>(s.billCount) },
-                { "billTotal", s.billTotal }, { "paid", static_cast<double>(s.paid) }, { "paidTotal", s.paidTotal }, { "stolen", static_cast<double>(s.stolen) },
+                { "billTotal", s.billTotal }, { "paid", static_cast<double>(s.paid) }, { "paidTotal", s.paidTotal }, { "lastPaid", s.lastPaid }, { "stolen", static_cast<double>(s.stolen) },
                 { "bounty", static_cast<double>(s.bounty) }, { "shorts", static_cast<double>(s.shorts) }, { "money", s.money },
                 { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) },
                 { "hits", static_cast<double>(s.hits) }, { "fighting", s.fighting }, { "faceNpc", static_cast<double>(s.faceNpc) },

@@ -61,6 +61,7 @@ namespace PerkeleRim::Teimo
             float                     billTotal = 0.0f;
             std::uint32_t             paid = 0;
             float                     paidTotal = 0.0f;
+            float                     lastPaid = 0.0f;
             std::uint32_t             stolen = 0;
             std::uint32_t             bounty = 0;
             std::uint32_t             shorts = 0;
@@ -519,6 +520,7 @@ namespace PerkeleRim::Teimo
         state.billTotal = 0.0f;
         state.paid = 0;
         state.paidTotal = 0.0f;
+        state.lastPaid = 0.0f;
         state.stolen = 0;
         state.hits = 0;
         state.poses = 0;
@@ -764,6 +766,7 @@ namespace PerkeleRim::Teimo
             {
                 state.paid += shop.count;
                 state.paidTotal += shop.total;
+                state.lastPaid = shop.total;
                 state.money = shop.money;
                 state.billCount = 0;
                 state.billTotal = 0.0f;
@@ -881,6 +884,7 @@ namespace PerkeleRim::Teimo
         s.billTotal = state.billTotal;
         s.paid = state.paid;
         s.paidTotal = state.paidTotal;
+        s.lastPaid = state.lastPaid;
         s.stolen = state.stolen;
         s.bounty = state.bounty;
         s.shorts = state.shorts;

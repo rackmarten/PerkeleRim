@@ -72,6 +72,7 @@ namespace PerkeleRim::Teimo
         float         billTotal = 0.0f;
         std::uint32_t paid = 0;        // goods paid for since the game loaded
         float         paidTotal = 0.0f;
+        float         lastPaid = 0.0f;  // the last payment's total
         std::uint32_t stolen = 0;      // goods carried off unpaid since the game loaded
         std::uint32_t bounty = 0;      // gold of bounty they cost
         std::uint32_t shorts = 0;      // payments he couldn't make
