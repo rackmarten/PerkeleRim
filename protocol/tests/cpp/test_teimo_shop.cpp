@@ -36,7 +36,13 @@ TEST_CASE("the stall's message has every spot in world space, the counter and it
     CHECK(stall.count <= Protocol::kStallGoodsMax);
     CHECK(stall.teimo[0] == at.x);
     CHECK(stall.heading == heading);
-    const auto counter = Teimo::StallToWorld(at, heading, Teimo::kCounterTop.x, Teimo::kCounterTop.y, Teimo::kCounterTop.z);
+    // The stall's frame starts kTeimoSpotY behind him: at heading 5.06 (about 290 degrees, facing
+    // west-north-west) that's toward east-south-east, so its origin is east and south of his spot.
+    const auto origin = Teimo::StallToWorld(at, heading, 0.0f, -Teimo::kTeimoSpotY, 0.0f);
+    CHECK(origin.x > at.x);
+    CHECK(origin.y < at.y);
+    CHECK(std::hypot(origin.x - at.x, origin.y - at.y) == doctest::Approx(Teimo::kTeimoSpotY).epsilon(0.001));
+    const auto counter = Teimo::StallToWorld(origin, heading, Teimo::kCounterTop.x, Teimo::kCounterTop.y, Teimo::kCounterTop.z);
     CHECK(stall.counter[0] == doctest::Approx(counter.x));
     CHECK(stall.counter[1] == doctest::Approx(counter.y));
     CHECK(stall.counterHalf[0] == Teimo::kCounterTop.halfX);
@@ -46,8 +52,9 @@ TEST_CASE("the stall's message has every spot in world space, the counter and it
         const auto& spot = Teimo::kStallSpots[i];
         products.insert(good.product);
         CHECK(good.product < Protocol::kShopProducts);
-        const auto w = Teimo::StallToWorld(at, heading, spot.x, spot.y, spot.z);
+        const auto w = Teimo::StallToWorld(origin, heading, spot.x, spot.y, spot.z);
         CHECK(good.position[0] == doctest::Approx(w.x));
+        CHECK(good.position[1] == doctest::Approx(w.y));
         CHECK(good.position[2] == doctest::Approx(w.z));
         CHECK(good.heading >= 0.0f);
         CHECK(good.heading < 6.2832f);

@@ -618,6 +618,9 @@ namespace PerkeleRim::TestKit
                 { "bounty", static_cast<double>(s.bounty) }, { "shorts", static_cast<double>(s.shorts) }, { "money", s.money },
                 { "stallSent", static_cast<double>(s.stallSent) }, { "gold", static_cast<double>(Gold()) }, { "crimeGold", static_cast<double>(WhiterunBounty()) },
                 { "hits", static_cast<double>(s.hits) }, { "fighting", s.fighting }, { "faceNpc", static_cast<double>(s.faceNpc) },
+                { "fleeing", s.fleeing }, { "offSpot", s.offSpot }, { "angle", s.angle * 57.29578 }, { "snaps", static_cast<double>(s.snaps) },
+                { "stops", static_cast<double>(s.stops) }, { "hostile", s.hostile }, { "angry", s.angry }, { "dressed", s.dressed },
+                { "dressings", static_cast<double>(s.dressings) }, { "faceAgain", static_cast<double>(s.faceAgain) }, { "offHome", s.offHome * 57.29578 }, { "stallFwd", s.stallFwd }, { "kumpoFights", static_cast<double>(s.kumpoFights) },
                 { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
                 { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
                 { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 } };
@@ -1425,9 +1428,9 @@ namespace PerkeleRim::TestKit
                     return DescribeTeimo();
                 });
 
-            SkseTestKit::AddCommand("pr.teimo.front", "[distance=<units>]",
-                "Moves the player (Skyrim has it: pr.msc on=false first) in front of Teimo's stall, distance (900) units out along the way it faces, "
-                "facing Teimo; answers with where",
+            SkseTestKit::AddCommand("pr.teimo.front", "[distance=<units>] [side=<units>]",
+                "Moves the player (Skyrim has it: pr.msc on=false first) in front of Teimo's stall, distance (900) units out along the way it faces "
+                "(less than 0: behind him) and side (0) to his right (less than 0: his left), facing Teimo; answers with where",
                 [](Call& a_call) -> Json {
                     if (PlayerSync::Owned()) {
                         throw Error("MSC has the player: take it back first (pr.msc on=false)");
@@ -1439,9 +1442,14 @@ namespace PerkeleRim::TestKit
                     }
                     const auto  s = Teimo::Describe();
                     const float distance = static_cast<float>(a_call.Number("distance", 900.0));
+                    const float side = static_cast<float>(a_call.Number("side", 0.0));
                     const auto  at = teimo->GetPosition();
-                    const RE::NiPoint3 to{ at.x + distance * std::sin(s.home), at.y + distance * std::cos(s.home), at.z + 60.0f };
-                    const float facing = std::fmod(s.home + 3.14159265f, 6.2831853f);
+                    const float sn = std::sin(s.home), c = std::cos(s.home);
+                    const RE::NiPoint3 to{ at.x + distance * sn + side * c, at.y + distance * c - side * sn, at.z + 60.0f };
+                    float facing = std::atan2(at.x - to.x, at.y - to.y);  // clockwise from north, toward Teimo
+                    if (facing < 0.0f) {
+                        facing += 6.2831853f;
+                    }
                     player->SetPosition(to, true);
                     player->SetAngle(RE::NiPoint3(0.0f, 0.0f, facing));
                     return JsonObject{ { "x", to.x }, { "y", to.y }, { "z", to.z }, { "heading", facing * 57.29578 } };
