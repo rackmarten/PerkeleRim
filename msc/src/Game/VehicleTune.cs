@@ -23,6 +23,8 @@ namespace PerkeleRim.Game
             public float RearBrake;   // rear axle brake torque times this, 0 = as MSC has it
             public float Bump;        // compression damping times this on top, 0 = 1
             public float Rebound;     // rebound damping times this on top, 0 = 1
+            public float FastBump;    // compression damping's slope over UnityCar's transitionDamperVelo (fastBumpFactor) times this, 0 = 1
+            public float FastRebound; // rebound damping's slope over it (fastReboundFactor) times this, 0 = 1
             public float FrontSpring; // front axle spring rate times this on top (its damping by the root), 0 = 1
             public float CushionFrom; // share of a wheel's travel from which it pushes back progressively (Springs), 0 = 0.6
             public float Cushion;     // that push at full travel in vehicle weights per wheel, 0 = none
@@ -470,7 +472,7 @@ namespace PerkeleRim.Game
         }
 
         // An axle's suspension, grip and brakes, in this order (Pause puts each back).
-        static float[] AxleValues(Axle a) => new[] { a.suspensionTravel, a.suspensionRate, a.bumpRate, a.reboundRate, a.forwardGripFactor, a.sidewaysGripFactor, a.brakeFrictionTorque };
+        static float[] AxleValues(Axle a) => new[] { a.suspensionTravel, a.suspensionRate, a.bumpRate, a.reboundRate, a.forwardGripFactor, a.sidewaysGripFactor, a.brakeFrictionTorque, a.fastBumpFactor, a.fastReboundFactor };
 
         static void SetAxle(Axle a, float[] v)
         {
@@ -481,9 +483,11 @@ namespace PerkeleRim.Game
             a.forwardGripFactor = v[4];
             a.sidewaysGripFactor = v[5];
             a.brakeFrictionTorque = v[6];
+            a.fastBumpFactor = v[7];
+            a.fastReboundFactor = v[8];
         }
 
-        static string AxleText(Axle a) => $"travel {a.suspensionTravel:0.###} rate {a.suspensionRate:0} bump {a.bumpRate:0} rebound {a.reboundRate:0} grip {a.forwardGripFactor:0.##}/{a.sidewaysGripFactor:0.##} brake {a.brakeFrictionTorque:0}";
+        static string AxleText(Axle a) => $"travel {a.suspensionTravel:0.###} rate {a.suspensionRate:0} bump {a.bumpRate:0} rebound {a.reboundRate:0} grip {a.forwardGripFactor:0.##}/{a.sidewaysGripFactor:0.##} brake {a.brakeFrictionTorque:0} fast {a.fastBumpFactor:0.##}/{a.fastReboundFactor:0.##}";
 
         static System.Collections.Generic.IEnumerable<Axle> AllAxles(Axles axles)
         {
@@ -552,6 +556,8 @@ namespace PerkeleRim.Game
             axle.reboundRate *= damping * (settings.Rebound > 0f ? settings.Rebound : 1f);
             if (settings.Grip > 0f) axle.forwardGripFactor *= settings.Grip;
             if (settings.SideGrip > 0f) axle.sidewaysGripFactor *= settings.SideGrip;
+            if (settings.FastBump > 0f) axle.fastBumpFactor *= settings.FastBump;
+            if (settings.FastRebound > 0f) axle.fastReboundFactor *= settings.FastRebound;
         }
 
         // UnityCar scales the engine's torque, friction and inertia by powerMultiplier, and the
@@ -1048,6 +1054,8 @@ namespace PerkeleRim.Game
                     case "rearbrake": s.RearBrake = v; break;
                     case "bump": s.Bump = v; break;
                     case "rebound": s.Rebound = v; break;
+                    case "fastbump": s.FastBump = v; break;
+                    case "fastrebound": s.FastRebound = v; break;
                     case "front": s.FrontSpring = v; break;
                     case "from": s.CushionFrom = v; break;
                     case "cushion": s.Cushion = v; break;
@@ -1062,7 +1070,7 @@ namespace PerkeleRim.Game
             bool was = t.tuned;
             if (words.Length > 1) t.Pause("to be tuned again");
             t.settings = s;
-            t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}, on rims only {s.OnRims}");
+            t.log($"vehicle tune: {t.name} settings{(words.Length > 1 ? $" now (tuned again {(was ? "in a second" : "at the next handover")})" : "")}: mass {s.Mass}, drop {s.CenterDrop}, spring {s.Spring}, travel {s.Travel}, lift {s.BottomLift}, power {s.Power}, grip {s.Grip}/{s.SideGrip}, rear brake {s.RearBrake}, bump {s.Bump}, rebound {s.Rebound}, fast {s.FastBump}/{s.FastRebound}, front {s.FrontSpring}, cushion {s.Cushion} from {s.CushionFrom}, clear parts {s.ClearParts}, on rims only {s.OnRims}");
         }
 
         // Spike "settle <vehicle> rest|kick|stop [seconds]": how its body settles on its springs (SettleProbe).
@@ -1081,6 +1089,26 @@ namespace PerkeleRim.Game
             probe.Log = t.log;
             probe.Vehicle = t.name;
             probe.Begin(mode, seconds);
+        }
+
+        // Spike "handling <vehicle> [seconds|off]": how it holds the road as it's driven (HandlingProbe).
+        public static void Handling(string args, Island island)
+        {
+            var words = args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var t = words.Length > 0 ? all.FindLast(v => string.Equals(v.name, words[0], StringComparison.OrdinalIgnoreCase)) : null;
+            float seconds = 60f;
+            bool off = words.Length > 1 && words[1].Equals("off", StringComparison.OrdinalIgnoreCase);
+            if (t == null || t.car == null
+                || (words.Length > 1 && !off && !float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out seconds)))
+            { Debug.Log("PerkeleRim: handling: handling <vehicle> [seconds|off]"); return; }
+            var probe = t.car.GetComponent<HandlingProbe>();
+            if (off) { if (probe != null) probe.End(); return; }
+            if (probe == null) probe = t.car.gameObject.AddComponent<HandlingProbe>();
+            else if (probe.Busy) { t.log($"handling: {t.name} still recording, this one not started"); return; }
+            probe.Log = t.log;
+            probe.Vehicle = t.name;
+            probe.Island = island;
+            probe.Begin(seconds);
         }
 
         void SetCenter(CarDynamics dynamics)

@@ -35,7 +35,7 @@ namespace PerkeleRim
         const int DeckLevel = 12;          // ... at least this many of the 25
         const float Raised = 0.02f;
 
-        const byte NearRoad = 1, OnRoad = 2;
+        internal const byte NearRoad = 1, OnRoad = 2;
 
         // Appends the ramps to vertices and triangles; returns how many triangles it added. roads are
         // the chunk's road triangles (x, z of three corners each); none, no ramps. why, if given,
@@ -123,7 +123,7 @@ namespace PerkeleRim
         }
 
         // The highest up-facing surface at each grid point, NaN where there is none.
-        static float[] Sample(Vec3[] v, int[] t, float minX, float minZ, int nx, int nz)
+        internal static float[] Sample(Vec3[] v, int[] t, float minX, float minZ, int nx, int nz, float cell = Cell)
         {
             var h = new float[nx * nz];
             for (int i = 0; i < h.Length; i++) h[i] = float.NaN;
@@ -134,14 +134,14 @@ namespace PerkeleRim
                 if (float.IsNaN(n.y) || n.y < SurfaceY) continue;
                 float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
                 if (Math.Abs(d) < 1e-9f) continue;
-                int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(a.x, Math.Min(b.x, c.x)) - minX) / Cell - 1e-4f));
-                int i1 = Math.Min(nx - 1, (int)Math.Floor((Math.Max(a.x, Math.Max(b.x, c.x)) - minX) / Cell + 1e-4f));
-                int j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(a.z, Math.Min(b.z, c.z)) - minZ) / Cell - 1e-4f));
-                int j1 = Math.Min(nz - 1, (int)Math.Floor((Math.Max(a.z, Math.Max(b.z, c.z)) - minZ) / Cell + 1e-4f));
+                int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(a.x, Math.Min(b.x, c.x)) - minX) / cell - 1e-4f));
+                int i1 = Math.Min(nx - 1, (int)Math.Floor((Math.Max(a.x, Math.Max(b.x, c.x)) - minX) / cell + 1e-4f));
+                int j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(a.z, Math.Min(b.z, c.z)) - minZ) / cell - 1e-4f));
+                int j1 = Math.Min(nz - 1, (int)Math.Floor((Math.Max(a.z, Math.Max(b.z, c.z)) - minZ) / cell + 1e-4f));
                 for (int i = i0; i <= i1; i++)
                     for (int j = j0; j <= j1; j++)
                     {
-                        float x = minX + i * Cell, z = minZ + j * Cell;
+                        float x = minX + i * cell, z = minZ + j * cell;
                         float w1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
                         float w2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
                         float w3 = 1 - w1 - w2;
@@ -156,23 +156,23 @@ namespace PerkeleRim
         }
 
         // OnRoad for grid points inside a road triangle, NearRoad within RoadMargin of one, else 0.
-        static byte[] RoadMask(float[] roads, float minX, float minZ, int nx, int nz)
+        internal static byte[] RoadMask(float[] roads, float minX, float minZ, int nx, int nz, float cell = Cell)
         {
             var mask = new byte[nx * nz];
             if (roads == null) return mask;
             for (int k = 0; k + 5 < roads.Length; k += 6)
             {
                 float ax = roads[k], az = roads[k + 1], bx = roads[k + 2], bz = roads[k + 3], cx = roads[k + 4], cz = roads[k + 5];
-                int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(ax, Math.Min(bx, cx)) - RoadMargin - minX) / Cell));
-                int i1 = Math.Min(nx - 1, (int)Math.Floor((Math.Max(ax, Math.Max(bx, cx)) + RoadMargin - minX) / Cell));
-                int j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(az, Math.Min(bz, cz)) - RoadMargin - minZ) / Cell));
-                int j1 = Math.Min(nz - 1, (int)Math.Floor((Math.Max(az, Math.Max(bz, cz)) + RoadMargin - minZ) / Cell));
+                int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(ax, Math.Min(bx, cx)) - RoadMargin - minX) / cell));
+                int i1 = Math.Min(nx - 1, (int)Math.Floor((Math.Max(ax, Math.Max(bx, cx)) + RoadMargin - minX) / cell));
+                int j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(az, Math.Min(bz, cz)) - RoadMargin - minZ) / cell));
+                int j1 = Math.Min(nz - 1, (int)Math.Floor((Math.Max(az, Math.Max(bz, cz)) + RoadMargin - minZ) / cell));
                 for (int i = i0; i <= i1; i++)
                     for (int j = j0; j <= j1; j++)
                     {
                         int s = i * nz + j;
                         if (mask[s] == OnRoad) continue;
-                        float x = minX + i * Cell, z = minZ + j * Cell;
+                        float x = minX + i * cell, z = minZ + j * cell;
                         if (InTriangle(x, z, ax, az, bx, bz, cx, cz)) mask[s] = OnRoad;
                         else if (Math.Min(SegmentDistance(x, z, ax, az, bx, bz), Math.Min(SegmentDistance(x, z, bx, bz, cx, cz), SegmentDistance(x, z, cx, cz, ax, az))) <= RoadMargin)
                             mask[s] = NearRoad;
