@@ -90,6 +90,8 @@ namespace PerkeleRim::Teimo
         float         faceOff = -1.0f;   // radians (seen from above) between where his face points as drawn (his
                                          // head to the glasses and cap on it) and Kumpo's eyes; -1: not drawn, or no
                                          // head (neck) node with a plain mesh on it
+        float         facePitch = 0.0f;  // radians up his face points as drawn (from his head as baked, level)
+        float         kumpoPitch = 0.0f; // and up from his head to Kumpo's eyes, unlimited
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is

@@ -5,7 +5,11 @@
 // the poses put on his model, "between" the frames drawn between two of them, "moved" is how far (units) his farthest bone
 // stands from where it was built, "lookBones" the nodes his neck and head turn to look at Kumpo, "faceOff" how far his face points from Kumpo's eyes as drawn (degrees, from his
 // head to the glasses and cap on it: catches a head left turned aside while the body and the look are right), "lookYaw"/"lookPitch" the
-// look (degrees from his front; the pitch kept well inside its limits of 20 up and 30 down, Kumpo's eyes about level).
+// look (degrees from his front; the pitch kept well inside its limits of 20 up and 30 down, Kumpo's eyes about level),
+// "facePitch" how far up his face is turned as drawn from his head as baked, "kumpoPitch" how far up Kumpo's eyes are
+// from his, "pitchOff" the two apart: the look reaching Kumpo's eye height, at the counter, close and further back. That
+// the baked head itself is level (not bent forward with his back) shows in the side pictures and in MSC's log
+// ("teimo: moves: head straightened on pelvis").
 // scripts/skytest.ps1 run scenarios/teimo-moves.json in a running session; scenarios/README.md.
 {
   "name": "teimo-moves",
@@ -23,8 +27,33 @@
     { "label": "his stance: poses arrive", "cmd": "pr.teimo", "expect": ["drawn == true", "poses > 0"] },
     { "label": "his bones where they were built (between idle gestures)", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
     { "label": "Teimo standing", "cmd": "screenshot", "name": "stance", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
-    { "label": "he looks at Kumpo: his neck and head found, turned toward him", "cmd": "pr.teimo", "expect": ["lookBones > 0", "offPlayer < 15", "faceOff >= 0", "faceOff < 20", "lookPitch > -25", "lookPitch < 15"] },
-    { "label": "his face from where Kumpo stands", "cmd": "screenshot", "name": "face", "camera": "orbit pr.teimo: yaw=180 distance=70 pitch=0 height=0" },
+    { "label": "he looks at Kumpo: his neck and head found, turned toward him", "cmd": "pr.teimo", "expect": ["lookBones > 0", "offPlayer < 15", "faceOff >= 0", "faceOff < 20", "lookPitch > -25", "lookPitch < 15", "pitchOff ~ 0 +- 5"] },
+    { "label": "his face from where Kumpo stands", "cmd": "screenshot", "name": "face", "camera": "orbit pr.teimo: yaw=180 distance=80 pitch=0 height=25" },
+    { "label": "his face from his side at head height: level, not down at Kumpo's chest", "cmd": "screenshot", "name": "face-side", "camera": "orbit pr.teimo: yaw=235 distance=60 pitch=0 height=25" },
+
+    { "label": "Kumpo close to the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 170 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "label": "still at his face, close", "cmd": "pr.teimo", "expect": ["faceOff >= 0", "faceOff < 20", "pitchOff ~ 0 +- 5"] },
+    { "label": "his face from his side, Kumpo close", "cmd": "screenshot", "name": "face-close", "camera": "orbit pr.teimo: yaw=235 distance=60 pitch=0 height=25" },
+
+    { "label": "Kumpo further back", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 500 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "label": "still at his face, further back", "cmd": "pr.teimo", "expect": ["faceOff >= 0", "faceOff < 20", "pitchOff ~ 0 +- 5"] },
+    { "label": "his face from his side, Kumpo further back", "cmd": "screenshot", "name": "face-far", "camera": "orbit pr.teimo: yaw=235 distance=60 pitch=0 height=25" },
+
+    { "label": "Kumpo back at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 250 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "wait", "seconds": 3 },
 
     { "label": "his till (MSC's spike log: teimo: moves: asked: teimo_cash_register)", "cmd": "pr.send", "line": "teimo play teimo_cash_register" },
     { "cmd": "wait", "seconds": 1 },

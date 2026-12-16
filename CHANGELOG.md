@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Teimo at his stall looks Kumpo in the eyes instead of down at his chest, at the counter, close to it and from further back.
 - A spanner set, floor jack or engine hoist that's destroyed no longer makes the mod write the same line to My Summer Car's log every frame.
 - The built Satsuma no longer bounces as if it had no shock absorbers: parked with Kumpo in it, it sits still, and after a bump or a hard stop it settles at once instead of bobbing. Its stiffer, longer suspension for Skyrim's roads now actually reaches its wheels (My Summer Car kept putting its own back every second), with firmer dampers. Back in My Summer Car's own play it has My Summer Car's suspension as before.
 - Kumpo no longer dies of thirst standing in a lake. E drinks from water from about shin deep, standing, crouched or fully under water (E is a lean too, so he bends down to it). A "drink water" prompt shows when he can, and thirst doesn't drain his health while he stands in water he could drink.

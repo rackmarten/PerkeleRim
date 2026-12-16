@@ -159,3 +159,68 @@ TEST_CASE("his head turns at its pace, and the turn points his front at the look
     CHECK(m[1][1] == doctest::Approx(1.0f));
     CHECK(m[2][2] == doctest::Approx(1.0f));
 }
+
+namespace
+{
+    void Multiply(const float (&a)[3][3], const float (&b)[3][3], float (&out)[3][3])
+    {
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
+            }
+        }
+    }
+
+    // A head bone's turn in his model's frame as baked, its own axes nowhere near his model's (as a rig's often are).
+    void Baked(float (&m)[3][3])
+    {
+        float a[3][3], b[3][3];
+        Teimo::LookMatrix({ 2.0f, 0.9f }, 1.0f, a);
+        // Then rolled a quarter turn about his front (+Y): X to Z.
+        const float roll[3][3] = { { 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } };
+        Multiply(roll, a, b);
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                m[r][c] = b[r][c];
+            }
+        }
+    }
+}
+
+TEST_CASE("his face points up and down by the look's pitch, whatever his head bone's axes")
+{
+    float rest[3][3], turn[3][3], now[3][3];
+    Baked(rest);
+    CHECK(Teimo::FrontPitch(rest, rest) == doctest::Approx(0.0f).epsilon(1e-4));
+    for (const Look look : { Look{ 0.0f, -0.3f }, Look{ 0.8f, 0.2f }, Look{ -1.1f, -0.45f } }) {
+        Teimo::LookMatrix(look, 1.0f, turn);
+        Multiply(turn, rest, now);  // as Teimo.cpp turns his head node: turn * local
+        CHECK(Teimo::FrontPitch(rest, now) == doctest::Approx(look.pitch).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("his neck and head together turn the look once: the pitch isn't taken twice")
+{
+    const Look look{ 0.7f, -0.25f };
+    float      neck[3][3], head[3][3], both[3][3], whole[3][3];
+    Teimo::LookMatrix(look, Teimo::kNeckShare, neck);
+    Teimo::HeadTurn(look, Teimo::kNeckShare, head);
+    Multiply(head, neck, both);  // the neck turns the head with it, then the head the rest
+    Teimo::LookMatrix(look, 1.0f, whole);
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) {
+            CHECK(both[r][c] == doctest::Approx(whole[r][c]).epsilon(1e-4));
+        }
+    }
+    // Without a neck the head takes all of it.
+    Teimo::HeadTurn(look, 0.0f, head);
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) {
+            CHECK(head[r][c] == doctest::Approx(whole[r][c]).epsilon(1e-4));
+        }
+    }
+    float rest[3][3], now[3][3];
+    Baked(rest);
+    Multiply(both, rest, now);
+    CHECK(Teimo::FrontPitch(rest, now) == doctest::Approx(look.pitch).epsilon(1e-4));
+}
