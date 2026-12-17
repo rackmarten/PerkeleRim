@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+Teimo and the Satsuma garage.
+
+![The Satsuma with its headlights on in front of Teimo's stall in Riverwood](docs/media/satsuma-riverwood.jpg)
+![Teimo behind the counter of his stall](docs/media/teimo-stall.jpg)
+![The bare Satsuma shell in the garage, its parts all around](docs/media/satsuma-unbuilt.jpg)
+![The garage near Whiterun with its ramps](docs/media/garage.jpg)
+![The PerkeleRim workshop menu](docs/media/workshop-menu.jpg)
+
 ### Added
 
 - The PerkeleRim workshop menu: press `\` anywhere in Skyrim (or use the garage board) and pick from a list: Call a vehicle (the van, the moped, the Kekmet, the Gifu or the Satsuma, parked in front of you), Fill needs (hunger, thirst, fatigue, stress, urine and dirtiness to 0), Build the Satsuma, Get the Satsuma ready, Repair the Satsuma, Bring all vehicles home and Bring loose car parts home. It's free, except that a dry vehicle is still towed to a pump for its fee. Calls, builds and the repair are refused, with a line saying why, while Kumpo sits in a vehicle, the builds and the repair while a build runs, and the builds while he holds something (protocol v65).
@@ -290,7 +300,8 @@ First public release.
 - The Kekmet no longer hops on the road like a solid block: MSC's tractor has 5 cm of travel on a 75000 N/m spring and sat on its bump stop under its own weight; it now has 30 cm of travel, a softer spring and matching damping. A bounce on its wheels counts half as a crash, so a fast run down a hill doesn't hurt.
 - The moped is easier to ride: it balances only near the lean its turn asks for (none at a crawl, at most 23 degrees) and falls over for real past 30 degrees instead of sliding along the ground trying to stand up (no air assist for a bike lying down either), has more travel and 1.2x to 1.3x grip, and small bumps no longer play MSC's crash sound or stall the engine (only an impact over 9 m/s does).
 
-[Unreleased]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/rackmarten/PerkeleRim/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/rackmarten/PerkeleRim/compare/v0.1.1...v0.2.0
