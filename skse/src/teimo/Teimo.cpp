@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <random>
 #include <string>
 #include <string_view>
@@ -27,6 +28,7 @@ namespace PerkeleRim::Teimo
         constexpr auto          kModelName = "PerkeleRim.Teimo"sv;  // msc/src/Game/TeimoModel.cs
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
         constexpr float         kEyeHeight = 120.0f;          // units above Kumpo's feet his eyes are, where Teimo looks
+        constexpr std::size_t   kNone = static_cast<std::size_t>(-1);  // no such bone among his nodes
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
         // Whose face his Skyrim body wears: a vanilla Nord man of Skyrim.esm with FaceGen of his own
         // (meshes and tint in Skyrim's archives). Teimo's record (a farmer's copy) has none, and a Skyrim
@@ -85,6 +87,10 @@ namespace PerkeleRim::Teimo
             // His look at Kumpo: the nodes his neck and head turn (each bone and the ones below it), and the look now.
             std::vector<std::size_t>  neck;
             std::vector<std::size_t>  head;
+            // Where he stands as drawn (the probe's bodyOff, hipsOff): his pelvis and hips, kNone without them.
+            std::size_t               pelvis = kNone;
+            std::size_t               hipLeft = kNone;
+            std::size_t               hipRight = kNone;
             Look                      look;
             bool                      mismatchLogged = false;
             bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
@@ -241,6 +247,25 @@ namespace PerkeleRim::Teimo
             return out;
         }
 
+        // The node whose own name has every one of a_parts in it, the shortest such, never an end or nub; kNone if none.
+        std::size_t BoneNamed(std::initializer_list<std::string_view> a_parts)
+        {
+            std::size_t found = kNone, length = 0;
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                std::string own(OwnName(state.nodes[i]->name.c_str()));
+                std::transform(own.begin(), own.end(), own.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                bool all = own.find("end") == std::string::npos && own.find("nub") == std::string::npos;
+                for (const auto part : a_parts) {
+                    all = all && own.find(part) != std::string::npos;
+                }
+                if (all && (found == kNone || own.size() < length)) {
+                    found = i;
+                    length = own.size();
+                }
+            }
+            return found;
+        }
+
         bool LoadModel()
         {
             const auto model = ModelView::Find(kModelName);
@@ -271,6 +296,9 @@ namespace PerkeleRim::Teimo
             std::string neck, head;
             state.neck = BoneAndBelow("neck", neck);
             state.head = BoneAndBelow("head", head);
+            state.pelvis = BoneNamed({ "pelvis" });
+            state.hipLeft = BoneNamed({ "thig", "left" });
+            state.hipRight = BoneNamed({ "thig", "right" });
             if (state.neck.empty() && state.head.empty()) {
                 SKSE::log::warn("teimo: no neck or head among his {} bones: he won't look at Kumpo", state.nodes.size());
             } else {
@@ -413,6 +441,31 @@ namespace PerkeleRim::Teimo
             const auto face = sum / static_cast<float>(count) - head->world.translate;
             const auto to = RE::NiPoint3(a_kumpo.x, a_kumpo.y, a_kumpo.z + kEyeHeight) - head->world.translate;
             return std::abs(std::remainder(std::atan2(face.x, face.y) - std::atan2(to.x, to.y), 6.2831853f));
+        }
+
+        // Flat units between his pelvis as drawn and his model's root (MSC's side bakes him around where he stands, so
+        // about 0 whatever MSC's Teimo is doing in his shop); -1 when not drawn or without a pelvis.
+        float BodyOff()
+        {
+            if (state.pelvis == kNone || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            const auto d = state.nodes[state.pelvis]->world.translate - state.node->world.translate;
+            return std::sqrt(d.x * d.x + d.y * d.y);
+        }
+
+        // Radians (seen from above) between the way his hips face as drawn (his right hip from his left, turned a
+        // quarter) and the way his model faces; -1 when not drawn or without both hips.
+        float HipsOff()
+        {
+            if (state.hipLeft == kNone || state.hipRight == kNone || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            const auto r = state.nodes[state.hipRight]->world.translate - state.nodes[state.hipLeft]->world.translate;
+            if (r.x * r.x + r.y * r.y < 1e-6f) {
+                return -1.0f;
+            }
+            return std::abs(std::remainder(std::atan2(-r.y, r.x) - state.heading, 6.2831853f));
         }
 
         void HideModel()
@@ -1016,6 +1069,8 @@ namespace PerkeleRim::Teimo
         s.lookYaw = state.look.yaw;
         s.lookPitch = state.look.pitch;
         s.lookBones = static_cast<std::uint32_t>(state.neck.size() + state.head.size());
+        s.bodyOff = BodyOff();
+        s.hipsOff = HipsOff();
         return s;
     }
 

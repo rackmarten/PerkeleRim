@@ -42,6 +42,8 @@ namespace PerkeleRim.Game
             public Transform Root;
             public Animation Animation;
             public Transform[] Bones;  // the model's node order
+            Matrix4x4 frame = Matrix4x4.identity;    // his root's frame into his stand's (TeimoModel.Stand), as baked
+            Quaternion frameTurn = Quaternion.identity;
             Transform[] all;
             Vector3[] restPosition;
             Quaternion[] restRotation;
@@ -55,7 +57,13 @@ namespace PerkeleRim.Game
                 return source != null && copies != null && copies.TryGetValue(source, out copy) ? copy : null;
             }
 
-            public static Rig Build(Transform source, List<Transform> bones, Action<string> log)
+            // A bone of the copy in his stand's frame, as the model was baked in it: its frame (no scale), its rotation,
+            // and its frame with scale (as ModelSender.RelativeTo, for skinning).
+            public Matrix4x4 Pose(Transform copy) => frame * TeimoModel.BonePose(Root, copy);
+            public Quaternion Turn(Transform copy) => frameTurn * Quaternion.Inverse(Root.rotation) * copy.rotation;
+            public Matrix4x4 Relative(Transform copy) => frame * ModelSender.RelativeTo(Root, copy);
+
+            public static Rig Build(Transform source, List<Transform> bones, Matrix4x4 frame, Quaternion frameTurn, Action<string> log)
             {
                 Animation clips = null;
                 foreach (var a in source.GetComponentsInChildren<Animation>(true))
@@ -65,7 +73,7 @@ namespace PerkeleRim.Game
                 var map = new Dictionary<Transform, Transform>();
                 Copy(source, holder.transform, map);
                 map[source].localScale = source.lossyScale;  // as ModelSender.RelativeTo scales his bones
-                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count], copies = map };
+                var rig = new Rig { Root = map[source], Bones = new Transform[bones.Count], copies = map, frame = frame, frameTurn = frameTurn };
                 for (int i = 0; i < bones.Count; i++) rig.Bones[i] = map[bones[i]];
                 if (clips != null)
                 {
@@ -250,9 +258,8 @@ namespace PerkeleRim.Game
             {
                 var b = rig.Bones[i];
                 if (b == null) continue;
-                var m = TeimoModel.BonePose(rig.Root, b);
-                moved[i] = m.GetColumn(3);
-                turned[i] = Quaternion.Inverse(rig.Root.rotation) * b.rotation;
+                moved[i] = rig.Pose(b).GetColumn(3);
+                turned[i] = rig.Turn(b);
             }
             if (weight < 1f)
             {
@@ -261,8 +268,8 @@ namespace PerkeleRim.Game
                 {
                     var b = rig.Bones[i];
                     if (b == null) continue;
-                    var restAt = (Vector3)TeimoModel.BonePose(rig.Root, b).GetColumn(3);
-                    var restTurn = Quaternion.Inverse(rig.Root.rotation) * b.rotation;
+                    var restAt = (Vector3)rig.Pose(b).GetColumn(3);
+                    var restTurn = rig.Turn(b);
                     moved[i] = Vector3.Lerp(restAt, moved[i], weight);
                     turned[i] = Quaternion.Slerp(restTurn, turned[i], weight);
                 }

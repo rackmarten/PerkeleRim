@@ -623,7 +623,8 @@ namespace PerkeleRim::TestKit
                 { "dressings", static_cast<double>(s.dressings) }, { "faceAgain", static_cast<double>(s.faceAgain) }, { "offHome", s.offHome * 57.29578 }, { "stallFwd", s.stallFwd }, { "kumpoFights", static_cast<double>(s.kumpoFights) },
                 { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
                 { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
-                { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 } };
+                { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 },
+                { "bodyOff", s.bodyOff }, { "hipsOff", s.hipsOff < 0.0f ? -1.0 : s.hipsOff * 57.29578 } };
         }
 
         // A line for MSC's spike commands (msc/src/Spike/SpikeHost.cs: drunk 2, lightson 1, time 6, ...) over the link.

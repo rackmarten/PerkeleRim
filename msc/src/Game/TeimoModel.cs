@@ -10,8 +10,9 @@ namespace PerkeleRim.Game
     // MSC's Teimo as one of MSC's own models for Skyrim (ModelSender, by name, like the death
     // overlay): the shopkeeper behind his counter, his skinned mesh baked in the pose he stands in
     // (or a frame of one of his own clips, PoseClip) and his plain meshes as they are,
-    // relative to his root with his feet at 0. Read from the running game, nothing shipped. Skyrim
-    // hangs it on its Teimo at the stall in Riverwood (skse/src/teimo/Teimo.cpp).
+    // around where he stands (StandFrame: his pelvis over the ground, his hips' front) with his
+    // feet at 0, wherever in his shop MSC has him. Read from the running game, nothing shipped.
+    // Skyrim hangs it on its Teimo at the stall in Riverwood (skse/src/teimo/Teimo.cpp).
     public static class TeimoModel
     {
         public const string Name = "PerkeleRim.Teimo";
@@ -20,8 +21,12 @@ namespace PerkeleRim.Game
         // the spike's "teimo pose <clip> <seconds>".
         public static string PoseClip = "";
         public static float PoseTime;
-        // The model's key for ModelSender: a new pose is a new model.
-        public static string Key => Name + "/" + PoseClip + "/" + PoseTime;
+        // A test's shift of MSC's Teimo about his shop while he's baked (the spike's "teimo shift <right> <ahead> <turn>"):
+        // his Pivot moved (metres along his root's axes) and turned (degrees clockwise) for the read, then put back.
+        public static float ShiftRight, ShiftAhead, ShiftTurn;
+        static bool Shifted => ShiftRight != 0f || ShiftAhead != 0f || ShiftTurn != 0f;
+        // The model's key for ModelSender: a new pose (or shift) is a new model.
+        public static string Key => Name + "/" + PoseClip + "/" + PoseTime + (Shifted ? $"/{ShiftRight}/{ShiftAhead}/{ShiftTurn}" : "");
         const float RetryEvery = 5f;  // seconds between looks while MSC has no Teimo to draw
         static float nextTry;
         static string failed;  // the last failure logged, so each is logged once
@@ -88,6 +93,7 @@ namespace PerkeleRim.Game
                 yield break;
             }
             Pose(root, log);
+            var shift = Shift(root, log);
             string path = Path(root);
             var model = new ModelData { Name = Name };
             var materials = new ModelSender.Materials();
@@ -105,12 +111,15 @@ namespace PerkeleRim.Game
                 foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     if (r != null && r.bones != null)
                         foreach (var b in r.bones) if (b != null) skeleton.Add(b);
+                // Everything below is read in his stand's frame, not his root's: MSC moves him about his shop
+                // (his Pivot, his clips) while his root stays, and Skyrim places and turns the model by its origin.
+                var frame = Stand(root, skeleton, log, out Quaternion frameTurn);
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null || !r.enabled || !ActiveBelow(root, r.transform) || !Drawn(root, r.transform)) continue;
                     var skinned = r as SkinnedMeshRenderer;
                     Mesh mesh;
-                    Matrix4x4 m = ModelSender.RelativeTo(root, r.transform);
+                    Matrix4x4 m = frame * ModelSender.RelativeTo(root, r.transform);
                     string name = ModelSender.PathBelow(root, r.transform);
                     if (skinned != null)
                     {
@@ -145,11 +154,13 @@ namespace PerkeleRim.Game
                 // His bones as they stood for the bake: the steps after are later frames, and he may move.
                 foreach (var bone in nodes)
                 {
-                    poses[bone] = BonePose(root, bone);
-                    turns[bone] = BoneRotation(root, bone);
+                    poses[bone] = frame * BonePose(root, bone);
+                    turns[bone] = Skyrim(frameTurn * Quaternion.Inverse(root.rotation) * bone.rotation);
                 }
-                rig = TeimoMoves.Rig.Build(root, nodes, log);
+                rig = TeimoMoves.Rig.Build(root, nodes, frame, frameTurn, log);
                 Reskin(rig, parts, log);
+                Unshift(shift);  // all of him read: MSC's Teimo back where he was
+                shift = null;
                 yield return "baking Teimo";
                 if (low == float.MaxValue) low = 0f;
                 // Each node at the bone's pose in his skeleton's copy (as baked, his neck and head straightened:
@@ -159,9 +170,9 @@ namespace PerkeleRim.Game
                 {
                     var bone = nodes[i];
                     var copy = rig.Bones[i];
-                    var pose = copy != null ? BonePose(rig.Root, copy) : poses[bone];
+                    var pose = copy != null ? rig.Pose(copy) : poses[bone];
                     var at = Coords.UnityToSkyrim(Unity(pose.GetColumn(3)));
-                    var q = copy != null ? BoneRotation(rig.Root, copy) : turns[bone];
+                    var q = copy != null ? Skyrim(rig.Turn(copy)) : turns[bone];
                     model.Nodes.Add(new ModelNodeData { Name = RigidSkin.NodeName(ModelSender.PathBelow(root, bone)), Translation = new[] { at.x, at.y, at.z - low }, Rotation = new[] { q.x, q.y, q.z, q.w } });
                 }
                 foreach (var part in parts)
@@ -170,7 +181,7 @@ namespace PerkeleRim.Game
                     // one, read whole at the next try.
                     if (part.Renderer == null) yield break;
                     int node = part.Node != null ? nodes.IndexOf(part.Node) : -1;
-                    var on = node >= 0 && part.OnCopy && rig.Bones[node] != null ? BonePose(rig.Root, rig.Bones[node]) : node >= 0 ? poses[part.Node] : Matrix4x4.identity;
+                    var on = node >= 0 && part.OnCopy && rig.Bones[node] != null ? rig.Pose(rig.Bones[node]) : node >= 0 ? poses[part.Node] : Matrix4x4.identity;
                     var m = node >= 0 ? on.inverse * part.M : part.M;
                     int before = model.Meshes.Count;
                     foreach (var step in sender.AddMesh(model, materials, part.Renderer, part.Mesh, m, part.Name, node, null)) yield return step;
@@ -183,6 +194,7 @@ namespace PerkeleRim.Game
             }
             finally
             {
+                Unshift(shift);
                 foreach (var mesh in baked) UnityEngine.Object.Destroy(mesh);
                 if (!done && rig != null && rig.Root != null) UnityEngine.Object.Destroy(rig.Root.parent.gameObject);
             }
@@ -210,10 +222,66 @@ namespace PerkeleRim.Game
         internal static Matrix4x4 BonePose(Transform root, Transform bone) =>
             Matrix4x4.TRS(ModelSender.RelativeTo(root, bone).GetColumn(3), Quaternion.Inverse(root.rotation) * bone.rotation, Vector3.one);
 
-        internal static Quat BoneRotation(Transform root, Transform bone)
+        internal static Quat Skyrim(Quaternion r) => Coords.UnityToSkyrim(new Quat(r.x, r.y, r.z, r.w));
+
+        // Where he stands in his root's frame (StandFrame: his pelvis over the ground, the way his hips face), as the
+        // matrix that takes his root's frame into it; turn: its rotation alone. Identity when he has no pelvis to go by.
+        static Matrix4x4 Stand(Transform root, HashSet<Transform> skeleton, Action<string> log, out Quaternion turn)
         {
-            var r = Quaternion.Inverse(root.rotation) * bone.rotation;
-            return Coords.UnityToSkyrim(new Quat(r.x, r.y, r.z, r.w));
+            Transform pelvis = null, left = null, right = null;
+            foreach (var b in skeleton)
+            {
+                if (StandFrame.IsPelvis(b.name) && (pelvis == null || b.name.Length < pelvis.name.Length)) pelvis = b;
+                if (StandFrame.IsHip(b.name, true) && (left == null || b.name.Length < left.name.Length)) left = b;
+                if (StandFrame.IsHip(b.name, false) && (right == null || b.name.Length < right.name.Length)) right = b;
+            }
+            turn = Quaternion.identity;
+            if (pelvis == null)
+            {
+                log("teimo: no pelvis among his bones: baked around his root, as MSC placed him in his shop");
+                return Matrix4x4.identity;
+            }
+            var stand = StandFrame.Of(Unity(ModelSender.RelativeTo(root, pelvis).GetColumn(3)),
+                left != null ? Unity(ModelSender.RelativeTo(root, left).GetColumn(3)) : (Vec3?)null,
+                right != null ? Unity(ModelSender.RelativeTo(root, right).GetColumn(3)) : (Vec3?)null);
+            var yaw = Quaternion.Euler(0f, stand.Yaw, 0f);
+            turn = Quaternion.Inverse(yaw);
+            log($"teimo: stands with his pelvis {stand.Offset * Coords.UnitsPerMeter:0} units from his root ({stand.X * Coords.UnitsPerMeter:0} right, " +
+                $"{stand.Z * Coords.UnitsPerMeter:0} ahead), " + (stand.Facing ? $"his hips turned {stand.Yaw:0} degrees clockwise from its front" : "no hips found: his root's front kept") +
+                ": baked and moved around where he stands");
+            return Matrix4x4.TRS(new Vector3(stand.X, 0f, stand.Z), yaw, Vector3.one).inverse;
+        }
+
+        // His Pivot (all of him below his root) shifted as a test asked (ShiftRight...), for one read: what to put back.
+        sealed class PivotShift
+        {
+            public Transform Pivot;
+            public Vector3 Position;
+            public Quaternion Rotation;
+        }
+
+        static PivotShift Shift(Transform root, Action<string> log)
+        {
+            if (!Shifted) return null;
+            var pivot = root.Find("Pivot");
+            if (pivot == null)
+            {
+                log("teimo: no Pivot below his root to shift");
+                return null;
+            }
+            var saved = new PivotShift { Pivot = pivot, Position = pivot.localPosition, Rotation = pivot.localRotation };
+            float scale = root.lossyScale.x != 0f ? root.lossyScale.x : 1f;
+            pivot.localPosition += new Vector3(ShiftRight, 0f, ShiftAhead) / scale;
+            pivot.localRotation = Quaternion.Euler(0f, ShiftTurn, 0f) * pivot.localRotation;
+            log($"teimo: shifted for this read: his Pivot {ShiftRight:0.00} m right, {ShiftAhead:0.00} m ahead, turned {ShiftTurn:0} degrees");
+            return saved;
+        }
+
+        static void Unshift(PivotShift shift)
+        {
+            if (shift == null || shift.Pivot == null) return;
+            shift.Pivot.localPosition = shift.Position;
+            shift.Pivot.localRotation = shift.Rotation;
         }
 
         internal static Vec3 Unity(Vector4 v) => new Vec3(v.x, v.y, v.z);
@@ -311,11 +379,11 @@ namespace PerkeleRim.Game
             public Matrix4x4 M;
             public string Name;
             public Transform Node;  // the bone it moves with, null: his root
-            public bool OnCopy;     // skinned again on his skeleton's copy (Reskin): M is his root's frame
+            public bool OnCopy;     // skinned again on his skeleton's copy (Reskin): M is his stand's frame
         }
 
         // His skinned pieces skinned again on his skeleton's copy (its neck and head straightened: TeimoMoves.Rig),
-        // in his root's frame, so his neck bends between the straightened head and his shoulders. Baked as he stands,
+        // in his stand's frame, so his neck bends between the straightened head and his shoulders. Baked as he stands,
         // with the head turned aside, the head piece turned back straight would swing the neck it was baked with out
         // past his jaw. A renderer with a bone the copy lacks stays as baked.
         static void Reskin(TeimoMoves.Rig rig, List<Part> parts, Action<string> log)
@@ -355,7 +423,7 @@ namespace PerkeleRim.Game
         }
 
         // r's mesh skinned on the copy's bones (linear blend of each bone's frame times its bindpose), in his
-        // root's frame: positions and normals, null if a bone has no copy or a blend shape is on (the bake has it,
+        // stand's frame: positions and normals, null if a bone has no copy or a blend shape is on (the bake has it,
         // the mesh's own vertices don't). An empty bone slot is left out, as Pieces leaves it out. Normals take the
         // frames as they are, right while his bones and bindposes scale evenly.
         static Vector3[][] Skin(SkinnedMeshRenderer r, TeimoMoves.Rig rig)
@@ -374,7 +442,7 @@ namespace PerkeleRim.Game
                 if (bones[i] == null) continue;
                 var copy = rig.CopyOf(bones[i]);
                 if (copy == null) return null;
-                frames[i] = ModelSender.RelativeTo(rig.Root, copy) * binds[i];
+                frames[i] = rig.Relative(copy) * binds[i];
             }
             var from = mesh.vertices;
             var fromNormals = mesh.normals;

@@ -104,6 +104,9 @@ namespace PerkeleRim::Teimo
         float         faceOff = -1.0f;   // radians (seen from above) between where his face points as drawn (his
                                          // head to the glasses and cap on it) and Kumpo's eyes; -1: not drawn, or no
                                          // head (neck) node with a plain mesh on it
+        float         bodyOff = -1.0f;   // flat units between his pelvis as drawn and his model's root; -1: not drawn, no pelvis
+        float         hipsOff = -1.0f;   // radians between the way his hips face as drawn and his model's heading; -1: not
+                                         // drawn, no hips
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is

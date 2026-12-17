@@ -1321,8 +1321,16 @@ namespace PerkeleRim.Spike
                         else if (words.Length > 1 && words[1].ToLower() == "again") sender.ModelsAgain(words.Length > 2 && words[2].ToLower() == "cold");
                         else SpikeLog.Write("cmd: models again [cold]");
                         break;
-                    case "teimo":  // "teimo" lists every Teimo MSC has and what he's made of; "teimo pose idle 0.5" bakes him from that clip and time again; "teimo say paivaa1" plays a line; "teimo play teimo_cash_register" plays his clips at the stall
-                        if (words.Length > 2 && words[1].ToLower() == "pose")
+                    case "teimo":  // "teimo" lists every Teimo MSC has and what he's made of; "teimo pose idle 0.5" bakes him from that clip and time again; "teimo say paivaa1" plays a line; "teimo play teimo_cash_register" plays his clips at the stall; "teimo shift 1.5 -0.8 70" bakes him again as if MSC had him that far right and ahead (metres) and turned (degrees) in his shop, "teimo shift -" as he is
+                        if (words.Length > 1 && words[1].ToLower() == "shift")
+                        {
+                            bool back = words.Length < 5;
+                            PerkeleRim.Game.TeimoModel.ShiftRight = back ? 0f : float.Parse(words[2], CultureInfo.InvariantCulture);
+                            PerkeleRim.Game.TeimoModel.ShiftAhead = back ? 0f : float.Parse(words[3], CultureInfo.InvariantCulture);
+                            PerkeleRim.Game.TeimoModel.ShiftTurn = back ? 0f : float.Parse(words[4], CultureInfo.InvariantCulture);
+                            SpikeLog.Write($"cmd: Teimo baked shifted {PerkeleRim.Game.TeimoModel.ShiftRight} m right, {PerkeleRim.Game.TeimoModel.ShiftAhead} m ahead, turned {PerkeleRim.Game.TeimoModel.ShiftTurn} degrees");
+                        }
+                        else if (words.Length > 2 && words[1].ToLower() == "pose")
                         {
                             PerkeleRim.Game.TeimoModel.PoseClip = words[2] == "-" ? "" : words[2];
                             PerkeleRim.Game.TeimoModel.PoseTime = words.Length > 3 ? float.Parse(words[3], CultureInfo.InvariantCulture) : 0f;
