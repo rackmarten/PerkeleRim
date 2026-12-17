@@ -1,0 +1,60 @@
+// "satsuma full" and "satsuma ready" on a car with parts left half mounted, as an F10 handover mid-build left them in the
+// 4 December playtest: the battery taken out by MSC's own Remove part but left lying in its tray (tag PART, no joint,
+// Installed false, under pivot_battery) with its cable clamps still bolted, and a headlight unhung from its pivot and
+// floating 2 m behind the car while MSC's database still has it installed ("satsuma halfmount", SatsumaParts.HalfMount).
+// full takes the headlight off through its Remove part and fits it again, and fits the battery from its tray after
+// turning its clamps out (MSC's battery place takes it only with neither clamp bolted); ready bolts them in again and
+// says from MSC's database whether the battery is in ("satsuma ready: FAILED: ..." when not). MSC's log has
+// "satsuma: full: <trigger>: ... half mounted" and "... lies on the car loose" for what was found.
+// Checked through MSC's database (pr.part), the PartSet (the headlight attached and drawn on the car) and MSC's own
+// Electrics: Kumpo turns the key, and MSC's electrics come on only with the battery in and both cables bolted.
+// Needs a fresh session (the Satsuma stays built); about 15 min, most of it the build (scripts/satsuma-test.ps1 -HalfMounted).
+{
+  "name": "satsuma-half-mounted",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "the left headlight on", "cmd": "pr.part", "name": "headlightleft1", "expect": ["installed == true", "attached == true"] },
+
+    // Half mounted, as the handover left them.
+    { "cmd": "pr.send", "line": "satsuma halfmount battery(clone)" },
+    { "cmd": "pr.send", "line": "satsuma halfmount headlight left(clone)" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the headlight off the car, MSC's database still saying installed", "cmd": "pr.part", "name": "headlightleft1",
+      "expect": ["installed == true", "attached == false"] },
+    { "label": "half mounted, from MSC's view", "cmd": "pr.mscshot", "name": "msc-half-mounted" },
+
+    // As the operator did: full, then ready.
+    { "label": "full again", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "ready again", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the left headlight fitted again, on the car and drawn there", "cmd": "pr.part", "name": "headlightleft1",
+      "expect": ["installed == true", "attached == true", "drawnOnCar == true"] },
+    { "label": "MSC's database: the parts still on", "cmd": "pr.part", "expect": ["installed > 85"] },
+    { "label": "MSC's view after the recovery", "cmd": "pr.mscshot", "name": "msc-recovered" },
+    { "label": "Skyrim's view of its front", "cmd": "screenshot", "name": "recovered-front", "camera": "orbit pr.vehicle:satsuma yaw=200 distance=450 pitch=15" },
+
+    // The electrics: in, the key on (as satsuma-drive.json does), and MSC's Electrics reads the battery in and both its
+    // cables bolted (VehicleState's electrics flag), its Starter wired.
+    { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "engine == false", "starterWired == true"] },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the ignition", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "the key on: MSC's electrics on (the battery in, both cables bolted) and the starter wired", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["electrics == true", "starterWired == true"] },
+    { "cmd": "pr.send", "line": "dump pivot_battery Car/Electrics" },
+    { "label": "a click turns it off again", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

@@ -1,4 +1,5 @@
 #include "drink/HeldDrinkView.h"
+#include "model/ModelView.h"
 
 #include "held_drink.h"
 #include "Ini.h"
@@ -20,6 +21,7 @@ namespace PerkeleRim::HeldDrinkView
             RE::NiPointer<RE::NiNode> node;
             Held::Vec                 boundsMin, boundsMax;  // its form's object bounds
             bool                      placedLogged = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights while in the world's scene (ModelView::Lit)
             bool                      covered = false;  // Cover
             int                       world = -1;  // PerkeleRim.ini HeldDrinkScene=world: the world's scene instead (to compare)
         } state;
@@ -139,6 +141,7 @@ namespace PerkeleRim::HeldDrinkView
             }
             state.node->name = kNodeName;
             scene->AttachChild(state.node.get(), true);
+            state.lit = 0;
             SKSE::log::info("held drink: {:08X} hangs in {} ({}), scale {:.2f}", state.form, scene->name.c_str(),
                 state.world == 1 ? "the world's scene" : "the first-person 3D", local.scale);
         }
@@ -156,6 +159,11 @@ namespace PerkeleRim::HeldDrinkView
         state.node->local.scale = world.scale / sceneScale;
         RE::NiUpdateData update{};
         state.node->Update(update);
+        if (state.world == 1 && state.lit != ModelView::LitEpoch()) {  // in the world's scene, placed: Skyrim's lights take it like the items
+            if (ModelView::Lit(state.node.get())) {
+                state.lit = ModelView::LitEpoch();
+            }
+        }
         if (!state.placedLogged) {
             state.placedLogged = true;
             // The model's neck where it ended up, against the grip MSC sent: both from the eye.

@@ -46,8 +46,9 @@ $now = Get-Date
 $build = Get-DevBuild (Get-NextVersion $repoVersion $tags) $now $commit
 Write-Host "Dev build $($build.Version) of $($build.Short): $($build.Zip)"
 
-& "$PSScriptRoot/build.ps1" -Version $build.Version
+# The ESP first: build.ps1 would build a stale one again itself.
 & "$PSScriptRoot/build-esp.ps1"
+& "$PSScriptRoot/build.ps1" -Version $build.Version
 $notice = "PerkeleRim $($build.Version), an untested dev build of main at commit $commit ($($now.ToString('yyyy-MM-dd'))).`r`n" +
     "It isn't a release and may break saves: back up your My Summer Car and Skyrim saves before you play it.`r`n" +
     "Releases: https://github.com/rackmarten/PerkeleRim/releases/latest"

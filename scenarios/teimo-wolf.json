@@ -1,0 +1,118 @@
+// A fight by Teimo's stall isn't his (tools/esp-gen: his hold-position package ignores combat; skse/src/teimo/Teimo.cpp:
+// a fight he's pulled into anyway is stopped the same frame, angry with Kumpo or not, and idle off his spot he's put back
+// on it). A wolf set on Kumpo in front of the counter: Teimo stays on his spot drawn as MSC's Teimo, never fighting or
+// running, all through the fight (the wolf does pull him in now and then: "stops" counts those, each ended at once).
+// Kumpo punches him: a fight with Kumpo ("kumpoFights") he drops at once, not angry or hostile, still on his spot.
+// Undressed (as an actor reset leaves him), his outfit goes back on. Saved off his spot, he's back on it after the load
+// (that a load needs no wait first is teimo_talk.h's, tested in test_teimo.cpp: here Kumpo stands by the spot until he
+// steps away, so the wait is over by then either way). Kumpo walks up to the counter and Teimo faces him. Last, the starter
+// save again reverts his base record (changed by the outfit put back on), borrowed face and all: it goes back on ("faceAgain").
+// pr.teimo's "offSpot" is how far (units) he stands from his spot, "fleeing" a flee package running, "snaps" the times he
+// was put back on his spot, "dressings" the times his outfit went back on. The wolf goes for Kumpo; one that turns on
+// Teimo instead puts him down (essential), which fails the checks: run it again. Writes the save PerkeleRimTeimoOffSpotTest.
+// scripts/skytest.ps1 run scenarios/teimo-wolf.json in a running session; scenarios/README.md.
+{
+  "name": "teimo-wolf",
+  "steps": [
+    { "label": "Skyrim takes Kumpo; the starter save again, so Teimo is calm behind his counter whatever ran before", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo in front of Teimo's counter", "cmd": "pr.teimo.front", "distance": 250 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "Teimo on his spot, drawn, calm", "cmd": "pr.teimo",
+      "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false", "stops == 0", "faceNpc == 80799"] },
+
+    // A wolf at Kumpo, set on him.
+    { "label": "a wolf (EncWolf) at Kumpo", "cmd": "console", "command": "player.placeatme 23ABE" },
+    { "label": "in the world", "cmd": "wait", "seconds": 1 },
+    { "label": "set on Kumpo", "cmd": "console", "ref": "name:Wolf", "command": "startcombat player" },
+    { "label": "the wolf fights", "cmd": "wait", "until": "combat == true", "for": "state name:Wolf", "timeout": 10 },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "Teimo stays out of it", "cmd": "pr.teimo", "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false"] },
+    { "label": "the fight by the stall", "cmd": "screenshot", "name": "fight", "camera": "orbit pr.teimo: yaw=150 distance=450 pitch=-15 height=60" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "still out of it", "cmd": "pr.teimo", "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false"] },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "and still", "cmd": "pr.teimo", "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false"] },
+    { "label": "the wolf killed", "cmd": "console", "ref": "name:Wolf", "command": "kill" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "Teimo kept out of it: no fight with Kumpo, still on his spot", "cmd": "pr.teimo",
+      "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false", "hostile == false", "kumpoFights == 0"] },
+    { "label": "the dead wolf gone", "cmd": "console", "ref": "name:Wolf", "command": "disable" },
+
+    // Kumpo punches him (MSC's Hit key from just in front of the counter): the punch lands, he drops the fight at once and stays put.
+    { "label": "Kumpo at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "just in front of it", "cmd": "pr.teimo.front", "distance": 135 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "pr.send", "line": "event DROP_PART" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "looks at Teimo", "cmd": "pr.send", "line": "gaze PerkeleRim.Actor" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "and punches (H)", "cmd": "pr.key", "key": 104, "seconds": 0.2 },
+    { "label": "the punch landed, and made it a fight with Kumpo (taken out of at once)", "cmd": "wait", "until": ["hits >= 1", "kumpoFights >= 1"], "for": "pr.teimo", "timeout": 5 },
+    { "label": "Teimo drops it: not fighting, angry, hostile or running, drawn on his spot",
+      "cmd": "wait", "until": ["fighting == false", "angry == false", "hostile == false", "fleeing == false", "drawn == true", "offSpot < 40"],
+      "for": "pr.teimo", "timeout": 8 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "and stays out of it", "cmd": "pr.teimo",
+      "expect": ["fighting == false", "angry == false", "hostile == false", "fleeing == false", "drawn == true", "offSpot < 40"] },
+    { "label": "his face after the punch", "cmd": "screenshot", "name": "punched", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+
+    // Undressed, as an actor reset left him in the playtest: his outfit goes back on.
+    { "label": "everything off", "cmd": "console", "ref": "name:Teimo", "command": "unequipall" },
+    { "label": "dressed again", "cmd": "wait", "until": ["dressed == true", "dressings >= 1"], "for": "pr.teimo", "timeout": 10 },
+
+    // Saved off his spot: Kumpo stands by it (he's not put back into Kumpo), Teimo 3 m off it, then the save is loaded
+    // and Kumpo steps back to the counter.
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo by Teimo's spot, behind it (in front is the counter)", "cmd": "pr.teimo.front", "distance": -40 },
+    { "label": "Teimo 3 m off it", "cmd": "console", "ref": "name:Teimo", "command": "setpos x 25260" },
+    { "cmd": "wait", "seconds": 0.3 },
+    { "cmd": "pr.teimo", "expect": ["offSpot > 210"] },
+    { "label": "saved like that", "cmd": "console", "command": "save PerkeleRimTeimoOffSpotTest" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the save loaded", "cmd": "pr.load", "save": "PerkeleRimTeimoOffSpotTest" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "cmd": "wait", "seconds": 5 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo steps off the spot (250 from where Teimo stands now, well clear of it)", "cmd": "pr.teimo.front", "distance": 250 },
+    { "label": "Teimo back on his spot, drawn, dressed and calm",
+      "cmd": "wait", "until": ["snaps >= 1", "offSpot < 5", "drawn == true", "dressed == true", "hostile == false"], "for": "pr.teimo", "timeout": 10 },
+
+    // Kumpo walks up to the counter: Teimo faces him.
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo 5 m out from the counter", "cmd": "pr.teimo.front", "distance": 350 },
+    { "cmd": "wait", "seconds": 2 },
+    { "cmd": "pr.msc", "expect": "msc == true" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "and walks up to it (W)", "cmd": "pr.key", "key": 119, "seconds": 1.5 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "Teimo on his spot, facing Kumpo", "cmd": "pr.teimo",
+      "expect": ["drawn == true", "offSpot < 5", "distance < 340", "offPlayer < 15", "faceOff >= 0", "faceOff < 20"] },
+    { "label": "his face from where Kumpo stands", "cmd": "screenshot", "name": "after", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+
+    // The starter save again: the save above has his base record changed (his outfit put back on), so this load
+    // reverts it to the plugin's, his borrowed face with it. It goes back on, and his Skyrim body shows with it off his spot.
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "cmd": "wait", "seconds": 15 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.teimo.front", "distance": 250 },
+    { "label": "his face back on after the load", "cmd": "wait", "until": ["faceNpc == 80799", "faceAgain >= 1", "drawn == true"], "for": "pr.teimo", "timeout": 10 },
+    { "label": "Teimo moved off his spot", "cmd": "console", "ref": "name:Teimo", "command": "setpos x 25260" },
+    { "cmd": "wait", "seconds": 0.3 },
+    { "label": "shown as Skyrim's actor, Ulfberth's face", "cmd": "pr.teimo", "expect": ["drawn == false", "offSpot > 210", "faceNpc == 80799"] },
+    "pause",
+    { "label": "his Skyrim face after the load", "cmd": "screenshot", "name": "face-after-load", "camera": "orbit pr.teimo: yaw=120 distance=100 pitch=-5 height=0" },
+    "resume",
+    { "label": "and back on his spot", "cmd": "wait", "until": ["offSpot < 5", "drawn == true"], "for": "pr.teimo", "timeout": 10 },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

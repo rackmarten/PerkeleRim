@@ -54,6 +54,26 @@ Describe 'Save-SessionFiles and Restore-SessionFiles' {
         [IO.File]::ReadAllText($ours) | Should -Be 'the player''s own'
     }
 
+    It 'finishes on a second try what a held file stopped halfway' {
+        $ErrorActionPreference = 'Stop'  # as the scripts run it (common.ps1)
+        $second = Join-Path $game 'Plugins\Msc.dll'
+        [IO.File]::WriteAllText($second, 'the player''s own mod')
+        Save-SessionFiles $store -Keep @($ours, $absent, $second) -Move @($other) | Should -BeTrue
+        foreach ($path in $ours, $absent, $second) { [IO.File]::WriteAllText($path, 'the test build') }
+        Save-DeployStamps $store
+        # As a game's DLL still held just after it was closed: readable, not writable.
+        $held = [IO.File]::Open($second, 'Open', 'Read', 'Read')
+        try { { Restore-SessionFiles $store } | Should -Throw } finally { $held.Dispose() }
+        [IO.File]::ReadAllText($ours) | Should -Be 'the player''s own'  # got this far
+        Test-Path $other | Should -BeFalse
+        @(Get-ChangedSinceDeploy $store).Count | Should -Be 0  # what's back isn't a change
+        (Restore-SessionFiles $store) | Should -Contain $second
+        [IO.File]::ReadAllText($second) | Should -Be 'the player''s own mod'
+        [IO.File]::ReadAllText($other) | Should -Be 'another mod'
+        Test-Path $absent | Should -BeFalse
+        Test-Path $store | Should -BeFalse
+    }
+
     It "doesn't watch a file the game writes itself" {
         Save-SessionFiles $store -Keep @($ours, $absent) | Should -BeTrue
         [IO.File]::WriteAllText($ours, 'the test build')
@@ -69,6 +89,16 @@ Describe 'Save-SessionFiles and Restore-SessionFiles' {
         Save-SessionFiles $store -Keep @($ours) -Move @($other) | Should -BeTrue
         [IO.File]::WriteAllText($other, 'put back by someone')
         { Save-SessionFiles $store -Keep @($ours) -Move @($other) } | Should -Throw '*is back*'
+    }
+
+    It "doesn't restore over a newer build of a file it set aside, unless forced" {
+        Save-SessionFiles $store -Keep @($ours) -Move @($other) | Should -BeTrue
+        Save-DeployStamps $store
+        [IO.File]::WriteAllText($other, 'its newer build')
+        { Restore-SessionFiles $store } | Should -Throw '*AhShitRim.dll*changed since*'
+        [IO.File]::ReadAllText($other) | Should -Be 'its newer build'
+        [void] (Restore-SessionFiles $store -Force)
+        [IO.File]::ReadAllText($other) | Should -Be 'another mod'
     }
 
     It 'sets aside a file that turns up only by the second deploy' {
@@ -114,5 +144,72 @@ Describe 'Restore-MscDoorstop' {
         Restore-MscDoorstop $msc | Should -BeTrue
         [IO.File]::ReadAllText((Join-Path $msc 'doorstop_config.ini')) | Should -Be 'skipIntro = false'
         Restore-MscDoorstop $msc | Should -BeFalse
+    }
+}
+
+Describe 'A session''s own My Summer Car save' {
+    BeforeEach {
+        $root = Join-Path $TestDrive ([guid]::NewGuid())
+        $saves = Join-Path $root 'My Summer Car'
+        $chosen = Join-Path $root 'half-built'
+        $store = Join-Path $root 'store'
+        New-Item -ItemType Directory -Force $saves, $chosen | Out-Null
+        foreach ($f in 'defaultES2File.txt', 'items.txt', 'meshsave.txt', 'options.txt') { [IO.File]::WriteAllText((Join-Path $saves $f), "player $f") }
+        foreach ($f in 'defaultES2File.txt', 'items.txt', 'options.txt') { [IO.File]::WriteAllText((Join-Path $chosen $f), "test $f") }
+    }
+
+    It 'covers the save files of both, never the settings' {
+        $names = @(Get-MscSavePaths $saves $chosen | ForEach-Object { Split-Path -Leaf $_ })
+        $names | Should -Be @('defaultES2File.txt', 'items.txt', 'meshsave.txt')
+    }
+
+    It 'plays the chosen save and puts the player''s back on restore' {
+        Save-SessionFiles $store -Keep @(Get-MscSavePaths $saves $chosen) | Should -BeTrue
+        Use-MscSave $saves $chosen
+        [IO.File]::ReadAllText((Join-Path $saves 'defaultES2File.txt')) | Should -Be 'test defaultES2File.txt'
+        Test-Path (Join-Path $saves 'meshsave.txt') | Should -BeFalse  # not in the chosen save
+        [IO.File]::ReadAllText((Join-Path $saves 'options.txt')) | Should -Be 'player options.txt'
+        [void] (Restore-SessionFiles $store)
+        foreach ($f in 'defaultES2File.txt', 'items.txt', 'meshsave.txt', 'options.txt') {
+            [IO.File]::ReadAllText((Join-Path $saves $f)) | Should -Be "player $f"
+        }
+    }
+
+    It 'deletes what MSC wrote beside the session''s save, never the settings or the kept files' {
+        Save-SessionFiles $store -Keep @(Get-MscSavePaths $saves $chosen) | Should -BeTrue
+        Use-MscSave $saves $chosen
+        [IO.File]::WriteAllText((Join-Path $saves 'new.txt'), 'msc wrote it')
+        $kept = @(Read-SessionList $store | ForEach-Object { $_.path })
+        Remove-MscStrayFiles $saves $kept | Should -Be @('new.txt')
+        Test-Path (Join-Path $saves 'new.txt') | Should -BeFalse
+        Test-Path (Join-Path $saves 'options.txt') | Should -BeTrue
+        Test-Path (Join-Path $saves 'defaultES2File.txt') | Should -BeTrue
+        Remove-MscStrayFiles $saves @() | Should -BeNullOrEmpty  # nothing kept (a session from before saves were kept): nothing goes
+    }
+
+    It 'takes a folder, and refuses one without a save' {
+        Resolve-MscSave $chosen | Should -Be (Resolve-Path $chosen).Path
+        { Resolve-MscSave (Join-Path $root 'nothing') } | Should -Throw '*no My Summer Car save*'
+    }
+
+    It 'is the starter save unless set, and the player''s own only as player' {
+        Resolve-MscSave '' $chosen | Should -Be (Resolve-Path $chosen).Path
+        Resolve-MscSave $null $chosen | Should -Be (Resolve-Path $chosen).Path
+        { Resolve-MscSave '' } | Should -Throw '*starter*'
+        { Resolve-MscSave '' (Join-Path $root 'nothing') } | Should -Throw '*no My Summer Car save*'
+        Resolve-MscSave 'player' $chosen | Should -BeNullOrEmpty
+    }
+
+    It 'keeps the player''s own save files and puts them back as they were' {
+        $was = (Get-Date).AddDays(-30)
+        (Get-Item (Join-Path $saves 'defaultES2File.txt')).LastWriteTime = $was
+        Save-SessionFiles $store -Keep @(Get-MscSavePaths $saves $saves) | Should -BeTrue
+        [IO.File]::WriteAllText((Join-Path $saves 'defaultES2File.txt'), 'msc wrote it')
+        [IO.File]::WriteAllText((Join-Path $saves 'options.txt'), 'msc settings')
+        [void] (Restore-SessionFiles $store)
+        [IO.File]::ReadAllText((Join-Path $saves 'defaultES2File.txt')) | Should -Be 'player defaultES2File.txt'
+        (Get-Item (Join-Path $saves 'defaultES2File.txt')).LastWriteTime | Should -Be $was
+        [IO.File]::ReadAllText((Join-Path $saves 'options.txt')) | Should -Be 'msc settings'  # settings stay MSC's
+        Get-MscSavePaths (Join-Path $root 'none') (Join-Path $root 'none') | Should -BeNullOrEmpty  # no MSC save folder yet
     }
 }

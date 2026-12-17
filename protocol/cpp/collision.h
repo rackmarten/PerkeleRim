@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "../perkelerim_protocol.h"
@@ -20,6 +22,38 @@ namespace PerkeleRim::Collision
     inline std::int32_t ChunkIndex(float a_coord)
     {
         return static_cast<std::int32_t>(std::floor(a_coord / static_cast<float>(Protocol::kCollisionChunkUnits)));
+    }
+
+    // The chunks a straight line from (a_x, a_y) along the unit direction (a_dx, a_dy) passes
+    // through within a_length, in order, the one it starts in first. A line through a chunk corner
+    // goes straight into the diagonal one. The same walk as msc/src/Link/DashPath.cs.
+    inline std::vector<std::pair<std::int32_t, std::int32_t>> ChunksAlong(float a_x, float a_y, float a_dx, float a_dy, float a_length)
+    {
+        const float  size = static_cast<float>(Protocol::kCollisionChunkUnits);
+        const float  inf = std::numeric_limits<float>::infinity();
+        std::int32_t cx = ChunkIndex(a_x), cy = ChunkIndex(a_y);
+        std::vector<std::pair<std::int32_t, std::int32_t>> chunks{ { cx, cy } };
+        const int stepX = (a_dx > 0.0f) - (a_dx < 0.0f), stepY = (a_dy > 0.0f) - (a_dy < 0.0f);
+        float     nextX = stepX > 0 ? ((cx + 1) * size - a_x) / a_dx : stepX < 0 ? (cx * size - a_x) / a_dx : inf;
+        float     nextY = stepY > 0 ? ((cy + 1) * size - a_y) / a_dy : stepY < 0 ? (cy * size - a_y) / a_dy : inf;
+        const float everyX = stepX != 0 ? size / std::fabs(a_dx) : inf;
+        const float everyY = stepY != 0 ? size / std::fabs(a_dy) : inf;
+        for (int i = 0; i < 4096; i++) {
+            const float t = (std::min)(nextX, nextY);
+            if (t >= a_length) {
+                break;
+            }
+            if (nextX <= nextY) {
+                cx += stepX;
+                nextX += everyX;
+            }
+            if (nextY <= t) {
+                cy += stepY;
+                nextY += everyY;
+            }
+            chunks.emplace_back(cx, cy);
+        }
+        return chunks;
     }
 
     // Heights sampled on a (cells + 1) x (cells + 1) grid covering one chunk, edges included, so

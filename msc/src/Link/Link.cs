@@ -33,6 +33,7 @@ namespace PerkeleRim
         bool peerSeen;
         ulong peerHeartbeat;
         ulong peerSeenMs;
+        uint peerPid;
         byte[] receiveBuffer = new byte[4096];
 
         public Link(Side side, Action<string> log, string mappingName = Wire.MappingName)
@@ -44,6 +45,8 @@ namespace PerkeleRim
 
         public State CurrentState => state;
         public bool IsUp => state == State.Up;
+        // The peer's process id as its PeerInfo had it at the last Tick: 0 once it detached (or before it attached).
+        public uint PeerPid => peerPid;
 
         static string SideName(Side s) => s == Side.Skyrim ? "Skyrim plugin" : "MSC mod";
         static Side Other(Side s) => s == Side.Skyrim ? Side.Msc : Side.Skyrim;
@@ -138,7 +141,7 @@ namespace PerkeleRim
             Interlocked.Increment(ref *(long*)&self->heartbeat);
 
             uint peerVersion = (uint)Thread.VolatileRead(ref *(int*)&peer->version);
-            uint peerPid = (uint)Thread.VolatileRead(ref *(int*)&peer->pid);
+            peerPid = (uint)Thread.VolatileRead(ref *(int*)&peer->pid);
             if (peerVersion != 0 && peerVersion != Wire.ProtocolVersion)
             {
                 Disable("protocol mismatch: the " + SideName(Other(side)) + " speaks v" + peerVersion + ", this " +
@@ -307,6 +310,33 @@ namespace PerkeleRim
             return false;
         }
 
+        // One slot: the Satsuma's (value.vehicle says whose; Skyrim checks it).
+        public void WritePartSet(ref PartSet value)
+        {
+            if (basePtr == null || !attached) return;
+            var slot = (PartSetSlot*)(basePtr + Wire.OffsetPartSetSlot);
+            BeginWrite(&slot->seq, out uint n);
+            slot->value = value;
+            EndWrite(&slot->seq, n);
+        }
+
+        public bool ReadPartSet(out PartSet value)
+        {
+            value = default(PartSet);
+            if (!IsUp) return false;
+            var slot = (PartSetSlot*)(basePtr + Wire.OffsetPartSetSlot);
+            for (int attempt = 0; attempt < 64; attempt++)
+            {
+                uint before = (uint)Thread.VolatileRead(ref *(int*)&slot->seq);
+                if (before == 0) return false;
+                if ((before & 1) != 0) continue;
+                value = slot->value;
+                Thread.MemoryBarrier();
+                if ((uint)Thread.VolatileRead(ref *(int*)&slot->seq) == before) return true;
+            }
+            return false;
+        }
+
         static void BeginWrite(uint* seq, out uint n)
         {
             n = *seq;
@@ -425,6 +455,17 @@ namespace PerkeleRim
         }
 
         // ---- Rings ----
+
+        // How full the outbound ring is, 0 to 1 (1 while the link is down): a sender that only keeps a
+        // latest value (TeimoMoves) waits rather than queue one that will be stale when read.
+        public float OutboundFill()
+        {
+            if (!IsUp) return 1f;
+            RingHeader* ring = Outbound(side);
+            ulong head = (ulong)Interlocked.Read(ref *(long*)&ring->head);
+            ulong tail = (ulong)Interlocked.Read(ref *(long*)&ring->tail);
+            return ring->capacity == 0 ? 1f : (float)(head - tail) / ring->capacity;
+        }
 
         // Outbound ring (MSC -> Skyrim here). False when the link is down, the ring is full or the
         // message can never fit.

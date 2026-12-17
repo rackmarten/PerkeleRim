@@ -19,4 +19,5 @@ fi
 
 if [[ "$target" == all || "$target" == cs ]]; then
     dotnet test "$root/msc/tests/PerkeleRim.Tests.csproj" -nologo --filter 'FullyQualifiedName!~PerkeleRim.Tests.LinkTests'
+    dotnet test "$root/tools/esp-gen/tests/EspGen.Tests.csproj" -nologo
 fi

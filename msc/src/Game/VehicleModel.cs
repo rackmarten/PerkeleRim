@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PerkeleRim.Protocol;
 using UnityEngine;
@@ -9,7 +10,8 @@ namespace PerkeleRim.Game
     // vehicle), and its pose every frame. Every MSC object of it with a mesh, switched off or not, is
     // one node straight under the model's root, its meshes in the node's frame (scale baked in);
     // VehicleParts then carries each node's pose relative to the vehicle and whether MSC draws it.
-    // The player and items riding along are left out.
+    // The player and items riding along are left out. Read in steps over several frames (ModelSender):
+    // the nodes Fill poses change over to the new model only once it is read whole.
     public sealed unsafe class VehicleModel
     {
         Transform[] nodes = new Transform[0];  // ModelNode order
@@ -23,10 +25,18 @@ namespace PerkeleRim.Game
         // ModelChunk.model of the model these nodes are of, 0 until it was asked for.
         public uint Id;
 
-        public ModelData Read(string name, Transform car, Transform player, ModelSender sender, Action<string> log)
+        // The van's rules for what isn't a light (glass blended, MSC's default material left out): also
+        // the Satsuma's parts, each a model of its own (SatsumaParts), whose skinned meshes (the fan belt, the struts, the
+        // halfshafts) are drawn too, baked as they are posed when read.
+        public static readonly ModelSender.Look Plain = new ModelSender.Look { Key = "van", Keep = KeepMaterial, Adjust = Blend, Skinned = true };
+
+        // Yields what it is doing after each bit of work, the model last. exclude (optional) leaves
+        // objects out that are drawn otherwise: the Satsuma's attached parts, each a model of its own.
+        public IEnumerable Read(string name, Transform car, Transform player, ModelSender sender, Action<string> log, Predicate<Transform> exclude = null)
         {
+            if (car == null) yield break;  // gone since it was asked for
             var model = new ModelData { Name = name };
-            var plain = new ModelSender.Look { Key = "van", Keep = KeepMaterial, Adjust = Blend };
+            var plain = Plain;
             var lit = new ModelSender.Look { Key = "lit", Keep = KeepMaterial, Diffuse = GlowTexture, Adjust = (m, data) => VanModel.Lit(Blend(m, data)) };
             var materials = new ModelSender.Materials();
             var found = new List<Transform>();
@@ -34,9 +44,10 @@ namespace PerkeleRim.Game
             int switchedOff = 0, left = 0, lights = 0;
             foreach (var renderer in car.GetComponentsInChildren<MeshRenderer>(true))
             {
+                if (renderer == null || car == null) continue;  // destroyed since
                 var t = renderer.transform;
                 var path = ModelSender.PathBelow(car, t);
-                if ((player != null && t.IsChildOf(player)) || path.Contains("(itemx)") || VanModel.Skipped(path)) { left++; continue; }
+                if ((player != null && t.IsChildOf(player)) || path.Contains("(itemx)") || VanModel.Skipped(path) || (exclude != null && exclude(t))) { left++; continue; }
                 if (found.Count == Wire.VehiclePartCapacity)
                 {
                     log($"vehicle model: more than {Wire.VehiclePartCapacity} objects, {path} left out");
@@ -45,24 +56,32 @@ namespace PerkeleRim.Game
                 }
                 var m = ModelSender.RelativeTo(car, t);
                 var pose = Pose(car, t, m);
-                int before = model.Meshes.Count;
-                bool light = VanModel.IsLight(path);
-                sender.AddRenderer(model, materials, renderer, pose.inverse * m, path.Replace('/', '|'), found.Count, light ? lit : plain);
-                if (model.Meshes.Count == before) continue;
                 var p = Position(pose);
                 var q = Rotation(car, t);
+                int before = model.Meshes.Count;
+                bool light = VanModel.IsLight(path);
+                foreach (var step in sender.AddRenderer(model, materials, renderer, pose.inverse * m, path.Replace('/', '|'), found.Count, light ? lit : plain))
+                    yield return step;
+                if (renderer == null || materials.Cut)  // it or its mesh destroyed while it was read
+                {
+                    model.Meshes.RemoveRange(before, model.Meshes.Count - before);
+                    materials.Cut = false;
+                    continue;
+                }
+                if (model.Meshes.Count == before) continue;
                 model.Nodes.Add(new ModelNodeData { Name = path, Translation = new[] { p.x, p.y, p.z }, Rotation = new[] { q.x, q.y, q.z, q.w } });
                 found.Add(t);
                 shown.Add(renderer);
                 if (!Visible(renderer)) switchedOff++;
                 if (light) lights++;
             }
+            if (car == null) yield break;  // the vehicle went meanwhile
             nodes = found.ToArray();
             renderers = shown.ToArray();
             ReadLights(car, model, log);
             log($"vehicle model: {name} has {nodes.Length} objects ({switchedOff} switched off, {lights} lights), {left} left out, " +
                 $"{model.Meshes.Count} meshes, {lightObjects.Length} Unity lights");
-            return model;
+            yield return model;
         }
 
         // MSC's own Unity Lights that Skyrim draws (VanModel.LightRole), with where they shine from
@@ -160,7 +179,7 @@ namespace PerkeleRim.Game
             return Coords.UnityToSkyrim(new Quat(r.x, r.y, r.z, r.w));
         }
 
-        static bool KeepMaterial(Material m) => m != null && !VanModel.SkipMaterial(m.name);
+        static bool KeepMaterial(Material m) => m != null && !VanModel.SkipMaterial(m.name) && !VanModel.SkipShader(m.shader != null ? m.shader.name : null);
 
         static ModelMaterialData Blend(Material m, ModelMaterialData data)
         {

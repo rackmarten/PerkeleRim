@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <set>
 #include <string>
 #include <utility>
@@ -130,15 +131,28 @@ TEST_CASE("of several drinks at once MSC shows the strongest bottle")
     CHECK(Food::Shown(D::None, D::Juice) == D::Juice);
 }
 
-TEST_CASE("a sip of water: crouched, on foot, ankle deep, not too often")
+TEST_CASE("a sip of water: on foot, from about shin deep, not too often")
 {
     using namespace Food::Water;
-    CHECK(CanSip(0.2f, true, true, 10.0f));
-    CHECK(CanSip(kSipLevel, true, true, kSipSeconds));
-    CHECK_FALSE(CanSip(0.05f, true, true, 10.0f));   // a wet patch
-    CHECK_FALSE(CanSip(0.2f, false, true, 10.0f));   // standing
-    CHECK_FALSE(CanSip(0.2f, true, false, 10.0f));   // seated, or Skyrim has the player
-    CHECK_FALSE(CanSip(0.2f, true, true, 0.5f));     // the last sip is still going
+    CHECK(CanSip(0.3f, true, 10.0f));                 // E's lean bends him over it
+    CHECK(CanSip(kSipLevel, true, kSipSeconds));
+    CHECK(CanSip(1.0f, true, 10.0f));                 // fully under water
+    CHECK_FALSE(CanSip(0.1f, true, 10.0f));           // ankle deep
+    CHECK_FALSE(CanSip(0.05f, true, 10.0f));          // a wet patch
+    CHECK_FALSE(CanSip(1.0f, false, 10.0f));          // seated, or Skyrim has the player
+    CHECK_FALSE(CanSip(0.3f, true, 0.5f));            // the last sip is still going
+}
+
+TEST_CASE("water he can sip from is drinkable, so thirst doesn't kill him in it, between sips too")
+{
+    using namespace Food::Water;
+    CHECK(Drinkable(kSipLevel, true));
+    CHECK(Drinkable(1.0f, true));
+    CHECK_FALSE(Drinkable(0.1f, true));    // ankle deep
+    CHECK_FALSE(Drinkable(1.0f, false));   // seated in a vehicle in a river
+    CHECK_FALSE(Drinkable(std::nextafter(kSipLevel, 0.0f), true));   // just under the line
+    CHECK_FALSE(CanSip(std::nextafter(kSipLevel, 0.0f), true, kSipSeconds));
+    CHECK_FALSE(CanSip(kSipLevel, true, std::nextafter(kSipSeconds, 0.0f)));  // the last sip not quite over
 }
 
 TEST_CASE("alcohol comes in a bottle and leaves an empty; food has no alcohol and shows nothing")

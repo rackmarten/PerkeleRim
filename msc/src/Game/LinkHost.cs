@@ -15,9 +15,10 @@ namespace PerkeleRim.Game
 
         readonly Stopwatch clock = Stopwatch.StartNew();
         Link link;
-        long lastTick;
+        SelfSave selfSave;
 
         public static Link Current => instance != null ? instance.link : null;
+        public static SelfSave SelfSave => instance != null ? instance.selfSave : null;
 
         // Every line goes to output_log.txt; MSCLoader's console (which writes there too) only gets
         // the ones a player should see (ConsoleLine).
@@ -41,29 +42,28 @@ namespace PerkeleRim.Game
             Application.runInBackground = true;
             Action<string> log = Log;
             link = new Link(Side.Msc, log);
+            // A test session's partner keeps quiet and leaves the cursor alone; read before the redirect, which uses it.
+            try { QuietSession.Start(log); }
+            catch (Exception e) { log("test session setup FAILED: " + e); }
             // Redirect the game's Input calls to InputShim before the game scene loads.
             try { InputRedirect.Apply(log); }
             catch (Exception e) { log("input redirect FAILED: " + e); }
+            selfSave = gameObject.AddComponent<SelfSave>();
+            selfSave.Init(log);
             gameObject.AddComponent<PlayerLink>().Init(log);
         }
 
-        void Update() => Tick();
-
-        void Tick()
+        void Update()
         {
-            lastTick = clock.ElapsedMilliseconds;
-            link.Tick((ulong)lastTick);
+            link.Tick((ulong)clock.ElapsedMilliseconds);
+            QuietSession.Guard(Log);
         }
 
-        // Ticks the link from inside work that holds MSC's frame on purpose for longer than the
-        // peer timeout allows (reading the Gifu's model takes over 2 s), at most every 100 ms. Still
-        // on the main thread: a real stall stops the heartbeat as before.
-        public static void KeepAlive()
+        void OnApplicationQuit()
         {
-            if (instance != null && instance.clock.ElapsedMilliseconds - instance.lastTick >= 100) instance.Tick();
+            selfSave.OnQuitting();
+            link.Dispose();
         }
-
-        void OnApplicationQuit() => link.Dispose();
 
         void OnDestroy() => link.Dispose();
     }

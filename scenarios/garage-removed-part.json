@@ -1,0 +1,75 @@
+// A Satsuma part the player takes off the car by hand comes home with the garage board (msc/src/Game/GarageMover.cs,
+// IsSatsumaPart; docs/PROTOCOL.md "The Satsuma garage"): the left door put on by MSC's own hand and taken off again with
+// a right click on MSC's disassemble icon, as a player does. MSC's Remove part leaves it at the scene's root, not under
+// CARPARTS where a save's load puts the loose parts; the board's check counts it off its slot (MSC's log:
+// `garage: door left(Clone) is ... m off its nearest slot ... at the scene's root`) and its parts request brings it
+// back. Runs in any order in a session: its start strips the Satsuma and sends every part home.
+// scripts/skytest.ps1 run scenarios/garage-removed-part.json in a running session; MSC's lines (`cmd: fetch:`,
+// `cmd: offer:`, `cmd: look:`) are in its PerkeleRim_spike.log, `garage:` in output_log.txt and PerkeleRim.log.
+{
+  "name": "garage-removed-part",
+  "steps": [
+    // Kumpo where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left.
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and again: right after a strip the doors can still be moving and slip off their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the vehicles home: the Satsuma set down over its pit again (a strip can shove it along the lane)", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "none off its slot to start with", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
+
+    // The left door on through MSC's own hand.
+    {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
+    {"label": "the left door is off the car", "cmd": "pr.part", "name": "door_left", "expect": ["installed == false", "attached == false"]},
+    {"label": "the left door held under Kumpo's crosshair", "cmd": "pr.send", "line": "fetch door left eyes"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "a left click picks it up (MSC's hand)", "cmd": "pr.key", "key": 323},
+    {"cmd": "wait", "seconds": 1.5},
+    {"label": "Kumpo at the left door's place on the car", "cmd": "pr.send", "line": "look trigger_door_left"},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "the part counted as held into its place", "cmd": "pr.send", "line": "offer trigger_door_left"},
+    {"label": "MSC shows its assemble icon", "cmd": "wait", "until": "assemble == true", "for": "pr.lookat", "timeout": 4},
+    {"label": "a left click puts it on", "cmd": "pr.key", "key": 323},
+    {"label": "MSC has it on the car", "cmd": "wait", "until": "installed == true", "for": "pr.part door_left", "timeout": 5},
+    {"label": "Skyrim draws it on the car", "cmd": "wait", "until": "drawnOnCar == true", "for": "pr.part door_left", "timeout": 5},
+    {"cmd": "pr.part", "name": "door_left", "expect": ["attached == true", "boltsOut == true"]},
+
+    // And off again as a player takes it off: MSC's disassemble icon and a right click, MSC's own Remove part.
+    {"label": "lying down by the door (Ctrl twice: crouch, prone), within MSC's 1 m reach of it", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "Kumpo looks at the door itself", "cmd": "pr.send", "line": "look door left(Clone)$"},
+    {"label": "MSC shows its disassemble icon", "cmd": "wait", "until": "disassemble == true", "for": "pr.lookat", "timeout": 6},
+    {"label": "a right click takes it off", "cmd": "pr.key", "key": 324},
+    {"label": "MSC has it off the car", "cmd": "wait", "until": "installed == false", "for": "pr.part door_left", "timeout": 5},
+    {"label": "and Skyrim no longer draws it there", "cmd": "wait", "until": "attached == false", "for": "pr.part door_left", "timeout": 5},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "Kumpo up again (Ctrl twice: prone, standing)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"cmd": "pr.key", "key": 306},
+    {"label": "the door settles where it fell", "cmd": "wait", "seconds": 3},
+
+    // The board: the door counted off its slot, then brought back onto it.
+    {"label": "the door, at the scene's root now, counts as off its slot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed >= 1", "last.slotted > 40"]},
+    {"label": "the board brings the parts home", "cmd": "pr.garage.board", "what": "parts", "expect": ["last.slotted > 40"]},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "every part in the bay on its slot, the door too", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
+    {"label": "a clear day", "cmd": "scene", "presets": "day clear"},
+    "wait frames=45",
+    "pause",
+    {"cmd": "screenshot", "name": "parts-home", "camera": "top pr.bay: distance=900 near=620"},
+    "resume",
+    {"cmd": "scene", "presets": "restore"}
+  ]
+}

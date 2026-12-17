@@ -8,7 +8,7 @@ namespace PerkeleRim.Protocol
     public static class Wire
     {
         public const uint Magic = 0x4D495250;
-        public const uint ProtocolVersion = 50;
+        public const uint ProtocolVersion = 66;
         public const string MappingName = @"Local\PerkeleRim.Link";
         public const uint PeerTimeoutMs = 2000;
         public const uint CollisionChunkUnits = 2048;
@@ -17,16 +17,17 @@ namespace PerkeleRim.Protocol
         public const uint OffsetInputSlot = 128;
         public const uint OffsetPlayerSlot = 256;
         public const uint OffsetVehicleSlot = 384;
-        public const uint OffsetVehiclePartsSlot = 896;
-        public const uint OffsetItemSlot = 33920;
-        public const uint OffsetHandLayerSlot = 39104;
-        public const uint OffsetActorSlot = 39168;
-        public const uint OffsetParticleSlot = 40768;
-        public const uint OffsetRingToMsc = 57216;
+        public const uint OffsetVehiclePartsSlot = 1024;
+        public const uint OffsetPartSetSlot = 42304;
+        public const uint OffsetItemSlot = 87424;
+        public const uint OffsetHandLayerSlot = 97728;
+        public const uint OffsetActorSlot = 97792;
+        public const uint OffsetParticleSlot = 99392;
+        public const uint OffsetRingToMsc = 115840;
         public const uint RingToMscCapacity = 4194304;
-        public const uint OffsetRingToSkyrim = 4251584;
+        public const uint OffsetRingToSkyrim = 4310208;
         public const uint RingToSkyrimCapacity = 262144;
-        public const uint MappingSize = 4513792;
+        public const uint MappingSize = 4572416;
 
         public const uint InputOwnsPlayer = 0x1;
         public const uint InputPaused = 0x2;
@@ -57,15 +58,23 @@ namespace PerkeleRim.Protocol
         public const uint VehicleValid = 0x1;
         public const uint VehicleDriven = 0x2;
         public const uint VehicleSeat = 0x4;
+        public const uint VehicleEngine = 0x8;
+        public const uint VehicleCranking = 0x10;
+        public const uint VehicleElectrics = 0x20;
+        public const uint VehicleStarterWired = 0x40;
         public const uint VehicleHayosiko = 1;
         public const uint VehicleJonnez = 2;
         public const uint VehicleKekmet = 3;
         public const uint VehicleGifu = 4;
-        public const uint VehicleCount = 4;
+        public const uint VehicleSatsuma = 5;
+        public const uint VehicleCount = 5;
         public const uint AnchorVehicleSpot = 0x1;
         public const uint VehiclePartCapacity = 256;
+        public const uint TeimoBoneMax = 32;  // TeimoPose.bones
         public const uint PartVisible = 0x1;
-        public const uint ItemCapacity = 128;
+        public const uint PartSetCapacity = 1024;
+        public const uint PartSetBuilding = 0x1;
+        public const uint ItemCapacity = 256;
         public const uint ItemVisible = 0x1;
         public const uint ItemHeld = 0x2;
         public const uint ItemForm = 0x4;
@@ -75,6 +84,28 @@ namespace PerkeleRim.Protocol
         public const uint ParticleCapacity = 512;
         public const uint LookAtTextMax = 255;
         public const uint LookAtUse = 0x1;
+        public const uint LookAtAssemble = 0x2;
+        public const uint LookAtDisassemble = 0x4;
+        public const uint LookAtPartName = 0x8;
+        public const uint TeimoClipMax = 48;
+        public const uint PartNameMax = 40;
+        public const uint PartInstalled = 0x1;
+        public const uint PartBolted = 0x2;
+        public const uint PartPlaced = 0x4;
+        public const uint PartDamaged = 0x8;
+        public const uint PartGone = 0x10;
+        public const float PartMoved = 17.5f;
+        public const uint ToolJack = 1;
+        public const uint ToolHoist = 2;
+        public const uint ToolPlaced = 0x1;
+        public const uint ToolRaised = 0x2;
+        public const uint ToolAtLoad = 0x4;
+        public const uint ToolHooked = 0x8;
+        public const uint ToolHookBolted = 0x10;
+        public const uint ToolHeld = 0x20;
+        public const float ToolLiftMoved = 0.01f;
+        public const uint FuelTextLow = 0x1;
+        public const uint FuelTextDry = 0x2;
         public const uint ModelChunkMax = 49152;
         public const uint ModelSizeMax = 67108864;
         public const uint ModelNameMax = 48;
@@ -89,6 +120,7 @@ namespace PerkeleRim.Protocol
         public const uint LightWork = 7;
         public const uint LightBeacon = 8;
         public const uint ModelTextureRgba8 = 1;
+        public const uint ModelTextureShared = 2;
         public const uint ModelTextureSizeMax = 2048;
         public const uint ModelMeshVertexMax = 65535;
         public const uint DamageCrash = 1;
@@ -133,6 +165,56 @@ namespace PerkeleRim.Protocol
         public const uint BlackoutDrunk = 1;
         public const uint BlackoutKnockout = 2;
         public const uint StockSpotsMax = 16;
+        public const uint ShopBeer = 0;
+        public const uint ShopSausages = 1;
+        public const uint ShopPizza = 2;
+        public const uint ShopChips = 3;
+        public const uint ShopMacaron = 4;
+        public const uint ShopJuice = 5;
+        public const uint ShopMilk = 6;
+        public const uint ShopCigarettes = 7;
+        public const uint ShopMotorOil = 8;
+        public const uint ShopCoffee = 9;
+        public const uint ShopMosquitoSpray = 10;
+        public const uint ShopProducts = 11;
+        public const uint StallGoodsMax = 16;
+        public const uint ShopBill = 1;
+        public const uint ShopPaid = 2;
+        public const uint ShopShort = 3;
+        public const uint ShopStolen = 4;
+        public const uint BayMoveSatsuma = 0x1;    // GarageBay.request
+        public const uint BayPartsHome = 0x2;
+        public const uint BayVehiclesHome = 0x4;
+        public const uint BayCheck = 0x8;
+        public const uint BayStand = 0x10;
+        public const uint WorkshopCallVan = 1;    // Workshop.action
+        public const uint WorkshopCallMoped = 2;
+        public const uint WorkshopCallKekmet = 3;
+        public const uint WorkshopCallGifu = 4;
+        public const uint WorkshopCallSatsuma = 5;
+        public const uint WorkshopFillNeeds = 6;
+        public const uint WorkshopBuildSatsuma = 7;
+        public const uint WorkshopReadySatsuma = 8;
+        public const uint WorkshopRepairSatsuma = 9;
+        public const uint WorkshopFixTyres = 10;
+        public const uint WorkshopSpawn = 32;     // + Spawn*
+        public const uint SpawnMotorOil = 0;
+        public const uint SpawnCoolant = 1;
+        public const uint SpawnBrakeFluid = 2;
+        public const uint SpawnTwoStroke = 3;
+        public const uint SpawnSparkplugs = 4;
+        public const uint SpawnAlternatorBelt = 5;
+        public const uint SpawnLightBulbs = 6;
+        public const uint SpawnBattery = 7;
+        public const uint SpawnOilFilter = 8;
+        public const uint SpawnFuses = 9;
+        public const uint SpawnNitrous = 10;
+        public const uint SpawnExtinguisher = 11;
+        public const uint SpawnSpannerSet = 12;
+        public const uint SpawnFloorJack = 13;
+        public const uint SpawnHoist = 14;
+        public const uint WorkshopDoneOk = 1;     // WorkshopDone.result
+        public const uint WorkshopDoneRefused = 2;
         public const uint FuelPumpsMax = 8;
         public const uint MaterialCutout = 0x1;
         public const uint MaterialBlend = 0x2;
@@ -181,6 +263,18 @@ namespace PerkeleRim.Protocol
         JunkBack = 33,
         Blackout = 34,
         HeldDrink = 35,
+        TeimoLine = 36,
+        TeimoStall = 37,
+        TeimoPay = 38,
+        TeimoShop = 39,
+        GarageBay = 40,
+        GarageDone = 41,
+        PartState = 42,
+        ToolState = 43,
+        TeimoPose = 44,
+        SkyrimMainMenu = 45,
+        Workshop = 46,
+        WorkshopDone = 47,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -289,7 +383,7 @@ namespace PerkeleRim.Protocol
         public float steer;
         public fixed float wheelSpin[4];
         public fixed float seat[3];
-        public uint reserved;
+        public float fuel;  // v62: litres in its tank, NaN without one found
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -346,6 +440,51 @@ namespace PerkeleRim.Protocol
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct AttachedPart
+    {
+        public uint part;
+        public uint model;
+        public uint flags;
+        public fixed float rotation[4];
+        public fixed float translation[3];
+        public uint parent;
+    }
+
+    // parts holds kPartSetCapacity AttachedParts.
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct PartSet
+    {
+        public uint frame;
+        public uint vehicle;
+        public uint generation;
+        public uint count;
+        public uint flags;
+        public fixed uint reserved[3];
+        public fixed byte parts[45056];
+
+        public AttachedPart Get(int i)
+        {
+            if ((uint)i >= Wire.PartSetCapacity) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = parts) return ((AttachedPart*)p)[i];
+        }
+
+        public void Set(int i, AttachedPart part)
+        {
+            if ((uint)i >= Wire.PartSetCapacity) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = parts) ((AttachedPart*)p)[i] = part;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct PartSetSlot
+    {
+        public uint seq;
+        public uint reserved;
+        public PartSet value;
+        public fixed byte pad[24];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public unsafe struct ItemPose
     {
         public uint id;
@@ -363,7 +502,7 @@ namespace PerkeleRim.Protocol
         public uint generation;
         public uint count;
         public uint reserved;
-        public fixed byte items[5120];
+        public fixed byte items[10240];
 
         public ItemPose Get(int i)
         {
@@ -672,6 +811,44 @@ namespace PerkeleRim.Protocol
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct StallGood
+    {
+        public uint product;
+        public fixed float position[3];
+        public float heading;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoStall
+    {
+        public uint generation;
+        public uint count;
+        public fixed float teimo[3];
+        public float heading;
+        public fixed float counter[3];
+        public fixed float counterHalf[3];
+        public fixed byte goods[320];  // StallGoodsMax StallGood: product, position x, y, z, heading each
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct TeimoPay
+    {
+        public uint seq;
+        public uint reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct TeimoShop
+    {
+        public uint kind;
+        public uint count;
+        public float total;
+        public float money;
+        public uint products;
+        public uint seq;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public unsafe struct FuelPump
     {
         public fixed float position[3];
@@ -754,6 +931,113 @@ namespace PerkeleRim.Protocol
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoLine
+    {
+        public fixed float position[3];
+        public uint length;
+        public fixed byte clip[48];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct PartState
+    {
+        public fixed float position[3];
+        public uint flags;
+        public uint generation;
+        public ushort bolts;
+        public ushort boltsTight;
+        public ushort stages;
+        public ushort reserved;
+        public float tightness;
+        public float tightnessFull;
+        public uint @object;
+        public uint length;
+        public fixed byte name[40];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct ToolState
+    {
+        public uint tool;
+        public uint flags;
+        public uint generation;
+        public fixed float position[3];
+        public fixed float point[3];
+        public float heading;
+        public float lift;
+        public float tightness;
+        public float tightnessFull;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoBone
+    {
+        public fixed float translation[3];
+        public fixed float rotation[4];
+    }
+
+    // bones holds TeimoBoneMax TeimoBones (C# can't make a fixed buffer of structs).
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct TeimoPose
+    {
+        public uint model;
+        public uint count;
+        public fixed byte bones[896];
+
+        public void Set(int i, TeimoBone bone)
+        {
+            if ((uint)i >= Wire.TeimoBoneMax) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = bones) ((TeimoBone*)p)[i] = bone;
+        }
+
+        public TeimoBone Get(int i)
+        {
+            if ((uint)i >= Wire.TeimoBoneMax) throw new System.ArgumentOutOfRangeException(nameof(i));
+            fixed (byte* p = bones) return ((TeimoBone*)p)[i];
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct GarageBay
+    {
+        public uint generation;
+        public uint request;
+        public fixed float position[3];
+        public float heading;
+        public fixed uint reserved[2];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct GarageDone
+    {
+        public uint generation;
+        public uint request;
+        public uint body;
+        public uint slotted;
+        public uint floor;
+        public uint vehicles;
+        public uint missed;
+        public uint asked;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public unsafe struct Workshop
+    {
+        public uint generation;
+        public uint action;
+        public fixed uint reserved[2];
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct WorkshopDone
+    {
+        public uint generation;
+        public uint action;
+        public uint result;
+        public uint reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct ModelChunk
     {
         public uint model;
@@ -779,7 +1063,7 @@ namespace PerkeleRim.Protocol
         public uint width;
         public uint height;
         public uint format;
-        public uint reserved;
+        public uint id;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

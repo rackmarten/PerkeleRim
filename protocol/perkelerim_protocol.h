@@ -7,7 +7,8 @@
 // Rules:
 // - Everything is packed (no implicit padding), little-endian, fixed size.
 // - LinkHeader is frozen across versions, so a peer can always read the other side's version.
-// - Any other change to a struct, offset or constant bumps kProtocolVersion.
+// - Any other change to a struct, offset or constant bumps kProtocolVersion. A new value of an
+//   existing enum, action or flag field doesn't: a peer that doesn't know it ignores or refuses it.
 
 #pragma once
 
@@ -17,7 +18,7 @@
 namespace PerkeleRim::Protocol
 {
     inline constexpr std::uint32_t kMagic = 0x4D495250;  // "PRIM" in memory
-    inline constexpr std::uint32_t kProtocolVersion = 50;
+    inline constexpr std::uint32_t kProtocolVersion = 66;
 
     // Shared memory section, per Windows session. Whichever game starts first creates it.
     inline constexpr const wchar_t* kMappingName = L"Local\\PerkeleRim.Link";
@@ -34,16 +35,17 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kOffsetInputSlot = 128;
     inline constexpr std::uint32_t kOffsetPlayerSlot = 256;
     inline constexpr std::uint32_t kOffsetVehicleSlot = 384;
-    inline constexpr std::uint32_t kOffsetVehiclePartsSlot = 896;   // after kVehicleCount VehicleSlots
-    inline constexpr std::uint32_t kOffsetItemSlot = 33920;         // after kVehicleCount VehiclePartsSlots
-    inline constexpr std::uint32_t kOffsetHandLayerSlot = 39104;
-    inline constexpr std::uint32_t kOffsetActorSlot = 39168;
-    inline constexpr std::uint32_t kOffsetParticleSlot = 40768;
-    inline constexpr std::uint32_t kOffsetRingToMsc = 57216;        // RingHeader, data follows
+    inline constexpr std::uint32_t kOffsetVehiclePartsSlot = 1024;  // after kVehicleCount VehicleSlots
+    inline constexpr std::uint32_t kOffsetPartSetSlot = 42304;      // after kVehicleCount VehiclePartsSlots
+    inline constexpr std::uint32_t kOffsetItemSlot = 87424;
+    inline constexpr std::uint32_t kOffsetHandLayerSlot = 97728;
+    inline constexpr std::uint32_t kOffsetActorSlot = 97792;
+    inline constexpr std::uint32_t kOffsetParticleSlot = 99392;
+    inline constexpr std::uint32_t kOffsetRingToMsc = 115840;       // RingHeader, data follows
     inline constexpr std::uint32_t kRingToMscCapacity = 4194304;    // 4 MiB: collision chunks
-    inline constexpr std::uint32_t kOffsetRingToSkyrim = 4251584;   // 57216 + 64 + 4 MiB
+    inline constexpr std::uint32_t kOffsetRingToSkyrim = 4310208;   // 115840 + 64 + 4 MiB
     inline constexpr std::uint32_t kRingToSkyrimCapacity = 262144;  // 256 KiB: events
-    inline constexpr std::uint32_t kMappingSize = 4513792;         // 4251584 + 64 + 256 KiB
+    inline constexpr std::uint32_t kMappingSize = 4572416;         // 4310208 + 64 + 256 KiB
 
     enum class Side : std::uint32_t
     {
@@ -166,12 +168,17 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kVehicleValid = 0x1;   // VehicleState.flags: the vehicle is on the current island
     inline constexpr std::uint32_t kVehicleDriven = 0x2;  // VehicleState.flags: the player sits in it
     inline constexpr std::uint32_t kVehicleSeat = 0x4;    // VehicleState.flags: seat holds MSC's camera (driven)
+    inline constexpr std::uint32_t kVehicleEngine = 0x8;     // VehicleState.flags (v62): MSC's engine runs
+    inline constexpr std::uint32_t kVehicleCranking = 0x10;  // VehicleState.flags (v62): its starter turns the engine
+    inline constexpr std::uint32_t kVehicleElectrics = 0x20;  // VehicleState.flags (v62): MSC's electrics are OK (the Satsuma's)
+    inline constexpr std::uint32_t kVehicleStarterWired = 0x40;  // VehicleState.flags (v62): all its Starter checks before cranking met
 
     inline constexpr std::uint32_t kVehicleHayosiko = 1;  // VehicleState.vehicle: the Hayosiko van
     inline constexpr std::uint32_t kVehicleJonnez = 2;    // VehicleState.vehicle: the Jonnez moped
     inline constexpr std::uint32_t kVehicleKekmet = 3;    // VehicleState.vehicle: the Kekmet tractor
     inline constexpr std::uint32_t kVehicleGifu = 4;      // VehicleState.vehicle: the Gifu truck
-    inline constexpr std::uint32_t kVehicleCount = 4;     // vehicle ids are 1..kVehicleCount
+    inline constexpr std::uint32_t kVehicleSatsuma = 5;   // VehicleState.vehicle: the Satsuma, its body (its attached parts: PartSet)
+    inline constexpr std::uint32_t kVehicleCount = 5;     // vehicle ids are 1..kVehicleCount
 
     // MSC -> Skyrim, one slot per vehicle: vehicle id v is VehicleSlot v - 1 from kOffsetVehicleSlot
     // (its VehicleParts likewise from kOffsetVehiclePartsSlot). Skyrim world space like PlayerState;
@@ -193,7 +200,8 @@ namespace PerkeleRim::Protocol
         // driven vehicle around its camera by it, so leaning, the moped's head joint and a tilted
         // vehicle keep the controls where MSC has them.
         float         seat[3];
-        std::uint32_t reserved;
+        // v62: litres in its tank as MSC has it (the Satsuma's in its database); NaN without a tank found.
+        float         fuel;
     };
 
     struct VehicleSlot
@@ -241,7 +249,47 @@ namespace PerkeleRim::Protocol
         std::uint8_t  pad[24];
     };
 
-    inline constexpr std::uint32_t kItemCapacity = 128;  // ItemState.items
+    inline constexpr std::uint32_t kPartSetCapacity = 1024;  // PartSet.parts (v60: 256 before; the Satsuma's moving pieces)
+    inline constexpr std::uint32_t kPartSetBuilding = 0x1;  // PartSet.flags: MSC is putting parts on or taking them off (spike satsuma half, full, bare), the set isn't settled
+
+    // One part attached to a vehicle built from parts (the Satsuma): drawn from a model of its own,
+    // posed relative to the vehicle's body like a VehiclePart. kPartVisible while MSC draws it.
+    // v60: or one of a part's moving pieces (a bolt, a seat's back, a lid), which MSC moves on its own:
+    // an entry of its own with parent set to its part, its meshes left out of the part's model.
+    struct AttachedPart
+    {
+        std::uint32_t part;            // the part's (or piece's) id: stable while MSC has that object, never 0
+        std::uint32_t model;           // ModelChunk.model of its look, 0 = not read yet (nothing drawn)
+        std::uint32_t flags;           // kPart*
+        float         rotation[4];     // x, y, z, w, relative to the body
+        float         translation[3];  // the part's origin relative to the body
+        std::uint32_t parent;          // v60: a moving piece's part (its part id), 0 = a part
+    };
+
+    // MSC -> Skyrim, written right after the vehicle's VehicleParts: the parts attached to it right
+    // now, wherever they hang (a door on the body, a cylinder head on the engine block), each once,
+    // and each one's moving pieces after it (v60); count of them, the rest is zero. A part missing from one frame to the next came off (it is a
+    // loose item again, ItemState) and one that appears went on.
+    struct PartSet
+    {
+        std::uint32_t frame;        // MSC frame counter
+        std::uint32_t vehicle;      // kVehicle* id, 0 = none
+        std::uint32_t generation;   // WorldspaceChange.generation
+        std::uint32_t count;        // <= kPartSetCapacity
+        std::uint32_t flags;        // kPartSet* (v56)
+        std::uint32_t reserved[3];
+        AttachedPart  parts[1024];  // kPartSetCapacity
+    };
+
+    struct PartSetSlot
+    {
+        std::uint32_t seq;
+        std::uint32_t reserved;
+        PartSet       value;
+        std::uint8_t  pad[24];
+    };
+
+    inline constexpr std::uint32_t kItemCapacity = 256;  // ItemState.items (v57: 128 before; the Satsuma bay's parts)
     inline constexpr std::uint32_t kItemVisible = 0x1;   // ItemPose.flags: MSC draws it
     inline constexpr std::uint32_t kItemHeld = 0x2;      // ItemPose.flags: in the player's hands
     inline constexpr std::uint32_t kItemForm = 0x4;      // ItemPose.flags: model is a Skyrim form id, drawn with that form's own model (thrown junk, v46)
@@ -265,7 +313,7 @@ namespace PerkeleRim::Protocol
         std::uint32_t generation;  // WorldspaceChange.generation
         std::uint32_t count;       // <= kItemCapacity
         std::uint32_t reserved;
-        ItemPose      items[128];  // kItemCapacity
+        ItemPose      items[256];  // kItemCapacity
     };
 
     struct ItemSlot
@@ -427,6 +475,18 @@ namespace PerkeleRim::Protocol
         JunkBack = 33,         // MSC -> Skyrim
         Blackout = 34,         // MSC -> Skyrim
         HeldDrink = 35,        // MSC -> Skyrim
+        TeimoLine = 36,        // Skyrim -> MSC
+        TeimoStall = 37,       // Skyrim -> MSC
+        TeimoPay = 38,         // Skyrim -> MSC
+        TeimoShop = 39,        // MSC -> Skyrim
+        GarageBay = 40,        // Skyrim -> MSC
+        GarageDone = 41,       // MSC -> Skyrim
+        PartState = 42,        // MSC -> Skyrim (v58)
+        ToolState = 43,        // MSC -> Skyrim (v61)
+        TeimoPose = 44,        // MSC -> Skyrim (v63)
+        SkyrimMainMenu = 45,   // Skyrim -> MSC (v64)
+        Workshop = 46,         // Skyrim -> MSC (v65)
+        WorkshopDone = 47,     // MSC -> Skyrim (v65)
     };
 
     struct MessageHeader
@@ -474,6 +534,14 @@ namespace PerkeleRim::Protocol
     // terminator). length 0 and no flags clears the prompt.
     inline constexpr std::uint32_t kLookAtTextMax = 255;
     inline constexpr std::uint32_t kLookAtUse = 0x1;  // LookAtText.flags: MSC shows its hand icon (global GUIuse)
+    // v58: MSC's assemble icon, a part held in place on the car (global GUIassemble: a click puts it on), and its
+    // disassemble icon, a part with its bolts out under the crosshair (GUIdisassemble: a click takes it off).
+    inline constexpr std::uint32_t kLookAtAssemble = 0x2;
+    inline constexpr std::uint32_t kLookAtDisassemble = 0x4;
+    // v58: the text is MSC's part name line, not a prompt (global PickedPart, a part or tool under the crosshair, shown
+    // while MSC's option OptionsPartNames is on; MSC's own GUI/Indicators/Partname clears it 5 s after it was set), sent
+    // only while GUIinteraction is empty. It doesn't keep E with MSC.
+    inline constexpr std::uint32_t kLookAtPartName = 0x8;
 
     struct LookAtText
     {
@@ -596,6 +664,13 @@ namespace PerkeleRim::Protocol
     // payload. MSC stops what its player was doing (piss, smoke, drink, held items, push stance,
     // finger, crouch, zoom) before control comes back; its needs come from the save as before (MscLoad).
 
+    // SkyrimMainMenu (v64): Skyrim went back to its main menu with a game loaded (the pause menu's Quit
+    // to Main Menu). No payload. MSC writes its own save the way its own save does and goes to its
+    // own main menu, staying open; the next LoadReset (a load or a new game) continues its game
+    // (msc/src/Game/SelfSave.cs).
+    // Skyrim quitting to the desktop sends nothing: its link detaches (PeerInfo.pid 0) or its process
+    // ends, and MSC saves and closes itself on that.
+
     // TimePassed (v37): the player waited or slept in Skyrim (the Wait menu, a bed) while MSC has the
     // player. MSC advances its clock and its needs by that many hours (msc/src/Link/Rest.cs).
     inline constexpr std::uint32_t kTimeBed = 0x1;  // TimePassed.flags: slept in a bed, else waited
@@ -714,7 +789,10 @@ namespace PerkeleRim::Protocol
     };
 
     // FuelText: the fuel line MSC wants on the HUD (the litres poured and the gold they cost, a low
-    // tank, a dry one), empty for none. Same payload as LookAtText, sent when it changes.
+    // tank, a dry one), empty for none. Same payload as LookAtText, sent when it or its flags change.
+    // Flags only add to the line, so either side without them still works (protocol/cpp/fuel_hint.h).
+    inline constexpr std::uint32_t kFuelTextLow = 0x1;  // FuelText.flags: the low-tank line; Skyrim adds the nearest pump
+    inline constexpr std::uint32_t kFuelTextDry = 0x2;  // FuelText.flags: the driven tank is dry; Skyrim tips about the tow once a save
 
     // Consumed: MSC's player finished an alcoholic drink, lit a cigarette or ate something. Skyrim
     // heals by kind (protocol/cpp/damage.h). Drinks without alcohol aren't sent.
@@ -836,6 +914,257 @@ namespace PerkeleRim::Protocol
         float         grip[3];    // on the bottle's axis, where the fist is
     };
 
+    // TeimoLine (v51): Teimo at his stall in Riverwood (PerkeleRim.esp, skse/src/teimo/Teimo.cpp)
+    // says one of MSC's own Teimo lines to Kumpo (protocol/cpp/teimo_talk.h): clip is the MasterAudio
+    // variation's name in MSC's Teimo group (UTF-8, length bytes, no terminator), position where
+    // his head is in Skyrim world space, for MSC to play it from there on its island. Sent only
+    // while MSC has the player; Skyrim captions it itself.
+    inline constexpr std::uint32_t kTeimoClipMax = 48;
+
+    struct TeimoLine
+    {
+        float         position[3];          // Skyrim world units
+        std::uint32_t length;               // bytes of clip used, <= kTeimoClipMax
+        char          clip[kTeimoClipMax];  // UTF-8
+    };
+
+    // PartState (v58): one of the Satsuma's parts as MSC's own database has it (Database/Database*/<name> :: Data,
+    // protocol/cpp/parts.h): fitted to the car or not, its bolts and how tight they are, and where it is. name is the
+    // database entry's (Door_Left, Radiator, WheelFL). Sent while MSC has the player, when anything but the position
+    // changes or, loose, it moved more than kPartMoved (a fitted part rides with the car), and every part again each
+    // time MSC gets the player. Skyrim keeps the
+    // latest per name (the bolt-state probe, pr.part) and forgets one on kPartGone (MSC never drops a database entry, so
+    // nothing sends it today).
+    inline constexpr std::uint32_t kPartNameMax = 40;
+    inline constexpr std::uint32_t kPartInstalled = 0x1;  // Data.Installed: on the car
+    inline constexpr std::uint32_t kPartBolted = 0x2;     // Data.Bolted: MSC counts it bolted (BoltCheck Tightness at BoltedYES)
+    inline constexpr std::uint32_t kPartPlaced = 0x4;     // position is valid: the part is on the current anchor's island
+    inline constexpr std::uint32_t kPartDamaged = 0x8;    // Data.Damaged
+    inline constexpr std::uint32_t kPartGone = 0x10;      // the entry is gone: forget it
+    inline constexpr float         kPartMoved = 17.5f;    // Skyrim units (25 cm) a loose part moves before it is sent again
+
+    struct PartState
+    {
+        float         position[3];   // the part's object, Skyrim world units, with kPartPlaced
+        std::uint32_t flags;         // kPart*
+        std::uint32_t generation;    // WorldspaceChange.generation the position is for
+        std::uint16_t bolts;         // its bolts (Screw FSMs below it)
+        std::uint16_t boltsTight;    // of them screwed all the way in (stage 8)
+        std::uint16_t stages;        // all its bolts' stages added up (0..8 each)
+        std::uint16_t reserved;
+        float         tightness;     // BoltCheck.Tightness, 0 without one
+        float         tightnessFull; // BoltCheck.BoltedYES: bolted from there
+        std::uint32_t object;        // the part's object as AttachedPart.part has it (its instance id), 0 = none
+        std::uint32_t length;        // bytes of name used, <= kPartNameMax
+        char          name[kPartNameMax];  // UTF-8
+    };
+
+    // ToolState (v61): MSC's floor jack or engine hoist as MSC has it (protocol/cpp/tools.h, msc/src/Game/ToolLink.cs):
+    // where it stands, how high it lifts and, the hoist, what hangs on its hook. MSC moves both itself (the player
+    // pumps them through MSC's own Use and Usage FSMs); this only reports them. Sent while MSC has the player, when a
+    // flag, the anchor or the hook bolts' tightness changes, the lift moves more than kToolLiftMoved or comes to rest
+    // anywhere but where it was last sent, the tool or its point moves more than kPartMoved or it turns more than
+    // 0.05 rad, and both again each time MSC gets the player. Skyrim keeps the latest per tool (pr.tool, the pr.tool: target).
+    inline constexpr std::uint32_t kToolJack = 1;          // ToolState.tool: ITEMS/floor jack(itemx)
+    inline constexpr std::uint32_t kToolHoist = 2;         // ITEMS/motor hoist(itemx)
+    inline constexpr std::uint32_t kToolPlaced = 0x1;      // position and point are valid: on the current anchor's island
+    inline constexpr std::uint32_t kToolRaised = 0x2;      // the jack's lift is up (its CheckLift in Lift UP: it can't be moved)
+    inline constexpr std::uint32_t kToolAtLoad = 0x4;      // the hoist's hook triggers both touch the block's hoist points (Hook.Trigger1, Trigger2)
+    inline constexpr std::uint32_t kToolHooked = 0x8;      // the engine block hangs on the hoist's hook
+    inline constexpr std::uint32_t kToolHookBolted = 0x10; // the hook's bolts are in (Hook.HoistBolted: BoltCheck at BoltedYES)
+    inline constexpr std::uint32_t kToolHeld = 0x20;       // MSC's hand holds it (Hand :: PickUp in "Tool picked"): the player moves it
+    inline constexpr float         kToolLiftMoved = 0.01f; // the lift (m, or degrees on the hoist) moves this much before it is sent again
+
+    struct ToolState
+    {
+        std::uint32_t tool;          // kToolJack, kToolHoist
+        std::uint32_t flags;         // kTool*
+        std::uint32_t generation;    // WorldspaceChange.generation the position is for
+        float         position[3];   // the tool's root (on the floor), Skyrim world units, with kToolPlaced
+        float         point[3];      // where it works: the jack's lift pad, the hoist's hook; Skyrim world units
+        float         heading;       // radians, Skyrim's (clockwise from north): the way the jack's handle or the hoist's arm points
+        float         lift;          // the jack's lift above its lowest (m, 0 to 0.38); the hoist's arm angle (MSC's Usage Angle, degrees, 330 to 380)
+        float         tightness;     // the hoist's hook bolts (its BoltCheck Tightness, 0 to 16); 0 on the jack
+        float         tightnessFull; // BoltCheck.BoltedYES: hooked from there; 0 on the jack
+    };
+
+    // TeimoPose (v63): Teimo at his stall moves as MSC's Teimo does (msc/src/Game/TeimoMoves.cs): his model
+    // (PerkeleRim.Teimo, ModelChunk) has a node per bone of MSC's skeleton, each with the part of his skinned
+    // meshes it carries most, and this poses them: MSC plays his own clips (the till when Kumpo pays, anger at
+    // an insult, a gesture now and then) on a copy of his skeleton. Each bone's translation (units) and rotation
+    // (x, y, z, w) relative to his model's root, Skyrim axes, in his model's node order; model is the ModelChunk
+    // model they belong to (Skyrim ignores a pose for another one). Sent while a clip plays or blends, and once
+    // a second while Kumpo is near the stall. The nodes' rest pose (ModelNode) is his pose with no clip playing.
+    inline constexpr std::uint32_t kTeimoBoneMax = 32;  // TeimoPose.bones
+
+    struct TeimoBone
+    {
+        float translation[3];
+        float rotation[4];
+    };
+
+    struct TeimoPose
+    {
+        std::uint32_t model;  // ModelChunk.model
+        std::uint32_t count;  // <= kTeimoBoneMax
+        TeimoBone     bones[kTeimoBoneMax];
+    };
+
+    // Shopping at Teimo's stall (v52, protocol/cpp/teimo_shop.h, msc/src/Link/StallShop.cs): the
+    // stall's goods are MSC's own shop goods, set out on MSC's island where the stall stands. Kumpo
+    // carries them to the counter with MSC's hand, pays Teimo (E on him) in MSC's money, which is
+    // Skyrim's gold, and they become his MSC items; carried off unpaid, they're stolen.
+    inline constexpr std::uint32_t kShopBeer = 0;           // StallGood.product, a bit (1 << product) in TeimoShop.products
+    inline constexpr std::uint32_t kShopSausages = 1;
+    inline constexpr std::uint32_t kShopPizza = 2;
+    inline constexpr std::uint32_t kShopChips = 3;          // potato chips
+    inline constexpr std::uint32_t kShopMacaron = 4;        // a macaron box
+    inline constexpr std::uint32_t kShopJuice = 5;
+    inline constexpr std::uint32_t kShopMilk = 6;
+    inline constexpr std::uint32_t kShopCigarettes = 7;     // a pack
+    inline constexpr std::uint32_t kShopMotorOil = 8;
+    inline constexpr std::uint32_t kShopCoffee = 9;
+    inline constexpr std::uint32_t kShopMosquitoSpray = 10;
+    inline constexpr std::uint32_t kShopProducts = 11;
+    inline constexpr std::uint32_t kStallGoodsMax = 16;
+
+    struct StallGood
+    {
+        std::uint32_t product;      // kShop*
+        float         position[3];  // Skyrim world space, a little above what it stands on
+        float         heading;      // radians, clockwise from north: the way it faces
+    };
+
+    // TeimoStall: where the stall's goods go and where its counter is, for the anchor generation
+    // (sent once per anchor while MSC has the player within 50 m of Teimo, and again after a load or
+    // a link flap). MSC sets a good out on every spot at once, and again on a spot whose good is
+    // gone (bought, stolen, or moved and left about) once Kumpo is away from the stall.
+    struct TeimoStall
+    {
+        std::uint32_t generation;      // the anchor (WorldspaceChange) these are for
+        std::uint32_t count;           // goods, <= kStallGoodsMax
+        float         teimo[3];        // Teimo's spot behind the counter, Skyrim world space
+        float         heading;         // radians: the way the stall faces (toward the customers)
+        float         counter[3];      // the middle of the counter's top, Skyrim world space
+        float         counterHalf[3];  // half its width (across), depth (toward the customers) and the height above it that counts, units
+        StallGood     goods[16];       // kStallGoodsMax
+    };
+
+    // TeimoPay: Kumpo asks Teimo to ring up what lies on the counter (E on him while TeimoShop's
+    // last bill had something). seq counts up per Skyrim session; MSC answers with kShopPaid or
+    // kShopShort carrying it.
+    struct TeimoPay
+    {
+        std::uint32_t seq;
+        std::uint32_t reserved;
+    };
+
+    // TeimoShop: what happened at the stall. kShopBill: the goods on the counter changed (count, total,
+    // products); kShopPaid: Kumpo paid total for count goods (seq of the TeimoPay), money is what he
+    // has left; kShopShort: he can't pay total (money is what he has); kShopStolen: count goods worth
+    // total left the stall unpaid (products: which).
+    inline constexpr std::uint32_t kShopBill = 1;    // TeimoShop.kind
+    inline constexpr std::uint32_t kShopPaid = 2;
+    inline constexpr std::uint32_t kShopShort = 3;
+    inline constexpr std::uint32_t kShopStolen = 4;
+
+    struct TeimoShop
+    {
+        std::uint32_t kind;      // kShop{Bill,Paid,Short,Stolen}
+        std::uint32_t count;     // goods
+        float         total;     // MSC's marks (MSC's prices), gold one for one
+        float         money;     // MSC's PlayerMoney after paying, or what he has when short
+        std::uint32_t products;  // bit (1 << kShop*) per kind of good in it
+        std::uint32_t seq;       // the TeimoPay answered, 0 for the others
+    };
+
+    // GarageBay (v57): the Satsuma bay next to the garage (PerkeleRim.esp; the layout and the slot of
+    // every part: msc/src/Link/SatsumaBay.cs). Skyrim sends the bay marker's pose and what to do:
+    // kBayMoveSatsuma once per save, when Kumpo first comes near the bay with MSC (the Satsuma onto
+    // its wheels over the pit and its loose parts at MSC's home onto their slots); the garage board's
+    // kBayPartsHome (every loose car part, wherever it is, back to the bay) and kBayVehiclesHome
+    // (every vehicle to its spot by the garage); kBayCheck only counts (the test kit's probe);
+    // kBayStand, at every handover near the bay of a save that had the move, says the Satsuma lives
+    // over the pit (a restarted MSC that hasn't placed it yet sets the car back there). MSC
+    // answers each with GarageDone once it is done (it waits for the island's ground at the bay, 20 s
+    // at most); Skyrim's cosave remembers the move only then.
+    inline constexpr std::uint32_t kBayMoveSatsuma = 0x1;
+    inline constexpr std::uint32_t kBayPartsHome = 0x2;
+    inline constexpr std::uint32_t kBayVehiclesHome = 0x4;
+    inline constexpr std::uint32_t kBayCheck = 0x8;
+    inline constexpr std::uint32_t kBayStand = 0x10;
+
+    struct GarageBay
+    {
+        std::uint32_t generation;   // the anchor (WorldspaceChange) it is for
+        std::uint32_t request;      // kBay*
+        float         position[3];  // the bay marker: the bay's floor in its middle, Skyrim world space
+        float         heading;      // the way the bay opens (its +X), radians clockwise from north
+        std::uint32_t reserved[2];
+    };
+
+    struct GarageDone
+    {
+        std::uint32_t generation;  // as asked
+        std::uint32_t request;     // as asked; 0 = it couldn't (no ground at the bay in time, a new anchor, or the move with Kumpo in the body)
+        std::uint32_t body;        // 1: the Satsuma is over the bay's pit (moved, or found there)
+        std::uint32_t slotted;     // Satsuma parts on their slots (put there, or kBayCheck: lying there)
+        std::uint32_t floor;       // parts laid on the bay's floor or its pile (no slot of their own free, or not the Satsuma's)
+        std::uint32_t vehicles;    // vehicles brought to their spots
+        std::uint32_t missed;      // kBayCheck: the Satsuma's parts on the island off their slots
+        std::uint32_t asked;       // the request as asked (kBay*), done or not
+    };
+
+    // Workshop (v65): an entry of the Workshop menu (`\` in Skyrim, or the garage board) that MSC does.
+    // MSC answers WorkshopDone at once with what it made of it; a refusal or a result also comes as a
+    // FuelText line. The bring-home entries go as GarageBay, not here. The entry list itself:
+    // protocol/cpp/workshop_menu.h.
+    inline constexpr std::uint32_t kWorkshopCallVan = 1;
+    inline constexpr std::uint32_t kWorkshopCallMoped = 2;
+    inline constexpr std::uint32_t kWorkshopCallKekmet = 3;
+    inline constexpr std::uint32_t kWorkshopCallGifu = 4;
+    inline constexpr std::uint32_t kWorkshopCallSatsuma = 5;
+    inline constexpr std::uint32_t kWorkshopFillNeeds = 6;     // MSC's needs to their good end
+    inline constexpr std::uint32_t kWorkshopBuildSatsuma = 7;  // every Satsuma part fitted (assembly only)
+    inline constexpr std::uint32_t kWorkshopReadySatsuma = 8;  // built, filled and tuned so it starts
+    inline constexpr std::uint32_t kWorkshopRepairSatsuma = 9; // dents, bent suspension and fitted parts as Fleetari's shop does
+    inline constexpr std::uint32_t kWorkshopFixTyres = 10;     // every fitted tyre and loose rim as new, a flat re-inflated
+    // Workshop.action kWorkshopSpawn + kSpawn*: that car item made in front of Kumpo ("Spawn car stuff";
+    // msc/src/Link/CarStuff.cs has what each makes).
+    inline constexpr std::uint32_t kWorkshopSpawn = 32;
+    inline constexpr std::uint32_t kSpawnMotorOil = 0;
+    inline constexpr std::uint32_t kSpawnCoolant = 1;
+    inline constexpr std::uint32_t kSpawnBrakeFluid = 2;
+    inline constexpr std::uint32_t kSpawnTwoStroke = 3;
+    inline constexpr std::uint32_t kSpawnSparkplugs = 4;
+    inline constexpr std::uint32_t kSpawnAlternatorBelt = 5;
+    inline constexpr std::uint32_t kSpawnLightBulbs = 6;
+    inline constexpr std::uint32_t kSpawnBattery = 7;
+    inline constexpr std::uint32_t kSpawnOilFilter = 8;
+    inline constexpr std::uint32_t kSpawnFuses = 9;
+    inline constexpr std::uint32_t kSpawnNitrous = 10;
+    inline constexpr std::uint32_t kSpawnExtinguisher = 11;
+    inline constexpr std::uint32_t kSpawnSpannerSet = 12;
+    inline constexpr std::uint32_t kSpawnFloorJack = 13;
+    inline constexpr std::uint32_t kSpawnHoist = 14;
+    inline constexpr std::uint32_t kWorkshopDoneOk = 1;        // WorkshopDone.result: done, or started (the Satsuma's build)
+    inline constexpr std::uint32_t kWorkshopDoneRefused = 2;   // refused (driving, the Satsuma still building, ...)
+
+    struct Workshop
+    {
+        std::uint32_t generation;  // the anchor (WorldspaceChange) it is for
+        std::uint32_t action;      // kWorkshop*
+        std::uint32_t reserved[2];
+    };
+
+    struct WorkshopDone
+    {
+        std::uint32_t generation;  // as asked
+        std::uint32_t action;      // as asked
+        std::uint32_t result;      // kWorkshopDone*
+        std::uint32_t reserved;
+    };
+
     // ---- Models (MSC -> Skyrim) ----
     //
     // MSC sends its own meshes and textures, read from the running game, and Skyrim builds them in
@@ -856,7 +1185,8 @@ namespace PerkeleRim::Protocol
     inline constexpr std::uint32_t kLightWork = 7;             // work light (the Gifu's, over its tail)
     inline constexpr std::uint32_t kLightBeacon = 8;           // rotating beacon (the Gifu's, on its roof)
     inline constexpr std::uint32_t kModelNodeNameMax = 64;     // ModelNode.name bytes, UTF-8, zero padded
-    inline constexpr std::uint32_t kModelTextureRgba8 = 1;     // ModelTexture.format
+    inline constexpr std::uint32_t kModelTextureRgba8 = 1;     // ModelTexture.format: width * height RGBA8 pixels follow
+    inline constexpr std::uint32_t kModelTextureShared = 2;    // ModelTexture.format: no pixels, the texture id an earlier model sent
     inline constexpr std::uint32_t kModelTextureSizeMax = 2048;  // width and height limit
     inline constexpr std::uint32_t kModelMeshVertexMax = 65535;  // 16-bit indices
 
@@ -869,8 +1199,8 @@ namespace PerkeleRim::Protocol
         std::uint32_t size;       // <= kModelChunkMax
     };
 
-    // The blob: this header, textureCount textures (ModelTexture, then width * height RGBA8 pixels,
-    // top row first), then materialCount ModelMaterial, then nodeCount ModelNode, then meshCount
+    // The blob: this header, textureCount textures (ModelTexture, then for kModelTextureRgba8 width *
+    // height RGBA8 pixels, top row first; nothing for kModelTextureShared), then materialCount ModelMaterial, then nodeCount ModelNode, then meshCount
     // meshes (ModelMesh, then vertexCount ModelVertex, then indexCount uint16 triangle indices).
     // Positions and normals are relative to the mesh's node (the model's root without one), in Skyrim
     // axes and units. Front faces wind counterclockwise seen from the front (cross(b - a, c - a)
@@ -885,12 +1215,15 @@ namespace PerkeleRim::Protocol
         std::uint32_t lightCount;  // ModelLights after the nodes, <= kModelLightMax
     };
 
+    // A texture several models share (v56: the same paint on every part of the Satsuma) goes inline
+    // once per link session with its id, and the models after it name it by id (kModelTextureShared)
+    // instead of carrying its pixels again. Skyrim keeps every texture it got with an id.
     struct ModelTexture
     {
         std::uint32_t width;   // <= kModelTextureSizeMax
         std::uint32_t height;  // <= kModelTextureSizeMax
         std::uint32_t format;  // kModelTexture*
-        std::uint32_t reserved;
+        std::uint32_t id;      // MSC's id for a shared texture, never a model's; 0 = this model's own (kModelTextureRgba8 only)
     };
 
     // How a mesh is drawn, from MSC's material. MSC bakes its color tint (and a metal's darker
@@ -1003,14 +1336,26 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(VehicleParts, parts) == 32);
     static_assert(sizeof(VehiclePartsSlot) == 8256);
     static_assert(offsetof(VehiclePartsSlot, value) == 8);
+    static_assert(sizeof(AttachedPart) == 44);
+    static_assert(offsetof(AttachedPart, model) == 4);
+    static_assert(offsetof(AttachedPart, flags) == 8);
+    static_assert(offsetof(AttachedPart, rotation) == 12);
+    static_assert(offsetof(AttachedPart, translation) == 28);
+    static_assert(offsetof(AttachedPart, parent) == 40);
+    static_assert(sizeof(PartSet) == 45088);
+    static_assert(offsetof(PartSet, count) == 12);
+    static_assert(offsetof(PartSet, flags) == 16);
+    static_assert(offsetof(PartSet, parts) == 32);
+    static_assert(sizeof(PartSetSlot) == 45120);
+    static_assert(offsetof(PartSetSlot, value) == 8);
     static_assert(sizeof(ItemPose) == 40);
     static_assert(offsetof(ItemPose, flags) == 8);
     static_assert(offsetof(ItemPose, position) == 12);
     static_assert(offsetof(ItemPose, rotation) == 24);
-    static_assert(sizeof(ItemState) == 5136);
+    static_assert(sizeof(ItemState) == 10256);
     static_assert(offsetof(ItemState, count) == 8);
     static_assert(offsetof(ItemState, items) == 16);
-    static_assert(sizeof(ItemSlot) == 5184);
+    static_assert(sizeof(ItemSlot) == 10304);
     static_assert(offsetof(ItemSlot, value) == 8);
     static_assert(sizeof(HandLayer) == 32);
     static_assert(offsetof(HandLayer, texture) == 8);
@@ -1115,6 +1460,52 @@ namespace PerkeleRim::Protocol
     static_assert(offsetof(ConsumeEvent, drink) == 16);
     static_assert(offsetof(ConsumeEvent, form) == 20);
     static_assert(sizeof(HeldDrink) == 56);
+    static_assert(sizeof(TeimoLine) == 64);
+    static_assert(sizeof(PartState) == 84);
+    static_assert(offsetof(PartState, flags) == 12);
+    static_assert(offsetof(PartState, generation) == 16);
+    static_assert(offsetof(PartState, bolts) == 20);
+    static_assert(offsetof(PartState, boltsTight) == 22);
+    static_assert(offsetof(PartState, stages) == 24);
+    static_assert(offsetof(PartState, tightness) == 28);
+    static_assert(offsetof(PartState, tightnessFull) == 32);
+    static_assert(offsetof(PartState, object) == 36);
+    static_assert(offsetof(PartState, length) == 40);
+    static_assert(offsetof(PartState, name) == 44);
+    static_assert(sizeof(ToolState) == 52);
+    static_assert(sizeof(TeimoBone) == 28);
+    static_assert(sizeof(TeimoPose) == 904);
+    static_assert(offsetof(ToolState, flags) == 4);
+    static_assert(offsetof(ToolState, generation) == 8);
+    static_assert(offsetof(ToolState, position) == 12);
+    static_assert(offsetof(ToolState, point) == 24);
+    static_assert(offsetof(ToolState, heading) == 36);
+    static_assert(offsetof(ToolState, lift) == 40);
+    static_assert(offsetof(ToolState, tightness) == 44);
+    static_assert(offsetof(ToolState, tightnessFull) == 48);
+    static_assert(sizeof(GarageBay) == 32);
+    static_assert(offsetof(GarageBay, position) == 8);
+    static_assert(offsetof(GarageBay, heading) == 20);
+    static_assert(sizeof(GarageDone) == 32);
+    static_assert(offsetof(GarageDone, missed) == 24);
+    static_assert(sizeof(Workshop) == 16);
+    static_assert(offsetof(Workshop, action) == 4);
+    static_assert(sizeof(WorkshopDone) == 16);
+    static_assert(offsetof(WorkshopDone, result) == 8);
+    static_assert(offsetof(TeimoLine, length) == 12);
+    static_assert(offsetof(TeimoLine, clip) == 16);
+    static_assert(sizeof(StallGood) == 20);
+    static_assert(offsetof(StallGood, heading) == 16);
+    static_assert(sizeof(TeimoStall) == 368);
+    static_assert(offsetof(TeimoStall, heading) == 20);
+    static_assert(offsetof(TeimoStall, counter) == 24);
+    static_assert(offsetof(TeimoStall, counterHalf) == 36);
+    static_assert(offsetof(TeimoStall, goods) == 48);
+    static_assert(sizeof(TeimoPay) == 8);
+    static_assert(sizeof(TeimoShop) == 24);
+    static_assert(offsetof(TeimoShop, money) == 12);
+    static_assert(offsetof(TeimoShop, products) == 16);
+    static_assert(offsetof(TeimoShop, seq) == 20);
     static_assert(offsetof(HeldDrink, grip) == 44);
     static_assert(offsetof(HeldDrink, bottom) == 8);
     static_assert(offsetof(HeldDrink, top) == 20);
@@ -1157,7 +1548,8 @@ namespace PerkeleRim::Protocol
     static_assert(kOffsetPlayerSlot == kOffsetInputSlot + sizeof(InputSlot));
     static_assert(kOffsetVehicleSlot == kOffsetPlayerSlot + sizeof(PlayerSlot));
     static_assert(kOffsetVehiclePartsSlot == kOffsetVehicleSlot + kVehicleCount * sizeof(VehicleSlot));
-    static_assert(kOffsetItemSlot == kOffsetVehiclePartsSlot + kVehicleCount * sizeof(VehiclePartsSlot));
+    static_assert(kOffsetPartSetSlot == kOffsetVehiclePartsSlot + kVehicleCount * sizeof(VehiclePartsSlot));
+    static_assert(kOffsetItemSlot == kOffsetPartSetSlot + sizeof(PartSetSlot));
     static_assert(kOffsetHandLayerSlot == kOffsetItemSlot + sizeof(ItemSlot));
     static_assert(kOffsetActorSlot == kOffsetHandLayerSlot + sizeof(HandLayerSlot));
     static_assert(kOffsetParticleSlot == kOffsetActorSlot + sizeof(ActorSlot));
@@ -1169,6 +1561,7 @@ namespace PerkeleRim::Protocol
     static_assert(kOffsetRingToSkyrim == kOffsetRingToMsc + sizeof(RingHeader) + kRingToMscCapacity);
     static_assert(kMappingSize == kOffsetRingToSkyrim + sizeof(RingHeader) + kRingToSkyrimCapacity);
     static_assert(sizeof(VehicleParts::parts) / sizeof(VehiclePart) == kVehiclePartCapacity);
+    static_assert(sizeof(PartSet::parts) / sizeof(AttachedPart) == kPartSetCapacity);
     static_assert((kRingToMscCapacity & (kRingToMscCapacity - 1)) == 0);
     static_assert((kRingToSkyrimCapacity & (kRingToSkyrimCapacity - 1)) == 0);
 }

@@ -12,6 +12,8 @@
 param([string] $Version, [string] $Notice)
 
 . "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/esp-stale.ps1"
+Assert-EspFresh  # a stale PerkeleRim.esp would ship the garage as it was
 
 if (-not $Version) {
     $Version = (Select-String -Path (Join-Path $RepoRoot 'skse/CMakeLists.txt') -Pattern '^\s*VERSION\s+(\S+)').Matches[0].Groups[1].Value

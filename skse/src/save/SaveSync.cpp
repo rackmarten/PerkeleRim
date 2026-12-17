@@ -22,6 +22,28 @@ namespace PerkeleRim::SaveSync
             bool          owned = false;  // the save was taken while MSC had the player
         } state;
 
+        bool inGame = false;  // a game loaded or started since the main menu last opened
+
+        // The main menu opening after a game was loaded: Quit to Main Menu (the one at startup has none).
+        class MenuSink : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
+        {
+        public:
+            RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
+            {
+                if (a_event && a_event->opening && a_event->menuName == RE::MainMenu::MENU_NAME && inGame) {
+                    inGame = false;
+                    auto&              link = LinkService::Get();
+                    const std::uint8_t none = 0;
+                    if (link.IsUp() && link.Send(Protocol::MessageType::SkyrimMainMenu, &none, 0)) {
+                        SKSE::log::info("save sync: back at the main menu, MSC writes its own save");
+                    } else {
+                        SKSE::log::info("save sync: back at the main menu, MSC isn't linked");
+                    }
+                }
+                return RE::BSEventNotifyControl::kContinue;
+            }
+        };
+
         // Documents/My Games/Skyrim Special Edition/Saves, like the game's own default.
         std::filesystem::path SavesFolder()
         {
@@ -100,6 +122,19 @@ namespace PerkeleRim::SaveSync
         state = {};
     }
 
+    void OnDataLoaded()
+    {
+        static MenuSink menuSink;
+        if (auto* ui = RE::UI::GetSingleton()) {
+            ui->AddEventSink<RE::MenuOpenCloseEvent>(&menuSink);
+        }
+    }
+
+    void OnNewGame()
+    {
+        inGame = true;
+    }
+
     void OnSaveGame(const char* a_name)
     {
         const std::string name = a_name ? a_name : "";
@@ -126,6 +161,7 @@ namespace PerkeleRim::SaveSync
 
     void OnGameLoaded()
     {
+        inGame = true;
         if (state.owned) {
             PlayerSync::RestoreControls();  // a save keeps the controls handing over took
         }

@@ -15,9 +15,9 @@
   <sub>▶ Watch the trailer on YouTube</sub>
 </p>
 
-**My Summer Car** and **Skyrim (Special or Anniversary Edition)** run at the same time. Skyrim owns the world and draws everything; My Summer Car runs hidden and simulates Kumpo, the vehicles, the beer and the piss. Drive the Hayosiko van across the Whiterun tundra, get drunk, punch a Thalmor, and take the Kekmet tractor up the Throat of the World.
+**My Summer Car** and **Skyrim (Special or Anniversary Edition)** run at the same time. Skyrim owns the world and draws everything; My Summer Car runs hidden and simulates Kumpo, the vehicles, the beer and the piss. Drive the Hayosiko van across the Whiterun tundra, get drunk, punch a Thalmor, take the Kekmet tractor up the Throat of the World, buy beer at Teimo's stall in Riverwood and build the Satsuma in the garage near Whiterun.
 
-**v0.2.2.** It's playable start to finish, but it's young: expect bugs, and please [report them](#reporting-bugs).
+**v0.3.0.** It's playable start to finish, but it's young: expect bugs, and please [report them](#reporting-bugs).
 
 ## Install and play
 
@@ -67,6 +67,21 @@ Tip: playing your own character? Make him a male Nord, like the starter save's K
   </tr>
 </table>
 
+Teimo's stall in Riverwood and the Satsuma garage:
+
+![The Satsuma with its headlights on in front of Teimo's stall in Riverwood](docs/media/satsuma-riverwood.jpg)
+
+<table>
+  <tr>
+    <td><img src="docs/media/teimo-stall.jpg" alt="Teimo behind the counter of his stall"></td>
+    <td><img src="docs/media/satsuma-unbuilt.jpg" alt="The bare Satsuma shell in the garage, its parts all around"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/garage.jpg" alt="The garage near Whiterun with its ramps"></td>
+    <td><img src="docs/media/workshop-menu.jpg" alt="The PerkeleRim workshop menu"></td>
+  </tr>
+</table>
+
 ### Which Address Library file?
 
 This is the install problem people hit most. Steam's **Skyrim Special Edition** keeps updating itself, and it has run the Anniversary Edition runtime (Skyrim 1.6 or later) for years, with or without the Anniversary upgrade. So on Steam's current Skyrim you need Address Library's **All in one (Anniversary Edition)** file, even though Steam still calls the game Special Edition. Only a Skyrim downgraded to **1.5.97** needs **All in one (Special Edition)** (on Nexus it may be under Archived files).
@@ -94,7 +109,7 @@ Loading a save hands the player to My Summer Car by itself; if MSC isn't running
 | H (driving) | horn: people in the way run off |
 | F8 (driving) | chase camera for filming, on / off (hides the HUD) |
 | F11 | screenshot of both games, to Screenshots next to Start PerkeleRim.bat |
-| [ / ] / ; / ' (on foot) | call the Jonnez moped / the Hayosiko van / the Kekmet tractor / the Gifu truck: it's parked in front of you, wherever it was |
+| `\` | the PerkeleRim workshop menu, anywhere in Skyrim (the garage board opens the same one): **Call a vehicle** (the Jonnez moped, the Hayosiko van, the Kekmet tractor, the Gifu truck or the Satsuma: it's parked in front of you on its wheels, wherever it was. A Satsuma stuck on its side (in the garage's pit, say) comes too, set down gently on open, level ground around you with the parts on it; within 50 m it comes with an empty tank too instead of being towed to a pump. Loose things lying in it stay behind. Not while it's being built, raised on the floor jack or held in place, or the engine hoist works over it, nor with no room around you), **Fill needs** (hunger, thirst, fatigue, stress, urine and dirtiness to 0), **Build the Satsuma**, **Get the Satsuma ready**, **Repair the Satsuma**, **Bring loose car parts home**, **Spawn car stuff**, **Fix the tyres**, **Bring all vehicles home** and **Bring the spanner set** (see [Workarounds](#workarounds)). Entries that don't fit on one page are behind **More...**. It's free, except that a dry vehicle is still towed to a pump for its fee. Not while Kumpo sits in a vehicle (a call, a build, a repair, a spawn or the tyres), nor with Kumpo in Skyrim |
 | Y | puts what Kumpo carries (or looks at) into Skyrim's inventory |
 | 1 to 8 | Skyrim's favorites hotkeys: at first 1 hands, 2 tools, 3 an empty bottle to throw, 4 MSC Beer, 5 to 8 MSC's food; rebind them, or any Skyrim food and drink, in Skyrim's Favorites menu (R on foot) |
 
@@ -108,10 +123,30 @@ Kumpo fights with his fists: weapons and spells can't be equipped while MSC has 
 
 ## Known issues
 
-- Followers get in the way and are easy to run over. We don't recommend taking one along in v0.1.
+- Followers get in the way and are easy to run over. We don't recommend taking one along for now.
 - Horses don't work properly, so don't ride them. Kumpo is a drunk, not a horse rider.
 - Water is mostly ignored: Kumpo walks on the bottom, Skyrim can drown him and vehicles drive through water. Wading in up to the waist washes him (dirtiness to 0), but there is no thirst from water.
 - Vehicles are solid in Skyrim only while they stand or crawl: parked, they stop arrows and spells and people walk around them, but from about 7 km/h they leave Skyrim's world so MSC can run people over, and arrows fly through them again. Melee and blasts can still reach Kumpo over the van's roof: Skyrim's body of him stands at full height in the seat. Kumpo is safe inside the van and the Kekmet anyway.
+
+## Workarounds
+
+Teimo's stall doesn't sell everything the Satsuma needs yet (no spark plugs, bulbs, alternator belt, coolant or brake fluid). For now, the workshop menu (`\`, or the garage board) fills the gap:
+
+| Entry | What it does |
+|---|---|
+| Get the Satsuma ready | Builds the Satsuma where it stands, ready to drive: every part on and bolted, the battery in and wired, spark plugs, alternator belt and headlight bulbs fitted, oil, coolant, brake and clutch fluid and fuel filled, the battery charged, the carburettor and wheel alignment set |
+| Build the Satsuma | Puts every stock part you own (at home or in the garage bay) on the Satsuma where it stands and bolts it. It fills nothing and doesn't charge the battery: that's Get the Satsuma ready |
+| Repair the Satsuma | Repairs it as Fleetari's shop would, for free: the body's dents and bent panels back to new, bent suspension straight, and every part fitted to the car mended and fresh, its tyres new. Parts that fell off stay where they are. The car has to stand still, and Skyrim's HUD says what was repaired |
+| Fill needs | Hunger, thirst, fatigue, stress, urine and dirtiness back to 0. Drunkenness stays |
+| Spawn car stuff | Makes it in front of Kumpo: motor oil, coolant, brake fluid, two-stroke fuel, four spark plugs, an alternator belt, two light bulbs, a battery, an oil filter, fuses, a nitrous bottle, a fire extinguisher, the spanner set, the floor jack or the engine hoist (there's one of each tool, so that one comes, or a new one if it's gone; the jack and the hoist need open floor in front of Kumpo) |
+| Bring the spanner set | Puts the spanner set in front of Kumpo, wherever he is, on foot or beside a car (a spot beside or behind him if the way ahead is blocked): the one that exists, or a new one if it's gone. Not one Kumpo is carrying. The same as Spawn car stuff, Spanner set |
+| Fix the tyres | Every tyre on the car and every loose rim's as new, a flat one holding air again |
+
+Kumpo can't be sitting in a vehicle when you pick a Satsuma entry, nor holding something for a build, and no other build or repair runs while a build does.
+
+The Satsuma doesn't wear out for now, since Fleetari's repair shop isn't in Skyrim: worn or flat tyres, damaged engine parts (a blown head gasket leaking coolant) and the front wheels' alignment are put right by themselves within a few seconds. Dents and bent suspension stay until you pick Repair the Satsuma (above).
+
+Lost the spanner set, or left it back at the garage? Pick "Bring the spanner set" in the workshop menu (`\`), wherever Kumpo is: it lands on the ground in front of him. If Kumpo is carrying it, drop it first. A tool made anew lasts until My Summer Car loads its save again, which brings its own one back.
 
 ## Roadmap
 
@@ -119,8 +154,8 @@ No dates, just intentions. What comes next depends a lot on what people enjoy, s
 
 **Next**
 
-- **The Satsuma in the garage**: it comes over from My Summer Car, body and parts, and Kumpo bolts it together in the garage outside Whiterun.
-- **Teimo in Riverwood**: he turns up with a makeshift stall, starting from scratch, and talks to Kumpo in Finnish the way he does in My Summer Car.
+- **A simple rally**: a stage to drive against the clock, like My Summer Car's rally weekend.
+- **Followers ride along**: take a follower in the van, on the moped or on the Kekmet, without running them over first.
 
 **Later, maybe**
 

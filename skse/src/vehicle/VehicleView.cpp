@@ -1,7 +1,9 @@
 #include "vehicle/VehicleView.h"
 
 #include "coords.h"
+#include "lamp_hold.h"
 #include "model/ModelView.h"
+#include "part_set.h"
 #include "vehicle/Hitbox.h"
 
 namespace PerkeleRim::VehicleView
@@ -11,12 +13,13 @@ namespace PerkeleRim::VehicleView
         // Each vehicle's model as MSC sends it (ModelChunk, msc/src/Game/VehicleModel.cs), read from
         // MSC's running vehicle and named like PlayerCurrentVehicle: one node per MSC object, posed
         // from VehicleParts. Nothing is drawn until it has arrived. By vehicle id - 1.
-        constexpr std::array<std::string_view, Protocol::kVehicleCount> kModelNames{ "Hayosiko", "Jonnez", "Kekmet", "Gifu" };
+        constexpr std::array<std::string_view, Protocol::kVehicleCount> kModelNames{ "Hayosiko", "Jonnez", "Kekmet", "Gifu", "Satsuma" };
 
         struct Lamp
         {
             RE::NiPointer<RE::NiPointLight> light;
             std::uint32_t                   mode = 0;  // 0 = off, else the kLight* role that is lit
+            const RE::BSPortalGraph*        graph = nullptr;  // the scene's portal graph (the cell's rooms) when it was added
         };
 
         struct View
@@ -26,9 +29,63 @@ namespace PerkeleRim::VehicleView
             std::vector<RE::NiNode*>  nodes;      // its ModelNodes, VehicleParts.parts order
             bool                      mismatchLogged = false;
             bool                      shown = false;
+            std::uint32_t lit = 0;  // ModelView::LitEpoch() when registered with Skyrim's lights since last attached (ModelView::Lit)
+            ModelView::Follower       follow;  // Skyrim's static lights gathering it again as it moves or its parts change
             Lamp                      lamps[(Protocol::kLightBeacon + 1) * 2];  // by kLight* role x 2 (the second for the right headlight), see UpdateLamps
         };
         std::array<View, Protocol::kVehicleCount> views;
+
+        // The attached parts of a vehicle built from parts (PartSet, the Satsuma's): one node per part,
+        // made from that part's own model and hung under the vehicle's node. Nodes are never destroyed
+        // (ModelView): a part that comes off, or is built anew from another model, leaves its node in
+        // a pool by model for the next part that looks the same.
+        struct PartNode
+        {
+            RE::NiPointer<RE::NiNode> node;
+            std::uint32_t             model = 0;
+            Protocol::AttachedPart    posed{};        // the pose it was last given (PartSets::SamePose)
+            bool                      fresh = true;   // built since: posed whatever it says
+            std::uint32_t lit = 0;    // ModelView::LitEpoch() when registered with Skyrim's lights since attached (ModelView::Lit)
+        };
+        struct Parts
+        {
+            std::unordered_map<std::uint32_t, PartNode>                               nodes;  // by AttachedPart.part
+            std::unordered_map<std::uint32_t, std::vector<RE::NiPointer<RE::NiNode>>> pool;   // by model
+            PartSets::Built                                                           built;  // part -> model, what nodes has
+            RE::NiNode*                                                               under = nullptr;  // the vehicle node they hang under
+            std::uint32_t                                                             drawn = 0;        // parts (not pieces) built and visible
+            std::uint32_t                                                             piecesDrawn = 0;  // moving pieces likewise (v60)
+            std::uint32_t                                                             waiting = 0;  // parts and pieces whose model hasn't arrived, as last logged
+            // Nodes of a former MSC session's models (ids are new each MSC start, so they never come back): kept, never
+            // reused, since freeing them would run the game's destructors on hand-built geometry (ModelView).
+            std::vector<RE::NiPointer<RE::NiNode>>                                    graveyard;
+            std::unordered_set<std::uint32_t>                                         stale;  // those models
+            std::size_t                                                               pooled = 0;  // nodes in pool
+        };
+        Parts satsumaParts;
+        // The lamps stay out from a load screen until the player's new place is set (lamp_hold.h): a light keeps the
+        // rooms of the cell it was added in, and the culling jobs crashed on an interior's freed rooms right after it.
+        LampHold::Hold lampHold;
+        std::vector<RE::NiPointer<RE::NiNode>> retired;  // vehicle nodes replaced (MSC restarted): kept so they are never freed
+
+        // Part nodes built a frame at most: a fully built car arriving at once (a link-up) spreads
+        // over a few frames, the rest counting as waiting.
+        constexpr std::uint32_t kPartBuildsPerFrame = 8;
+
+        // A part's node off the vehicle, back in the pool for its model.
+        void PutBack(Parts& a_parts, PartNode& a_part)
+        {
+            a_part.node->SetAppCulled(true);
+            if (a_part.node->parent) {
+                a_part.node->parent->DetachChild(a_part.node.get());
+            }
+            if (a_parts.stale.contains(a_part.model)) {
+                a_parts.graveyard.push_back(a_part.node);
+            } else {
+                a_parts.pool[a_part.model].push_back(a_part.node);
+                a_parts.pooled++;
+            }
+        }
 
         // Skyrim's lights for the vehicle's lamps (MSC's Unity Lights arrive with the model, which of
         // them are on with VehicleParts.lights). Few on purpose: Skyrim lets only 4 lights cast
@@ -149,11 +206,18 @@ namespace PerkeleRim::VehicleView
                 Aim(light.local.rotate, a_where.direction);
             }
             light.GetLightRuntimeData().fade = a_look.fade * a_level;
-            if (a_lamp.mode == a_mode) {
-                return;
-            }
             auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
             if (!scene) {
+                return;
+            }
+            const RE::BSPortalGraph* graph = scene->GetRuntimeData().portalGraph;
+            if (a_lamp.mode == a_mode) {
+                // Another cell's rooms under it (a cell change no load screen announced): out this frame, added again
+                // with the new ones the next (a removal and an addition of one light in one frame drop it).
+                if (a_lamp.graph != graph) {
+                    SKSE::log::info("vehicle view: the scene's rooms changed under a lit lamp ({} -> {})", static_cast<const void*>(a_lamp.graph), static_cast<const void*>(graph));
+                    TurnOff(a_lamp);
+                }
                 return;
             }
             TurnOff(a_lamp);
@@ -176,6 +240,7 @@ namespace PerkeleRim::VehicleView
             params.depthBias = 1.0f;
             scene->AddLight(&light, params);
             a_lamp.mode = a_mode;
+            a_lamp.graph = graph;
             SKSE::log::info("vehicle view: lamp role {} ({} shadow lights, {} lights in the scene) on at ({:.0f},{:.0f},{:.0f}) aimed ({:.2f},{:.2f},{:.2f}), reach {:.0f}, fade {:.1f}{}", a_mode, scene->GetRuntimeData().activeShadowLights.size(), scene->GetRuntimeData().activeLights.size(),
                 a_where.position.x, a_where.position.y, a_where.position.z, a_where.direction.x, a_where.direction.y, a_where.direction.z,
                 a_look.radius, a_look.fade, spot ? ", shadow spot" : "");
@@ -260,7 +325,9 @@ namespace PerkeleRim::VehicleView
                 const auto& in = a_parts.parts[i];
                 SetRotation(node->local.rotate, in.rotation);
                 node->local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
-                node->SetAppCulled((in.flags & Protocol::kPartVisible) == 0);
+                const bool hidden = (in.flags & Protocol::kPartVisible) == 0;
+                a_view.follow.changed |= node->GetAppCulled() != hidden;  // shown or hidden now (a lamp, the key)
+                node->SetAppCulled(hidden);
             }
         }
 
@@ -276,8 +343,44 @@ namespace PerkeleRim::VehicleView
             return RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         }
 
+        bool InCell()
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* cell = player ? player->GetParentCell() : nullptr;
+            return cell && cell->IsAttached();
+        }
+
+        // How many of the vehicles' lamp lights Skyrim's scene still lists (a removal waits in its queue until the scene
+        // takes it): logged as a load screen opens and as the hold ends.
+        std::uint32_t LampsInScene()
+        {
+            auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+            std::uint32_t count = 0;
+            for (const auto& view : views) {
+                for (const auto& lamp : view.lamps) {
+                    count += scene && lamp.light && scene->GetLight(lamp.light.get()) ? 1 : 0;
+                }
+            }
+            return count;
+        }
+
+        // Whether the lamps stay out this frame (lampHold), for vehicles drawn for a_generation.
+        bool LampsHeld(std::uint32_t a_generation)
+        {
+            if (!lampHold.Active()) {
+                return false;
+            }
+            auto*      ui = RE::UI::GetSingleton();
+            const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+            if (lampHold.Held(a_generation, loading, InCell())) {
+                return true;
+            }
+            SKSE::log::info("vehicle view: lamps may come on again (anchor gen {}, {} still in the scene)", a_generation, LampsInScene());
+            return false;
+        }
+
         // Built once the vehicle's model has arrived, and again when MSC sent a different one (MSC
-        // restarted: new ids). Nodes are never destroyed (ModelView), an old one is only detached.
+        // restarted: new ids). Nodes are never destroyed (ModelView): an old one is detached and kept (retired).
         bool Load(View& a_view, std::string_view a_name)
         {
             const auto model = ModelView::Find(a_name);
@@ -296,11 +399,15 @@ namespace PerkeleRim::VehicleView
             for (auto& lamp : a_view.lamps) {
                 lamp = Lamp{};
             }
+            if (a_view.node) {
+                retired.push_back(a_view.node);  // kept, never freed: hand-built geometry
+            }
             a_view.node = node;
             a_view.model = model;
             a_view.nodes = std::move(nodes);
             a_view.mismatchLogged = false;
             a_view.shown = false;
+            a_view.lit = 0;  // a new body (MSC restarted): registered with Skyrim's lights once shown
             SKSE::log::info("vehicle view: {} model {:08X} from MSC, {} nodes", a_name, model, a_view.nodes.size());
             return true;
         }
@@ -351,15 +458,44 @@ namespace PerkeleRim::VehicleView
         auto& node = *view.node;
         SetRotation(node.local.rotate, a_state->rotation);
         node.local.translate = RE::NiPoint3(a_state->position[0], a_state->position[1], a_state->position[2]);
+        const bool held = LampsHeld(a_generation);
+        if (held) {
+            LampsOff(view);
+        }
         if (a_parts && a_parts->vehicle == a_vehicle && a_parts->generation == a_generation) {
             PoseNodes(view, name, *a_parts);
-            if (view.node && a_parts->model == view.model) {
+            if (view.node && a_parts->model == view.model && !held) {
                 UpdateLamps(view, *a_parts, a_vehicle == Protocol::kVehicleJonnez ? a_state->steer : 0.0f);
             }
         }
         node.SetAppCulled(false);
         RE::NiUpdateData update{};
         node.Update(update);
+        if (view.lit != ModelView::LitEpoch()) {  // shown and placed: Skyrim's lights take it (and its part nodes under it)
+            bool attached = false;
+            if (ModelView::Lit(view.node.get(), &attached)) {
+                view.lit = ModelView::LitEpoch();
+                // Its part nodes already under it came along, hidden ones too (counted as registered either way: a part
+                // registered again later would be listed twice by the lights added after).
+                if (attached && a_vehicle == Protocol::kVehicleSatsuma) {
+                    for (auto& [id, part] : satsumaParts.nodes) {
+                        if (part.node->parent == view.node.get()) {
+                            ModelView::Covered(part.node.get());
+                            part.lit = view.lit;
+                        }
+                    }
+                }
+            }
+        }
+        // Towed, driven or pushed under a lantern, or parts shown since (hidden ones aren't taken at the registration):
+        // the static lights in reach gather it again. Not while a load screen is open or the lamps are held for one: the
+        // scene's lights and rooms are changing then. What changed meanwhile is gathered once it has closed (a new epoch
+        // after a load; a move, or the follower's changed flag, which waits).
+        auto*      ui = RE::UI::GetSingleton();
+        const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+        if (view.lit == ModelView::LitEpoch() && !held && !loading) {
+            ModelView::Follow(view.node.get(), view.follow);
+        }
         Hitbox::Show(a_vehicle, name, view.model, *a_state);
 
         if (!view.shown) {
@@ -369,12 +505,199 @@ namespace PerkeleRim::VehicleView
         }
     }
 
+    void UpdateParts(const Protocol::PartSet& a_set, std::uint32_t a_generation)
+    {
+        constexpr std::uint32_t vehicle = Protocol::kVehicleSatsuma;
+        auto&                   parts = satsumaParts;
+        auto&                   view = views[vehicle - 1];
+        if (!PartSets::For(a_set, vehicle, a_generation) || !view.node) {
+            return;
+        }
+        // The body was built anew (MSC restarted): the parts move over to its node. The pool keeps
+        // nodes of the old ids: freeing them would run the game's destructors on geometry built by
+        // hand (ModelView), the same reason no item or vehicle node is ever freed.
+        if (parts.under != view.node.get()) {
+            if (parts.under) {  // not the first body: the models so far were the old MSC's
+                for (auto& [model, free] : parts.pool) {
+                    parts.stale.insert(model);
+                    parts.graveyard.insert(parts.graveyard.end(), free.begin(), free.end());
+                }
+                for (const auto& [id, part] : parts.nodes) {
+                    parts.stale.insert(part.model);
+                }
+                parts.pool.clear();
+                parts.pooled = 0;
+                SKSE::log::info("vehicle view: Satsuma parts: a new body, {} nodes of the old models set aside", parts.graveyard.size());
+            }
+            for (auto& [id, part] : parts.nodes) {
+                if (part.node->parent) {
+                    part.node->parent->DetachChild(part.node.get());
+                }
+                view.node->AttachChild(part.node.get(), true);
+                part.lit = 0;
+                part.fresh = true;  // the new body was updated without it: posed (and updated) below
+            }
+            parts.under = view.node.get();
+        }
+        const auto changes = PartSets::Diff(parts.built, a_set);
+        for (const auto id : changes.gone) {
+            if (auto it = parts.nodes.find(id); it != parts.nodes.end()) {
+                view.follow.changed = true;
+                PutBack(parts, it->second);
+                parts.nodes.erase(it);
+            }
+            parts.built.erase(id);
+        }
+        // A piece's other look (a bolt lit under the wrench or no longer) first and outside the budget: a node from the
+        // pool, or one bolt, so the highlight shows the frame it arrives; then the rest, a few a frame.
+        // (At most 2 built anew so: after MSC restarted every bolt has another model, and those stay budgeted.)
+        std::vector<std::uint32_t> order;
+        std::vector<bool>          quick(changes.build.size(), false);
+        order.reserve(changes.build.size());
+        std::uint32_t fresh = 0;
+        for (std::size_t k = 0; k < changes.build.size(); k++) {
+            const auto& in = a_set.parts[changes.build[k]];
+            if (!PartSets::IsPiece(in) || !parts.nodes.contains(in.part)) {
+                continue;
+            }
+            const auto free = parts.pool.find(in.model);
+            if ((free != parts.pool.end() && !free->second.empty()) || fresh++ < 2) {
+                quick[k] = true;
+                order.push_back(changes.build[k]);
+            }
+        }
+        const auto swapsFirst = order.size();
+        for (std::size_t k = 0; k < changes.build.size(); k++) {
+            if (!quick[k]) {
+                order.push_back(changes.build[k]);
+            }
+        }
+        std::uint32_t built = 0, waiting = 0, swaps = 0;  // swaps: a piece's other look, not logged
+        for (std::size_t k = 0; k < order.size(); k++) {
+            const auto  index = order[k];
+            const auto& in = a_set.parts[index];
+            const bool  swap = k < swapsFirst;
+            if (!swap && built - swaps == kPartBuildsPerFrame) {
+                waiting++;  // next frame
+                continue;
+            }
+            RE::NiPointer<RE::NiNode> node;
+            if (auto& free = parts.pool[in.model]; !free.empty()) {
+                node = free.back();
+                free.pop_back();
+                parts.pooled--;
+            } else {
+                node = ModelView::Instance(in.model);
+            }
+            if (!node) {
+                waiting++;  // its model hasn't arrived yet: asked again next frame
+                continue;
+            }
+            if (auto it = parts.nodes.find(in.part); it != parts.nodes.end()) {  // another look: the old node goes back
+                PutBack(parts, it->second);
+            }
+            swaps += swap ? 1 : 0;
+            view.node->AttachChild(node.get(), true);
+            view.follow.changed = true;
+            parts.nodes[in.part] = PartNode{ node, in.model };
+            parts.built[in.part] = in.model;
+            built++;
+        }
+        std::uint32_t       drawn = 0, piecesDrawn = 0, pieces = 0;
+        const std::uint32_t count = (std::min)(a_set.count, Protocol::kPartSetCapacity);
+        for (std::uint32_t i = 0; i < count; i++) {
+            const auto& in = a_set.parts[i];
+            const bool  piece = PartSets::IsPiece(in);
+            pieces += piece ? 1 : 0;
+            const auto it = parts.nodes.find(in.part);
+            if (it == parts.nodes.end()) {
+                continue;
+            }
+            const bool visible = (in.flags & Protocol::kPartVisible) != 0;
+            (piece ? piecesDrawn : drawn) += visible ? 1 : 0;
+            // Most of a car's hundreds of entries (its bolts) sit still: a node already where MSC has
+            // it keeps its pose, and the body's own update this frame has already placed it.
+            auto& part = it->second;
+            if (!part.fresh && PartSets::SamePose(part.posed, in)) {
+                continue;
+            }
+            part.fresh = false;
+            part.posed = in;
+            auto& node = *part.node;
+            SetRotation(node.local.rotate, in.rotation);
+            node.local.translate = RE::NiPoint3(in.translation[0], in.translation[1], in.translation[2]);
+            view.follow.changed |= node.GetAppCulled() == visible;  // shown or hidden now
+            node.SetAppCulled(!visible);
+            RE::NiUpdateData update{};
+            node.Update(update);  // the body was updated before the parts were posed
+            // Shown and placed, and only once the body is registered this epoch (its registration takes the parts already
+            // under it; a part registered before it would be taken twice).
+            if (visible && part.lit != ModelView::LitEpoch() && view.lit == ModelView::LitEpoch()) {
+                if (ModelView::Lit(part.node.get())) {
+                    part.lit = ModelView::LitEpoch();
+                }
+            }
+        }
+        if (!changes.gone.empty() || built > swaps || waiting != parts.waiting) {
+            SKSE::log::info("vehicle view: Satsuma parts: {} attached and {} moving pieces, {} and {} drawn, {} built, {} taken down, {} waiting for their model, {} nodes pooled, {} set aside",
+                a_set.count - pieces, pieces, drawn, piecesDrawn, built, changes.gone.size(), waiting, parts.pooled, parts.graveyard.size());
+        }
+        parts.drawn = drawn;
+        parts.piecesDrawn = piecesDrawn;
+        parts.waiting = waiting;
+    }
+
+    std::uint32_t PartsDrawn(std::uint32_t a_vehicle)
+    {
+        return a_vehicle == Protocol::kVehicleSatsuma && views[a_vehicle - 1].shown ? satsumaParts.drawn : 0;
+    }
+
+    std::uint32_t PiecesDrawn(std::uint32_t a_vehicle)
+    {
+        return a_vehicle == Protocol::kVehicleSatsuma && views[a_vehicle - 1].shown ? satsumaParts.piecesDrawn : 0;
+    }
+
+    const Protocol::AttachedPart* EntryPose(std::uint32_t a_part)
+    {
+        const auto it = satsumaParts.nodes.find(a_part);
+        return it != satsumaParts.nodes.end() && !it->second.fresh ? &it->second.posed : nullptr;
+    }
+
+    RE::NiNode* EntryNode(std::uint32_t a_part)
+    {
+        const auto it = satsumaParts.nodes.find(a_part);
+        return it != satsumaParts.nodes.end() && views[Protocol::kVehicleSatsuma - 1].shown ? it->second.node.get() : nullptr;
+    }
+
+    std::uint32_t PartsWaiting(std::uint32_t a_vehicle)
+    {
+        return a_vehicle == Protocol::kVehicleSatsuma ? satsumaParts.waiting : 0;
+    }
+
     void Hide()
     {
         for (std::uint32_t i = 0; i < Protocol::kVehicleCount; i++) {
             Hitbox::Hide(i + 1);
             Hide(views[i], kModelNames[i]);
         }
+        lampHold.Reset();
+    }
+
+    void HoldLamps(std::uint32_t a_generation)
+    {
+        if (!lampHold.Start(a_generation)) {
+            return;
+        }
+        std::uint32_t lit = 0;
+        for (auto& view : views) {
+            for (const auto& lamp : view.lamps) {
+                lit += lamp.mode != 0 ? 1 : 0;
+            }
+            LampsOff(view);
+        }
+        auto* scene = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        SKSE::log::info("vehicle view: a load screen: {} lamps out until the new place (anchor gen {}, rooms {}, {} still in the scene)", lit,
+            a_generation, static_cast<const void*>(scene ? scene->GetRuntimeData().portalGraph : nullptr), LampsInScene());
     }
 
     RE::NiNode* Node(std::uint32_t a_vehicle)

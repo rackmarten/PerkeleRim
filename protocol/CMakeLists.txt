@@ -37,6 +37,8 @@ add_executable(protocol_tests
     tests/cpp/test_piss_tap.cpp
     tests/cpp/test_time_skip.cpp
     tests/cpp/test_wading.cpp
+    tests/cpp/test_workshop_menu.cpp
+    tests/cpp/test_lamp_hold.cpp
     tests/cpp/test_hitbox.cpp
     tests/cpp/test_food.cpp
     tests/cpp/test_hotbar.cpp
@@ -55,6 +57,13 @@ add_executable(protocol_tests
     tests/cpp/test_blackout.cpp
     tests/cpp/test_held_drink.cpp
     tests/cpp/test_bystanders.cpp
+    tests/cpp/test_fuel_hint.cpp
+    tests/cpp/test_teimo.cpp
+    tests/cpp/test_part_set.cpp
+    tests/cpp/test_bolting.cpp
+    tests/cpp/test_tools.cpp
+    tests/cpp/test_teimo_shop.cpp
+    tests/cpp/test_teimo_pose.cpp
 )
 if(WIN32)
     target_sources(protocol_tests PRIVATE cpp/link.cpp tests/cpp/test_link.cpp)

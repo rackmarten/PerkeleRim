@@ -31,7 +31,7 @@ namespace PerkeleRim::Input
     // Scan codes that stay with Skyrim and never reach MSC: Escape and Tab open Skyrim's menus,
     // ~ opens the console, F5 and F9 quicksave and quickload (MSC's chase camera moves to F8, see
     // below), F10 toggles who owns the player, F11 saves a screenshot of both games, M opens Skyrim's
-    // map (MSC's finger moves to V, see KeyRemap.cs).
+    // map (MSC's finger moves to V, see KeyRemap.cs), \ opens PerkeleRim's Workshop menu.
     inline constexpr std::uint32_t kDikEscape = 0x01;
     inline constexpr std::uint32_t kDikTab = 0x0F;
     inline constexpr std::uint32_t kDikGrave = 0x29;
@@ -41,6 +41,7 @@ namespace PerkeleRim::Input
     inline constexpr std::uint32_t kDikF10 = 0x44;
     inline constexpr std::uint32_t kDikF11 = 0x57;
     inline constexpr std::uint32_t kDikM = 0x32;
+    inline constexpr std::uint32_t kDikBackslash = 0x2B;
     inline constexpr std::uint32_t kDikT = 0x14;  // Skyrim's Wait menu on foot (MSC has nothing on it there)
     inline constexpr std::uint32_t kDikR = 0x13;  // Skyrim's Favorites menu on foot (MSC's gearbox range, only for driving)
     inline constexpr std::uint32_t kDikH = 0x23;  // MSC's hit
@@ -75,7 +76,7 @@ namespace PerkeleRim::Input
         case 0x27: return 59;   // Semicolon
         case 0x28: return 39;   // Quote
         case 0x2A: return 304;  // LeftShift
-        case 0x2B: return 92;   // Backslash
+        case kDikBackslash: return KeyCode::None;  // the Workshop menu's
         case 0x33: return 44;   // Comma
         case 0x34: return 46;   // Period
         case 0x35: return 47;   // Slash

@@ -1,0 +1,55 @@
+// Loading a Skyrim save puts a part that was on the Satsuma at the save, and came off since, back on it (msc/src/Game/
+// SatsumaParts.cs, Refit; the snapshot's "hung" lines, msc/src/Link/Snapshot.cs). MSC doesn't go back with Skyrim's load,
+// so in a playtest the muffler, whose joint broke after the save, lay on the floor where it fell after the load. The save
+// is taken with half the car on (`pr.satsuma half`) and the front bumper bolted up; then the bumper comes off by its own
+// Remove part (`satsuma remove`: MSC leaves the very same body loose, as a broken joint does) and the save is loaded: the
+// bumper is on the car again, attached and drawn there, its bolts all the way in, and the rest of the car untouched.
+// MSC's output_log.txt has `satsuma: refit after the load: 1 of 1 parts ...`. Runs in any order in a session: its start
+// strips the Satsuma and sends every part home. Leaves the car half built.
+{
+  "name": "load-refits-parts",
+  "steps": [
+    // Kumpo where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left.
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "the vehicles home: the Satsuma set down over its pit again", "cmd": "pr.garage.ask", "what": "vehicles", "expect": ["last.body == true"]},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC reports the Satsuma's parts", "cmd": "wait", "until": "parts > 100", "for": "pr.part", "timeout": 10},
+
+    // Half the car on, the front bumper bolted up, and saved so.
+    {"label": "half built: body panels, front seats, dashboard, radiator", "cmd": "pr.satsuma", "what": "half",
+     "expect": ["drawn == true", "attached > 8", "allDrawn == true"]},
+    {"label": "the front bumper's bolts in by MSC's own TIGHTEN", "cmd": "pr.send", "line": "tighten bumper front"},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "the front bumper on and bolted up", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true", "allTight == true"]},
+    {"label": "every part on the car marked where Skyrim draws it", "cmd": "pr.poses", "mark": true, "expect": ["parts > 8", "unmarked == 0"]},
+    {"label": "saved, the bumper on", "cmd": "console", "command": "save PerkeleRimLoadRefitTest"},
+    {"cmd": "wait", "seconds": 3},
+
+    // The bumper off after the save: the very same body loose, as when a joint breaks.
+    {"label": "the front bumper off by its own Remove part", "cmd": "pr.send", "line": "satsuma remove bumper front"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "off the car", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == false"]},
+    {"label": "before the load", "cmd": "screenshot", "name": "before-load", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=330 pitch=20"},
+
+    // The save loaded: the bumper goes on again.
+    {"label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimLoadRefitTest"},
+    {"label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"]},
+    {"label": "the items back, then the bumper put on and bolted up", "cmd": "wait", "seconds": 20},
+    {"label": "the front bumper on the car again, bolted up", "cmd": "pr.part", "name": "bumper_front", "expect": ["installed == true", "attached == true", "allTight == true"]},
+    {"label": "every part on the car where it was at the save, the bumper too", "cmd": "pr.poses",
+     "expect": ["missing == 0", "marked > 8", "measured > 8", "movedMax < 5", "turnedMax < 3"]},
+    {"label": "after the load", "cmd": "screenshot", "name": "after-load", "camera": "orbit pr.vehicle:satsuma yaw=90 distance=330 pitch=20"},
+    {"label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "load-refits-parts-after"}
+  ]
+}

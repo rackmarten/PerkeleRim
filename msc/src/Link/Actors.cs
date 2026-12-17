@@ -56,7 +56,10 @@ namespace PerkeleRim
         // of radius fist touches within reach meters. -1 when it hits nothing; distance is how far
         // along the punch the fist gets closest to that body's axis. topMin: each capsule's axis
         // reaches at least this high above its feet (ReachTop for the hand, 0 for things thrown).
-        public static int Punch(Vec3 origin, Vec3 direction, float reach, float fist, IList<ActorBody> bodies, out float distance, float topMin = 0f)
+        // blocked: meters along the punch to the first solid thing in its way (a counter, a door, a
+        // fence); a body whose capsule meets the punch's line only there or past it isn't hit (one
+        // pressed against a door or standing behind a counter).
+        public static int Punch(Vec3 origin, Vec3 direction, float reach, float fist, IList<ActorBody> bodies, out float distance, float topMin = 0f, float blocked = float.MaxValue)
         {
             int best = -1;
             distance = float.MaxValue;
@@ -69,10 +72,33 @@ namespace PerkeleRim
                 if (top.y < b.Feet.y + topMin) top = new Vec3(top.x, b.Feet.y + topMin, top.z);
                 float d = SegmentDistance(origin, end, b.Bottom, top, out s, out t);
                 if (d > bodies[i].Radius + fist || s * reach >= distance) continue;
+                if (blocked < reach && Touches(origin, direction, b.Bottom, top, b.Radius) >= blocked) continue;
                 best = i;
                 distance = s * reach;
             }
             return best;
+        }
+
+        // Meters along a punch's line (direction unit, not cut at its reach) where it first comes within
+        // touch of a capsule's axis from bottom to top (the same point for a sphere). Along the line the
+        // gap to the axis grows with the sine of the angle between them.
+        public static float Touches(Vec3 origin, Vec3 direction, Vec3 bottom, Vec3 top, float touch)
+        {
+            const float Line = 1000f;  // meters: the punch's line, as good as endless
+            float s, t;
+            float d = SegmentDistance(origin, Add(origin, Scale(direction, Line)), bottom, top, out s, out t);
+            float closest = s * Line;
+            var axis = Sub(top, bottom);
+            float sine = 1f;
+            float length = Length(axis);
+            if (length > 1e-4f)
+            {
+                float cosine = Dot(direction, axis) / length;
+                sine = (float)Math.Sqrt(Math.Max(0f, 1f - cosine * cosine));
+            }
+            sine = Math.Max(sine, 0.2f);  // nearly along the axis: from a point above it, not along it
+            float inside = Math.Max(0f, touch * touch - d * d);
+            return Math.Max(0f, closest - (float)Math.Sqrt(inside) / sine);
         }
 
         // MSC's push stance (both hands up): how far past the two capsules' edges the hands reach,

@@ -12,6 +12,8 @@
 namespace PerkeleRim::Shout
 {
     inline constexpr std::uint32_t kUnrelentingForce = 0x13E07;  // Skyrim.esm's shout
+    inline constexpr std::uint32_t kWhirlwindSprint = 0x2F7BA;   // Skyrim.esm's; MSC dashes the player (msc/src/Link/ShoutDash.cs)
+    inline constexpr float         kLongestDash = 30.0f;         // m, three words (ShoutDash.Distances)
     // A rise smaller than this is noise, not a shout (the shortest vanilla recovery is 5 s).
     inline constexpr float kMinJump = 0.5f;
 

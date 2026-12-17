@@ -84,14 +84,15 @@ namespace PerkeleRim::NeedEffects
             state.price = a_price;
         }
 
-        void Starve(RE::PlayerCharacter* a_player, float a_hunger, float a_thirst, float a_delta)
+        // In water he could drink from, thirst doesn't drain health: a sip is one E away.
+        void Starve(RE::PlayerCharacter* a_player, float a_hunger, float a_thirst, bool a_drinkableWater, float a_delta)
         {
             const float max = a_player->AsActorValueOwner()->GetPermanentActorValue(RE::ActorValue::kHealth);
-            const float drain = Needs::StarveDrain(a_hunger, a_thirst, max);
+            const float drain = Needs::StarveDrain(a_hunger, a_drinkableWater ? 0.0f : a_thirst, max);
             if ((drain > 0.0f) != state.starving) {
                 state.starving = drain > 0.0f;
-                SKSE::log::info("needs: {} (hunger {:.0f}, thirst {:.0f})", state.starving ? "starving, health drains" : "fed, health stops draining",
-                    a_hunger, a_thirst);
+                SKSE::log::info("needs: {} (hunger {:.0f}, thirst {:.0f}{})", state.starving ? "starving, health drains" : "fed, health stops draining",
+                    a_hunger, a_thirst, a_drinkableWater ? ", in water he can drink" : "");
             }
             Death::Starve(a_player, drain * a_delta);
         }
@@ -136,13 +137,13 @@ namespace PerkeleRim::NeedEffects
         }
     }
 
-    void Update(RE::PlayerCharacter* a_player, const std::array<float, 7>* a_needs, float a_delta)
+    void Update(RE::PlayerCharacter* a_player, const std::array<float, 7>* a_needs, bool a_drinkableWater, float a_delta)
     {
         if (!a_needs) {
             return;
         }
         const auto& needs = *a_needs;
-        Starve(a_player, needs[Protocol::kNeedHunger], needs[Protocol::kNeedThirst], a_delta);
+        Starve(a_player, needs[Protocol::kNeedHunger], needs[Protocol::kNeedThirst], a_drinkableWater, a_delta);
         Tired(a_player, needs[Protocol::kNeedFatigue], a_delta);
         SetPrice(Needs::DirtPrice(needs[Protocol::kNeedDirtiness]));
         Shake(needs[Protocol::kNeedDrunk], a_delta);

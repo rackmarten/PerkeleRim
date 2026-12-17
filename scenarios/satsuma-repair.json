@@ -1,0 +1,67 @@
+// Repair the Satsuma (msc/src/Game/SatsumaRepair.cs, SatsumaUpkeep.Repair, msc/src/Link/SatsumaRepairPlan.cs), as
+// scripts/satsuma-test.ps1 -Repair runs it: over its pit after the handover, built ready, the upkeep switched off so it
+// doesn't mend the car first, then crashed the spike's way (`satsuma dent`: every body panel's mesh pushed in and the
+// front left suspension corner bent; `satsuma break Headgasket`: the head gasket damaged and worn to 15) and repaired
+// (`satsuma repair`). `satsuma repair check` logs every panel's mesh against the game's own undamaged one, after the
+// repair and again after MSC's own save and a load: the left door dented again first (its panel alone, the corner left
+// straight), then Skyrim to its main menu (MSC saves its game, meshsave.txt among it, and waits at its menu), then the
+// starter save loaded (MSC continues its game from that save). The door coming back dented shows the load read what the
+// save wrote, not the starter save's panels. The script fails the run unless MSC's log has the dent, the car body back
+// to datsun_body, the FL corner straightened (exactly one corner in the first done line), the head gasket's "repaired,
+// damage cleared, wear 15 -> 100", every panel within 1 mm of its undamaged mesh after the repair, every panel but the
+// left door within 1 mm after the load and the door more than 1 mm off, and a second repair after the load that puts
+// back the door alone with no corner to straighten, after which every panel is within 1 mm. Last, the right door dented
+// and the Workshop menu's Repair the Satsuma picked (pr.workshop repair): it has to answer ok, put back the right door
+// alone, show its line in Skyrim and leave every panel within 1 mm. The session's MSC save is
+// the script's copy of the starter one, put back at the stop. Needs a fresh session.
+{
+  "name": "satsuma-repair",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "cmd": "wait", "seconds": 5 },
+
+    // The upkeep off: it would mend the head gasket within seconds, before the repair does.
+    { "label": "the upkeep off", "cmd": "pr.send", "line": "satsuma upkeep off" },
+    { "label": "every panel dented, the FL corner bent", "cmd": "pr.send", "line": "satsuma dent" },
+    { "label": "the head gasket damaged and worn", "cmd": "pr.send", "line": "satsuma break Headgasket" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the panels dented, as the check sees them", "cmd": "pr.send", "line": "satsuma repair check" },
+    { "label": "MSC's view, dented", "cmd": "pr.mscshot", "name": "msc-dented" },
+
+    { "label": "repaired", "cmd": "pr.send", "line": "satsuma repair" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the panels after the repair", "cmd": "pr.send", "line": "satsuma repair check" },
+    { "label": "MSC's view, repaired", "cmd": "pr.mscshot", "name": "msc-repaired" },
+    { "cmd": "wait", "seconds": 10 },
+    { "label": "Skyrim's view, the body read again", "cmd": "screenshot", "name": "repaired-front", "camera": "orbit pr.vehicle:satsuma yaw=200 distance=450 pitch=15" },
+
+    // The left door dented again (and the FL corner bent), to come back dented from the save.
+    { "label": "the left door dented again", "cmd": "pr.send", "line": "satsuma dent door left" },
+    { "cmd": "wait", "seconds": 2 },
+
+    // MSC's own save and a load of it: Skyrim's main menu makes MSC save and wait at its own; a load makes it continue.
+    { "label": "Skyrim to its main menu: MSC saves its game", "cmd": "pr.mainmenu" },
+    { "label": "MSC's save written (about 25 s) and its menu up", "cmd": "wait", "seconds": 45 },
+    { "label": "the starter save loaded: MSC continues its game", "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC loaded its save again", "cmd": "wait", "seconds": 90 },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "label": "the panels after the load", "cmd": "pr.send", "line": "satsuma repair check" },
+    { "label": "a second repair: the left door alone", "cmd": "pr.send", "line": "satsuma repair" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the panels after the second repair", "cmd": "pr.send", "line": "satsuma repair check" },
+    { "label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "msc-loaded" },
+
+    // The Workshop menu's way: the right door dented, then `\` > Repair the Satsuma, as a player picks it.
+    { "label": "the right door dented", "cmd": "pr.send", "line": "satsuma dent door right" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "the Workshop menu's Repair the Satsuma", "cmd": "pr.workshop", "entry": "repair", "expect": ["workshop == ok", "drawn == true", "attached > 50"] },
+    { "label": "its line on Skyrim's HUD", "cmd": "pr.fuel", "expect": ["shown contains The Satsuma is repaired"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the panels after the menu's repair", "cmd": "pr.send", "line": "satsuma repair check" },
+    { "cmd": "pr.send", "line": "satsuma upkeep on" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

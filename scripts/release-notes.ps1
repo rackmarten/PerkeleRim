@@ -54,6 +54,8 @@ $text = Get-Content -Raw -LiteralPath $Changelog
 $pattern = '(?ms)^## \[' + [regex]::Escape($heading) + '\][^\n]*\n(.*?)(?=^## \[|\z)'
 $section = if ($text -match $pattern) { $Matches[1].Trim() } else { "See [CHANGELOG.md](https://github.com/$repo/blob/$ref/CHANGELOG.md)." }
 # The changelog's links are relative to the repository's root, which a release page doesn't resolve (they 404): point them at the tag.
+# Pictures need the raw file (a blob link shows GitHub's page, not the image); other links get the blob page.
+$section = $section -replace '!\[([^\]]*)\]\((?!https?://)([^)\s]+)(\s+"[^"]*")?\)', "![`$1](https://github.com/$repo/raw/$ref/`$2`$3)"
 $section = $section -replace '\]\((?!https?://|#|mailto:)([^)\s]+)\)', "](https://github.com/$repo/blob/$ref/`$1)"
 
 $lines = @()

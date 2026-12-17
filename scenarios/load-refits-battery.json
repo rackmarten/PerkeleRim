@@ -1,0 +1,50 @@
+// Loading a Skyrim save puts the battery back on a car that was ready to run at the save, its cable clamps bolted again
+// (msc/src/Game/SatsumaParts.cs, Refit). MSC's battery place takes the battery only with neither cable's clamp bolted,
+// so the refit turns them out first (LoosenFirst) and must turn them in again after: a battery refitted with loose clamps
+// gives no power. The car is built and wired (`pr.satsuma ready`) and saved; then the battery comes off by its own Remove
+// part, leaving its clamps bolted (as when its joint breaks), and the save is loaded: the battery is on again, its bolts
+// in, and the key turns MSC's electrics on (the battery in and both cables bolted). MSC's output_log.txt has `satsuma:
+// refit after the load: 1 of 1 parts ...`. Needs a fresh session (the Satsuma stays built); about 15 min, most of it the build.
+{
+  "name": "load-refits-battery",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49 },
+    { "label": "built, bolted, filled, charged and wired", "cmd": "pr.satsuma", "what": "ready", "expect": ["drawn == true", "attached > 50"] },
+    { "label": "the battery in (it has no bolts of its own: its cables hold it)", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true"] },
+    { "label": "set down over the pit again", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "saved, the car ready", "cmd": "console", "command": "save PerkeleRimLoadRefitBattery" },
+    { "cmd": "wait", "seconds": 3 },
+
+    // The battery off after the save, its clamps still bolted: the very same body loose, as when its joint breaks.
+    { "label": "the battery off by its own Remove part", "cmd": "pr.send", "line": "satsuma remove battery" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "off the car", "cmd": "pr.part", "name": "battery", "expect": ["installed == false"] },
+
+    // The save loaded: the battery goes on again, the clamps bolted again.
+    { "label": "the save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRimLoadRefitBattery" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "label": "the items back, then the battery put on, its clamps turned in again", "cmd": "wait", "seconds": 30 },
+    { "label": "the battery on the car again", "cmd": "pr.part", "name": "battery", "expect": ["installed == true", "attached == true"] },
+    { "label": "MSC's view after the load", "cmd": "pr.mscshot", "name": "load-refits-battery-after" },
+
+    // The electrics: the key on (as satsuma-half-mounted.json does), MSC's Electrics on only with both cables bolted.
+    { "cmd": "pr.send", "line": "seat SATSUMA" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Kumpo at the wheel", "cmd": "pr.vehicle", "vehicle": "satsuma", "expect": ["driven == true", "starterWired == true"] },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "cmd": "pr.send", "line": "gaze IgnitionSatsuma" },
+    { "cmd": "wait", "seconds": 2.5 },
+    { "label": "MSC's prompt on the ignition", "cmd": "pr.lookat", "expect": ["text contains IGNITION"] },
+    { "label": "a click turns the key", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 4 },
+    { "label": "the key on: MSC's electrics on, so both cables are bolted again", "cmd": "pr.vehicle", "vehicle": "satsuma",
+      "expect": ["electrics == true", "starterWired == true"] },
+    { "cmd": "pr.send", "line": "dump pivot_battery Car/Electrics" },
+    { "label": "a click turns it off again", "cmd": "pr.key", "key": 323, "seconds": 0.2 },
+    { "cmd": "wait", "seconds": 2 }
+  ]
+}

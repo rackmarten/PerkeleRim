@@ -25,6 +25,8 @@
 #include "model/ModelView.h"
 #include "needs/NeedEffects.h"
 #include "particle/ParticleView.h"
+#include "parts/PartTable.h"
+#include "parts/ToolTable.h"
 #include "people/People.h"
 #include "piss_tap.h"
 #include "play_mode.h"
@@ -34,7 +36,9 @@
 #include "safe/Safe.h"
 #include "shot/Shot.h"
 #include "stamina.h"
+#include "teimo/Teimo.h"
 #include "wading.h"
+#include "workshop/WorkshopMenu.h"
 #include "vehicle/Hitbox.h"
 #include "vehicle/HitboxTest.h"
 #include "vehicle/VehicleView.h"
@@ -99,10 +103,11 @@ namespace PerkeleRim::PlayerSync
             float          savedDrawFirstPersonFov = 0.0f;  // and DrawWorld's, which the first-person pass draws with
             bool           wasThirdPerson = false;  // Skyrim's camera was third person at the handover
             std::string    lookAt;            // MSC's interaction text
-            bool           lookAtUse = false; // MSC shows its hand icon
+            std::uint32_t  lookAtFlags = 0;   // MSC's icons with it (kLookAt*: hand, assemble, disassemble)
             std::string    subtitle;          // MSC's subtitle line
             std::string    gear;              // MSC's gear indicator while driving
             std::string    fuel;              // MSC's fuel line (FuelText)
+            std::uint32_t  fuelFlags = 0;     // and its kFuelText*
             bool           hasNeeds = false;  // needs below came from MSC since the handover
             std::array<float, 7> needs{};     // PlayerState.needs
             bool           cameraParentLogged = false;
@@ -270,10 +275,12 @@ namespace PerkeleRim::PlayerSync
                 state.wasThirdPerson = false;
             }
             state.lookAt.clear();
-            state.lookAtUse = false;
+            state.lookAtFlags = 0;
             state.subtitle.clear();
             state.gear.clear();
             state.fuel.clear();
+            state.fuelFlags = 0;
+            Fuel::Clear();
             state.hasNeeds = false;
             Hud::Set({});
             Drink::SetDrunk(0.0f, 0.0f);
@@ -394,6 +401,8 @@ namespace PerkeleRim::PlayerSync
                 camera->ForceFirstPerson();
             }
             state.owned = true;
+            PartTable::Clear();  // MSC sends every part again now; one a restarted MSC no longer has goes
+            ToolTable::Clear();  // and its floor jack and engine hoist
             Death::Hide();
             Death::OnHandover();
             state.statTime = 0.0f;
@@ -803,6 +812,13 @@ namespace PerkeleRim::PlayerSync
             }
         }
 
+        // Something Skyrim's E would activate is under its crosshair.
+        bool CrosshairTarget()
+        {
+            auto* pick = RE::CrosshairPickData::GetSingleton();
+            return pick && static_cast<bool>(pick->GetActiveTarget());
+        }
+
         void Drive(RE::PlayerCharacter* a_player, float a_delta)
         {
             auto& link = LinkService::Get();
@@ -852,6 +868,7 @@ namespace PerkeleRim::PlayerSync
                 SKSE::log::info("player sync: {}", seated ? "seated" : "out of the seat");
             }
             Wash(a_player, valid && !seated);
+            Garage::UpdateBay(a_player, state.owned && valid, state.generation);
             link.Receive([a_player](Protocol::MessageType a_type, const std::uint8_t* a_data, std::uint32_t a_size) {
                 if (a_type == Protocol::MessageType::ModelChunk) {
                     ModelView::OnChunk(a_data, a_size);
@@ -898,8 +915,32 @@ namespace PerkeleRim::PlayerSync
                     Blackout::OnMessage(a_data, a_size);
                     return;
                 }
+                if (a_type == Protocol::MessageType::TeimoShop) {
+                    Teimo::OnShop(a_player, a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::TeimoPose) {
+                    Teimo::OnPose(a_data, a_size);
+                    return;
+                }
                 if (a_type == Protocol::MessageType::HeldDrink) {
                     HeldDrinkView::OnMessage(a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::PartState) {
+                    PartTable::OnMessage(a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::ToolState) {
+                    ToolTable::OnMessage(a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::GarageDone) {
+                    Garage::OnGarageDone(a_data, a_size);
+                    return;
+                }
+                if (a_type == Protocol::MessageType::WorkshopDone) {
+                    WorkshopMenu::OnDone(a_data, a_size);
                     return;
                 }
                 if (a_type != Protocol::MessageType::LookAtText && a_type != Protocol::MessageType::Subtitle &&
@@ -915,9 +956,10 @@ namespace PerkeleRim::PlayerSync
                     state.gear.assign(text->text);
                 } else if (a_type == Protocol::MessageType::FuelText) {
                     state.fuel.assign(text->text);
+                    state.fuelFlags = text->flags;
                 } else {
                     state.lookAt.assign(text->text);
-                    state.lookAtUse = (text->flags & Protocol::kLookAtUse) != 0;
+                    state.lookAtFlags = text->flags;
                 }
             });
             bool posed = false;  // Skyrim's first-person camera sits at MSC's this frame
@@ -960,6 +1002,10 @@ namespace PerkeleRim::PlayerSync
                 const bool hasParts = hasVehicle[i] && link.ReadVehicleParts(i + 1, parts);
                 VehicleView::Update(i + 1, hasVehicle[i] ? &vehicles[i] : nullptr, hasParts ? &parts : nullptr, state.generation);
             }
+            static Protocol::PartSet partSet{};  // 45 KB, kept off the stack
+            if (link.ReadPartSet(partSet)) {     // a torn read keeps last frame's parts
+                VehicleView::UpdateParts(partSet, state.generation);
+            }
             HitboxTest::Update(a_player, a_delta);
             Protocol::ItemState items{};
             if (link.ReadItems(items)) {  // a torn read keeps last frame's items; link down releases
@@ -973,11 +1019,12 @@ namespace PerkeleRim::PlayerSync
             HandView::Update(link.ReadHandLayer(hands) ? &hands : nullptr, a_delta);
             Combat::Update(a_player, state.generation, a_delta);
             People::Update(a_player, seated ? driven : nullptr);
+            Teimo::Update(a_player, state.hasNeeds ? state.needs[Protocol::kNeedDrunk] : 0.0f, inVehicle != 0, state.generation);
             const bool menu = MenuHasInput();
             HeldDrinkView::Update(a_player, posed && !chase, a_delta);
             Combat::Disarm(a_player);
             Combat::Drunk(a_player, state.hasNeeds ? state.needs[Protocol::kNeedDrunk] : 0.0f, a_delta);
-            NeedEffects::Update(a_player, state.hasNeeds ? &state.needs : nullptr, a_delta);
+            NeedEffects::Update(a_player, state.hasNeeds ? &state.needs : nullptr, Pocket::CanDrinkWater(state.waterLevel, valid && !seated), a_delta);
             Combat::Guard(a_player, valid && !seated && !menu && (pose.flags & Protocol::kPlayerBlocking) != 0, !menu);
             Combat::Shouts(a_player);
             Sprint(a_player, valid ? &pose : nullptr, seated, menu, a_delta);
@@ -991,11 +1038,23 @@ namespace PerkeleRim::PlayerSync
             Hud::View hud;
             hud.show = !chase;  // clean shots
             hud.hideStealth = !state.sneak;  // Skyrim's sneak eye stayed up after standing
-            hud.label = state.lookAt;
-            hud.hand = state.lookAtUse;
-            hud.subtitle = state.subtitle.empty() ? std::string(Intro::Caption()) : state.subtitle;  // the shack's wake-up caption carries over the handover
+            const bool partNameLine = (state.lookAtFlags & Protocol::kLookAtPartName) != 0;
+            hud.label = partNameLine ? std::string() : state.lookAt;
+            hud.partName = partNameLine ? state.lookAt : std::string();
+            hud.icon = LookAt::IconFor(state.lookAtFlags);
+            // When E would sip now (as ActivateHook decides it: Drive runs only while owned, and waterLevel is 0
+            // unless valid and on foot), with nothing of MSC's or Skyrim's to use in view: say so.
+            if (valid && !seated && !LookAt::Claims(state.lookAt, state.lookAtFlags) &&
+                Pocket::SipReady(state.waterLevel, true) && !CrosshairTarget()) {
+                hud.label = "drink water";
+                hud.partName.clear();
+                hud.icon = LookAt::Icon::Hand;
+            }
+            hud.subtitle = !state.subtitle.empty()        ? state.subtitle :
+                           !Intro::Caption().empty() ? std::string(Intro::Caption()) :  // the shack's wake-up caption carries over the handover
+                                                       Teimo::CurrentCaption();
             hud.gear = state.gear;
-            hud.fuel = state.fuel;
+            hud.fuel = Fuel::Line(state.fuel, state.fuelFlags, a_player->GetPosition());
             hud.tools = valid && (pose.flags & Protocol::kPlayerTools) != 0;
             hud.charge = valid && pose.throwCharge > 0 ? (pose.throwCharge - 1) / 254.0f : -1.0f;
             hud.money = Pocket::Money(a_player);
@@ -1046,6 +1105,9 @@ namespace PerkeleRim::PlayerSync
                     Play(a_player, a_delta);
                 }
                 HitTest::Update(a_player, a_delta);
+                if (a_delta > 0.0f) {
+                    Teimo::Draw(a_player, a_delta);
+                }
             }
             static inline REL::Relocation<decltype(thunk)> original;
         };
@@ -1053,32 +1115,31 @@ namespace PerkeleRim::PlayerSync
         // E is Skyrim's activate and MSC's lean right (and MSC's use key on some things). While MSC's
         // crosshair is on something of its own (its prompt or hand icon is up), E is MSC's alone;
         // otherwise it activates in Skyrim: doors, people, quest items. With nothing under Skyrim's
-        // crosshair either, crouched in water it's a sip (Pocket::SipWater).
+        // crosshair either, in water from about shin deep it's a sip (Pocket::SipWater; E's lean
+        // bends him over the water).
         struct ActivateHook
         {
             static bool thunk(RE::ActivateHandler* a_handler, RE::InputEvent* a_event)
             {
-                if (state.owned && (!state.lookAt.empty() || state.lookAtUse)) {
+                if (state.owned && LookAt::Claims(state.lookAt, state.lookAtFlags)) {
                     return false;
                 }
-                if (state.owned && ActivatePressed(a_event) && !CrosshairTarget() &&
-                    Pocket::SipWater(state.waterLevel, state.sneak, !state.seated)) {
-                    return false;
+                if (state.owned && ActivatePressed(a_event) && state.waterLevel > 0.0f) {
+                    if (CrosshairTarget()) {
+                        SKSE::log::info("food: E in water activates what is under Skyrim's crosshair, no sip");
+                    } else if (Pocket::SipWater(state.waterLevel, !state.seated)) {
+                        return false;
+                    }
                 }
                 return original(a_handler, a_event);
             }
 
+            // The press only (IsDown: held 0 s), never its key repeats, so a sip or its log line is one a press.
             static bool ActivatePressed(RE::InputEvent* a_event)
             {
                 auto* button = a_event ? a_event->AsButtonEvent() : nullptr;
                 auto* events = RE::UserEvents::GetSingleton();
                 return button && events && button->IsDown() && button->QUserEvent() == events->activate;
-            }
-
-            static bool CrosshairTarget()
-            {
-                auto* pick = RE::CrosshairPickData::GetSingleton();
-                return pick && static_cast<bool>(pick->GetActiveTarget());
             }
             static inline REL::Relocation<decltype(thunk)> original;
         };
@@ -1208,6 +1269,12 @@ namespace PerkeleRim::PlayerSync
                             }
                             continue;
                         }
+                        if (code == Input::kDikBackslash) {
+                            if (button->IsDown() && !MenuHasInput()) {
+                                WorkshopMenu::Open();  // anywhere, with MSC or without (its entries say what needs Kumpo)
+                            }
+                            continue;
+                        }
                         if (code == Input::kDikLeftAlt) {
                             if (button->IsDown()) {
                                 state.pissTap.Press();
@@ -1311,6 +1378,11 @@ namespace PerkeleRim::PlayerSync
                         });
                     }
                 }
+                // A load screen (a load door, coc, fast travel, a save loading): the vehicles' lamps leave the scene
+                // while the cell they shine in is still loaded (VehicleView::HoldLamps).
+                if (state.owned && a_event && a_event->opening && a_event->menuName == RE::LoadingMenu::MENU_NAME) {
+                    VehicleView::HoldLamps(state.generation);
+                }
                 if (state.owned && a_event) {
                     // The game may not count as paused yet while the menu is still opening.
                     bool pauses = false;
@@ -1405,6 +1477,16 @@ namespace PerkeleRim::PlayerSync
         return state.generation;
     }
 
+    const std::string& PromptText()
+    {
+        return state.lookAt;
+    }
+
+    std::uint32_t PromptFlags()
+    {
+        return state.lookAtFlags;
+    }
+
     void DebugHandOver()
     {
         if (!state.owned && !state.play.Waiting() && !state.garage) {  // play mode hands over by itself after a load
@@ -1438,6 +1520,14 @@ namespace PerkeleRim::PlayerSync
     void DebugMouse(std::int32_t a_dx, std::int32_t a_dy)
     {
         state.input.AddMouse(a_dx, a_dy);
+    }
+
+    void DebugWheel(int a_notches)
+    {
+        state.input.AddWheel(a_notches);
+        if (state.owned) {
+            Publish();
+        }
     }
 
     void RestoreControls()

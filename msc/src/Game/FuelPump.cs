@@ -4,26 +4,47 @@ using UnityEngine;
 
 namespace PerkeleRim.Game
 {
-    // MSC's diesel pump at Teimo's, brought to the dwemer oil pump Kumpo is near, so taking the
-    // nozzle, pouring and hanging it back are MSC's own. Its trigger (STORE/LOD/Pumps/GasolinePumpD/
-    // Functions/TriggerD, FSM Use: PICK NOZZLE puts Pistol D in Kumpo's hand, which pours into a
-    // vehicle's open cap; the nozzle drops further than 3 m from the trigger) is taken out of the
-    // store's LOD, which switches off away from the store, and put in front of the boiler's gear box
-    // at hand height; it goes back when Kumpo leaves. While it's here:
+    // One of MSC's pumps at Teimo's (Diesel or Petrol: the diesel one, and the 98 the Satsuma burns),
+    // brought to the dwemer oil pump Kumpo is near, so taking the nozzle, pouring and hanging it back
+    // are MSC's own. Its trigger (STORE/LOD/Pumps/GasolinePumpD/Functions/TriggerD, FSM Use: PICK
+    // NOZZLE puts Pistol D in Kumpo's hand, which pours into a vehicle's open cap; the nozzle drops
+    // further than 3 m from the trigger; the 98's likewise, GasolinePump98/Functions/Trigger98) is
+    // taken out of the store's LOD, which switches off away from the store, and put in front of the
+    // boiler's gear box at hand height, the 98's beside the diesel's; it goes back when Kumpo leaves.
+    // While it's here:
     //  - the store's opening hours, its pump switch and the police don't lock it (Check hand's USE
     //    goes straight to Activate hand instead of Check lock);
     //  - the hose reaches HoseReach instead of 3 m (Calculate drops the nozzle further than that from
     //    the camera), so a long vehicle like the Kekmet can be filled from beside the boiler;
-    //  - Teimo's bill doesn't grow: the pump's Fuel and the register's DieselPurchase (Fuel times
-    //    FuelPrice, set every frame while the nozzle is out) are held where they were. FuelLink takes
-    //    the gold as the oil pours instead.
+    //  - Teimo's bill doesn't grow: the pump's Fuel and the register's purchase for it (DieselPurchase
+    //    for the diesel: Fuel times FuelPrice, set every frame while the nozzle is out) are held where
+    //    they were. FuelLink takes the gold as the oil pours instead.
     public class FuelPump
     {
-        const string TriggerPath = "STORE/LOD/Pumps/GasolinePumpD/Functions/TriggerD";
+        public static readonly Kind Diesel = new Kind
+        {
+            Name = "diesel", TriggerPath = "STORE/LOD/Pumps/GasolinePumpD/Functions/TriggerD", Purchase = "DieselPurchase",
+            HandSpot = new Vector3(0f, 1.35f, 0.45f),
+        };
+        public static readonly Kind Petrol = new Kind
+        {
+            Name = "98", TriggerPath = "STORE/LOD/Pumps/GasolinePump98/Functions/Trigger98", Purchase = "FuelPurchase",
+            HandSpot = new Vector3(0.6f, 1.35f, 0.45f),
+        };
+
+        public struct Kind
+        {
+            public string Name;         // for the log
+            public string TriggerPath;
+            public string Purchase;     // the register's float for this pump's bill (Fuel times FuelPrice, set every frame the nozzle is out)
+            public Vector3 HandSpot;    // from the pump spot, facing the boiler (meters)
+        }
+
         const float DefaultPrice = 4f;  // marks a litre; MSC's FuelPrice was 3.999 (2026-10-27)
         const float HoseReach = 6f;     // meters from the trigger to the camera before the nozzle drops
-        static readonly Vector3 HandSpot = new Vector3(0f, 1.35f, 0.45f);  // from the pump spot, facing the boiler (meters)
 
+        readonly Kind kind;
+        string TriggerPath => kind.TriggerPath;
         readonly Action<string> log;
         Transform trigger;
         PlayMakerFSM use;
@@ -36,8 +57,9 @@ namespace PerkeleRim.Game
         Quaternion homeRotation;
         bool homeActive, searched, placed;
 
-        public FuelPump(Action<string> log)
+        public FuelPump(Kind kind, Action<string> log)
         {
+            this.kind = kind;
             this.log = log;
         }
 
@@ -64,9 +86,9 @@ namespace PerkeleRim.Game
                 Unlock(true);
                 pumpedHeld = pumped != null ? pumped.Value : 0f;
                 purchaseHeld = purchase != null ? purchase.Value : 0f;
-                log($"fuel: MSC's diesel pump at the dwemer pump ({p.Position.x:0},{p.Position.y:0},{p.Position.z:0}), {Price:0.###} marks a litre");
+                log($"fuel: MSC's {kind.Name} pump at the dwemer pump ({p.Position.x:0},{p.Position.y:0},{p.Position.z:0}), {Price:0.###} marks a litre");
             }
-            trigger.position = new Vector3(spot.x, spot.y, spot.z) + facing * HandSpot;
+            trigger.position = new Vector3(spot.x, spot.y, spot.z) + facing * kind.HandSpot;
             trigger.rotation = facing * Quaternion.Euler(0f, 180f, 0f);
             if (pumped != null) pumped.Value = pumpedHeld;
             if (purchase != null) purchase.Value = purchaseHeld;
@@ -81,7 +103,7 @@ namespace PerkeleRim.Game
             trigger.localPosition = homePosition;
             trigger.localRotation = homeRotation;
             trigger.gameObject.SetActive(homeActive);
-            log("fuel: MSC's diesel pump back at the store");
+            log($"fuel: MSC's {kind.Name} pump back at the store");
         }
 
         void Unlock(bool unlock)
@@ -122,8 +144,9 @@ namespace PerkeleRim.Game
             var register = use.FsmVariables.FindFsmGameObject("CashRegister");
             if (register != null && register.Value != null)
                 foreach (var f in register.Value.GetComponents<PlayMakerFSM>())
-                    if (f.FsmName == "Data") purchase = f.FsmVariables.FindFsmFloat("DieselPurchase");
-            log($"fuel: found MSC's diesel pump, {Price:0.###} marks a litre, register {(purchase != null ? "found" : "missing")}, hose {(hose != null ? $"{hoseHome:0.#} m" : "limit missing")}");
+                    if (f.FsmName == "Data")
+                        purchase = f.FsmVariables.FindFsmFloat(kind.Purchase);
+            log($"fuel: found MSC's {kind.Name} pump, {Price:0.###} marks a litre, register {(purchase != null ? purchase.Name : "missing")}, hose {(hose != null ? $"{hoseHome:0.#} m" : "limit missing")}");
             return true;
         }
 

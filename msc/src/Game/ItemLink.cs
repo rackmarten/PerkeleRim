@@ -10,7 +10,9 @@ namespace PerkeleRim.Game
     // where they are. An item is a Rigidbody object that is one of MSC's items (named "...(itemx)" or
     // kept under ITEMS) or any small loose physics object (a thrown bottle). Each direct child of an
     // item that has meshes is sent as an item of its own, posed on its own: a beer case's bottles are
-    // its children, so drinking one takes just that bottle away and all bottles share one model.
+    // its children, so drinking one takes just that bottle away and all bottles share one model. The
+    // floor jack and the engine hoist send every mesh as a piece of its own, as their moving parts sit
+    // deeper than that.
     public unsafe class ItemLink
     {
         const float Radius = 15f;         // meters from the player's feet to pick an item up
@@ -38,7 +40,9 @@ namespace PerkeleRim.Game
         readonly List<Transform> items = new List<Transform>();  // item roots
         readonly List<Entry> entries = new List<Entry>();         // items and their pieces, closest first
         float nextScan;
-        int lastCount = -1;
+        int lastCount = -1, lastShown = -1;
+        Entry focus;           // the bolt MSC's tools are on (BoltFocus), sent last while there is one
+        static readonly ModelSender.Look LitBolt = new ModelSender.Look { Key = "lit", Lit = true };  // with MSC's highlight
         uint itemsGeneration;  // anchor the items' island positions are for, 0 = none yet
         Vec3 itemsAnchor;      // its Skyrim position
 
@@ -50,8 +54,9 @@ namespace PerkeleRim.Game
             this.findGround = findGround;
         }
 
-        // Call every LateUpdate. playing: MSC owns the player and it stands on the current island.
-        public void Update(Link link, bool playing, Transform player, Vector3 feet)
+        // Call every LateUpdate. playing: MSC owns the player and it stands on the current island. bolt: the highlighted
+        // bolt's mesh (BoltFocus), drawn as one more item at its live pose with MSC's highlight; null for none.
+        public void Update(Link link, bool playing, Transform player, Vector3 feet, Transform bolt = null)
         {
             var state = new ItemState { frame = (uint)Time.frameCount, generation = island.Generation };
             if (!playing || player == null)
@@ -76,8 +81,22 @@ namespace PerkeleRim.Game
             foreach (var e in entries)
             {
                 if (e.Transform == null) continue;  // destroyed since the scan (a bottle drunk)
+                if (n >= Wire.ItemCapacity - 1 && bolt != null) break;  // room for the bolt
                 state.Set(n++, Pose(e, player));
             }
+            if (bolt != null && n < Wire.ItemCapacity)
+            {
+                if (focus == null || focus.Transform != bolt)
+                {
+                    var only = bolt;
+                    // Its own id (the mesh's instance id with the top bit set, apart from the items' own), the model read with
+                    // MSC's highlight material, which keys it apart from the plain bolts.
+                    focus = new Entry { Transform = bolt, Id = unchecked((uint)bolt.GetInstanceID()) | 0x80000000u,
+                        Model = models.IdFor(bolt, t => t == only, LitBolt), Renderers = new[] { bolt.GetComponent<Renderer>() } };
+                }
+                state.Set(n++, Pose(focus, player));
+            }
+            else focus = null;
             state.count = (uint)n;
             link.WriteItems(ref state);
         }
@@ -122,23 +141,60 @@ namespace PerkeleRim.Game
         // Puts items back where a snapshot had them, on the current island, by instance id (so only
         // within the MSC session that took it). Items in the player's hands now stay there; ones
         // without ground yet are held until it arrives. Beer cases get their bottle count back.
+        public Func<Rigidbody, bool> KeptRestored;  // GarageMover.Restored: takes the Satsuma's loose parts and the bay's tools
+        public Func<Transform, Vector3, bool> KeptCarry;  // GarageMover.Carry: the bay's tools on a new anchor
+
+        static int Depth(Transform t)
+        {
+            int d = 0;
+            for (; t.parent != null; t = t.parent) d++;
+            return d;
+        }
+
+        // Whether t is mounted on something now: on a vehicle (MSC's cars have CarDynamics on their root) or on another
+        // part (a piston on a loose block). MSC keeps the body of some fitted parts on a joint to the car (the doors, the
+        // fenders, the bumpers, docs/PROTOCOL.md), so a part that lay loose when Skyrim saved can be the same body on the
+        // car now. Not the bay tools' bodies: the hoist's hook is tagged PART, and a block hung on it is restored with it.
+        static bool Mounted(Transform t)
+        {
+            if (GarageMover.UnderBayTool(t)) return false;
+            for (var a = t.parent; a != null; a = a.parent)
+                if (a.GetComponent<CarDynamics>() != null || a.CompareTag("PART")) return true;
+            return false;
+        }
+
         public void Restore(List<Snapshot.Body> saved, Transform player)
         {
             var byId = new Dictionary<int, Snapshot.Body>();
             foreach (var b in saved) byId[b.Id] = b;
-            int moved = 0, held = 0;
+            int moved = 0, held = 0, mounted = 0;
+            // Roots before the bodies below them (the jack's lift pad, the hoist's hook, a block hung on it), so moving a
+            // root afterwards never drags a restored child off its pose.
+            var bodies = new List<KeyValuePair<int, Rigidbody>>();
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
+                if (byId.ContainsKey(body.transform.GetInstanceID())) bodies.Add(new KeyValuePair<int, Rigidbody>(Depth(body.transform), body));
+            bodies.Sort((x, y) => x.Key.CompareTo(y.Key));
+            foreach (var pair in bodies)
             {
+                var body = pair.Value;
                 var t = body.transform;
                 Snapshot.Body b;
                 if (!byId.TryGetValue(t.GetInstanceID(), out b)) continue;
                 byId.Remove(b.Id);
                 if (player != null && t.IsChildOf(player)) continue;
+                // Fitted since the save (MSC doesn't go back with Skyrim's load): it stays where MSC has it, on its slot.
+                // Set loose, its joint would tear it off the car, or leave it drawn by the wall or in the sky.
+                if (Mounted(t)) { mounted++; continue; }
                 var at = island.SkyrimToIsland(b.Position);
                 t.position = new Vector3(at.x, at.y, at.z);
                 t.rotation = new Quaternion(b.Rotation.x, b.Rotation.y, b.Rotation.z, b.Rotation.w);
                 body.position = t.position;
                 body.rotation = t.rotation;
+                if (KeptRestored != null && KeptRestored(body))
+                {
+                    moved++;  // GarageMover keeps it (and holds it for its ground)
+                    continue;
+                }
                 if (findGround(t.position).HasValue)
                 {
                     if (!body.isKinematic)
@@ -159,7 +215,8 @@ namespace PerkeleRim.Game
             if (held > 0) holdUntil = Time.realtimeSinceStartup + HoldMax;
             nextScan = 0f;
             log($"items: {moved} of {saved.Count} saved items back, {held} held for their ground" +
-                (byId.Count > 0 ? $", {byId.Count} gone (used up, or from another MSC session)" : ""));
+                (mounted > 0 ? $", {mounted} left on the car or the part they're fitted to now" : "") +
+                (byId.Count > 0 ? $", {byId.Count} gone (used up, fitted without a body of their own, or from another MSC session)" : ""));
         }
 
         // A new anchor moved the island under the player: move the items along so each stays where it
@@ -174,6 +231,14 @@ namespace PerkeleRim.Game
             foreach (var t in items)
             {
                 if (t == null || t.IsChildOf(player) || (t.position + delta - feet).sqrMagnitude > keep) continue;
+                // The Satsuma's parts keep their place in Skyrim themselves, and the bay's tools (the hoist's hook too) are
+                // GarageMover's: put back, or carried along and held for their surface there.
+                if (GarageMover.IsSatsumaPart(t)) continue;
+                if (GarageMover.UnderBayTool(t))
+                {
+                    if (KeptCarry != null) KeptCarry(t, delta);
+                    continue;
+                }
                 t.position += delta;
                 var body = t.GetComponent<Rigidbody>();
                 if (body != null)
@@ -234,7 +299,7 @@ namespace PerkeleRim.Game
         void Scan(Transform player, Vector3 feet)
         {
             float keep = KeepRadius * KeepRadius;
-            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep);
+            items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep || OnVehicle(t, player));
             var known = new HashSet<Transform>(items);
             float radius = Radius * Radius;
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
@@ -248,9 +313,11 @@ namespace PerkeleRim.Game
             items.Sort((a, b) => (a.position - feet).sqrMagnitude.CompareTo((b.position - feet).sqrMagnitude));
 
             entries.Clear();
+            int shown = 0;
             foreach (var item in items)
             {
                 if (entries.Count >= Wire.ItemCapacity) break;
+                shown++;
                 uint form = JunkLink.FormOf(item);
                 if (form != 0)
                 {
@@ -258,6 +325,19 @@ namespace PerkeleRim.Game
                     continue;
                 }
                 var root = item;
+                if (GarageMover.IsArticulatedTool(item))
+                {
+                    // The floor jack and the engine hoist move inside: the jack's lift, arm and lever, the
+                    // hoist's arm, piston and pump handle, its chain. Every mesh is a piece of its own, posed live;
+                    // inactive ones too (the hook's bolts show only once its hook is in use).
+                    foreach (var r in item.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (entries.Count >= Wire.ItemCapacity) break;
+                        var mesh = r.transform;
+                        if (!InsideItem(mesh, item, known)) Add(mesh, t => t == mesh);
+                    }
+                    continue;
+                }
                 Add(item, t => t == root);
                 foreach (Transform child in item)
                 {
@@ -267,10 +347,12 @@ namespace PerkeleRim.Game
                     Add(child, t => t.IsChildOf(piece) && !InsideItem(t, piece, known));
                 }
             }
-            if (entries.Count != lastCount)
+            if (entries.Count != lastCount || shown != lastShown)
             {
                 lastCount = entries.Count;
-                log($"items: {entries.Count} entries from {items.Count} items near the player");
+                lastShown = shown;
+                log($"items: {entries.Count} entries from {items.Count} items near the player" +
+                    (shown < items.Count ? $", the farthest {items.Count - shown} left out: ItemState holds {Wire.ItemCapacity} entries" : ""));
             }
         }
 
@@ -298,10 +380,24 @@ namespace PerkeleRim.Game
             // as an item its whole model was read again (half a second) whenever its parts moved.
             if (t.GetComponent<CarDynamics>() != null) return false;
             if (t.name.Contains("(itemx)") || t.root.name == "ITEMS") return true;
+            // The Satsuma's loose parts, the engine block (95 kg) too: they lie in the garage's bay.
+            if (t.CompareTag("PART") && GarageMover.IsSatsumaPart(t) && !t.IsChildOf(player) && !body.isKinematic) return true;
             if (t.parent != null && t.parent.name == "ItemPivot") return true;  // in MSC's hand (an empty bottle out of the pocket never lay loose)
             if (t.IsChildOf(player) || body.isKinematic || body.mass > LooseMassMax) return false;
             var rootBody = t.root != t ? t.root.GetComponent<Rigidbody>() : null;
             return rootBody == null || rootBody.mass < VehicleMassMin;
+        }
+
+        // Whether an item taken earlier has gone onto a vehicle since: a Satsuma part carried loose and then hung on the
+        // car (a headlight, a door, a wheel, the engine block). The car draws it from then on (SatsumaParts), its bolts
+        // as pieces that turn; left an item, it was drawn twice, and its Bolts, shown once it is on, came along as one
+        // more item with every bolt still where it sat on the loose part. A fresh scan doesn't take it (IsItem: below a
+        // vehicle), save MSC's own items by name, and what is in the hands of a player sitting in the car.
+        static bool OnVehicle(Transform t, Transform player)
+        {
+            var root = t.root;
+            if (root == t || root.GetComponent<CarDynamics>() == null || t.IsChildOf(player)) return false;
+            return !t.name.Contains("(itemx)");
         }
 
         // Whether t (below piece) belongs to another tracked item nested in the piece, drawn on its own.

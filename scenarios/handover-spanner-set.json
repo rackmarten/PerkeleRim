@@ -1,0 +1,66 @@
+// F10 handovers with the spanner set in use: it stays on its spot in the bay. In two playtests the spanner set went
+// missing after an F10 (Skyrim takes Kumpo back, then hands him to MSC again: a new island anchor). The set is laid on
+// its spot (the board's parts request), opened and a spanner taken from it lying down, as when bolting; then F10 with the
+// tools out, and again standing with his hand back, each time the bay check (`last.missed == 0`: every part on its slot
+// at its height, the spanner set on its spot) and a picture of its spot. MSC's output_log.txt says how a bay tool moved
+// (`garage: the spanner set(itemx) dropped ...`, `... let go onto ground ...`, `garage: the spanner set(itemx) is ... from
+// its spot`). Runs in any order in a session: its start strips the Satsuma and sends every part home. Leaves the car
+// stripped and the 8 mm spanner in Kumpo's hand.
+{
+  "name": "handover-spanner-set",
+  "steps": [
+    // Kumpo where the session's start wakes him, by the bed in the garage, whatever an earlier scenario left.
+    {"label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 14415"},
+    {"cmd": "console", "command": "player.setpos y -16582"},
+    {"cmd": "console", "command": "player.setpos z -4545"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC has Kumpo, by the bed", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "his hand, not the tools (1)", "cmd": "pr.key", "key": 49},
+    {"label": "the Satsuma over the pit in the bay (the session's handover moved it there)", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so the scenario starts the same whatever an earlier one built", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the tools and the loose parts home (the board's parts request)", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and again: right after a strip the doors can still be moving and slip off their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "every part on its slot and the spanner set on its spot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 40"]},
+
+    // In use, as when bolting: opened, the tools out, a spanner taken lying down at it.
+    {"label": "MSC's spanner set opened (as the use key on its lid does; nothing if it is open)", "cmd": "pr.send", "line": "open spanner set(itemx) top"},
+    {"label": "the tools out (2)", "cmd": "pr.key", "key": 50},
+    {"label": "lying down at the spanner set (Ctrl twice: crouch, prone)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "the 8 mm spanner", "cmd": "pr.send", "line": "spanner size 0.8"},
+    {"cmd": "wait", "seconds": 2},
+    {"label": "MSC names that spanner under the crosshair", "cmd": "wait", "until": "text == spanner(8)", "for": "pr.lookat", "timeout": 6},
+    {"label": "a left click takes it", "cmd": "pr.key", "key": 323},
+    {"cmd": "wait", "seconds": 1.5},
+    {"cmd": "pr.send", "line": "aim stop"},
+    {"label": "standing again (Ctrl: from prone, up)", "cmd": "pr.key", "key": 306},
+    {"cmd": "wait", "seconds": 0.6},
+    {"label": "the spanner set still on its spot, open", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "the spanner set before", "cmd": "screenshot", "name": "spanner-before", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=300 pitch=35"},
+
+    // F10 with the tools out, right by the set.
+    {"label": "F10: Skyrim takes Kumpo back where he stands", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and hands him to MSC again", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"label": "the new island's chunks in", "cmd": "wait", "seconds": 15},
+    {"label": "1: the spanner set still on its spot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "1: the spanner set", "cmd": "screenshot", "name": "spanner-after-1", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=300 pitch=35"},
+
+    // F10 again, his hand back.
+    {"label": "his hand again (1)", "cmd": "pr.key", "key": 49},
+    {"cmd": "wait", "seconds": 1},
+    {"label": "F10 again", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "and back to MSC", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 15},
+    {"label": "2: the spanner set still on its spot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0"]},
+    {"label": "2: the spanner set", "cmd": "screenshot", "name": "spanner-after-2", "camera": "orbit pr.vehicle:satsuma yaw=0 distance=300 pitch=35"},
+    {"label": "MSC's view after", "cmd": "pr.mscshot", "name": "handover-spanner-set-after"}
+  ]
+}

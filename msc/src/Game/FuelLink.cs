@@ -7,15 +7,16 @@ using UnityEngine;
 namespace PerkeleRim.Game
 {
     // Fuel along Skyrim's roads (docs/PROTOCOL.md, "Fuel"; rules in msc/src/Link/Fuel.cs). The van,
-    // the Kekmet and the Gifu burn MSC's diesel as MSC burns it; Skyrim sends the dwemer oil pumps
-    // (FuelStations) and this:
-    //  - brings MSC's diesel pump to the one Kumpo is near (FuelPump), so the hatch, the cap, the
-    //    nozzle and pouring are MSC's own;
+    // the Kekmet and the Gifu burn MSC's diesel and the Satsuma its 98 as MSC burns them; Skyrim sends
+    // the dwemer oil pumps (FuelStations) and this:
+    //  - brings MSC's diesel and 98 pumps to the one Kumpo is near (FuelPump), so the hatch, the cap,
+    //    the nozzle and pouring are MSC's own;
     //  - takes gold (MSC's PlayerMoney, which Skyrim's gold follows) for every litre a tank gains
     //    while Kumpo stands at a pump, as it pours, and takes back what the money doesn't cover;
     //  - tows a dry vehicle called near a pump onto it for Fuel.TowFee (free when it stands within
     //    100 m of the pump), with its parking brake on, and refuses the call anywhere else;
-    //  - sends the HUD's fuel line (FuelText).
+    //  - sends the HUD's fuel line (FuelText), flagged low or dry so Skyrim adds the nearest pump
+    //    and, once a save, a tip about the tow.
     public class FuelLink
     {
         const float PayReach = 1000f;    // units (14 m): a tank filling this close to a pump is paid for
@@ -25,7 +26,7 @@ namespace PerkeleRim.Game
 
         readonly Island island;
         readonly Action<string> log;
-        readonly FuelPump pump;
+        readonly FuelPump diesel, petrol;
         readonly List<Fuel.Pump> pumps = new List<Fuel.Pump>();
         readonly Dictionary<VehicleLink, Baseline> last = new Dictionary<VehicleLink, Baseline>();
         uint generation;
@@ -36,6 +37,7 @@ namespace PerkeleRim.Game
         string flash;
         float flashUntil;
         string sent;
+        uint sentFlags;
         FsmFloat money;
         int loggedLitre = -1;  // the driven tank's whole litres last logged
 
@@ -49,7 +51,8 @@ namespace PerkeleRim.Game
         {
             this.island = island;
             this.log = log;
-            pump = new FuelPump(log);
+            diesel = new FuelPump(FuelPump.Diesel, log);
+            petrol = new FuelPump(FuelPump.Petrol, log);
         }
 
         public void OnStations(byte[] payload, int size)
@@ -72,8 +75,9 @@ namespace PerkeleRim.Game
             if (!playing)
             {
                 last.Clear();
-                pump.Away();
-                Send(link, playing, "");
+                diesel.Away();
+                petrol.Away();
+                Send(link, playing, "", 0);
                 return;
             }
             if (generation != island.Generation)
@@ -83,7 +87,9 @@ namespace PerkeleRim.Game
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
             int near = Fuel.Nearest(pumps, at, PayReach);
-            pump.Update(near >= 0 ? (Fuel.Pump?)pumps[near] : null, island);
+            var nearPump = near >= 0 ? (Fuel.Pump?)pumps[near] : null;
+            diesel.Update(nearPump, island);
+            petrol.Update(nearPump, island);
             if (near != pourPump)
             {
                 pourPump = near;
@@ -104,7 +110,9 @@ namespace PerkeleRim.Game
             }
 
             LogBurn(driven);
-            Send(link, playing, Line(driven));
+            uint flags;
+            string line = Line(driven, out flags);
+            Send(link, playing, line, flags);
         }
 
         // The driven tank's level in the log at every whole litre it burns, to check consumption.
@@ -126,7 +134,7 @@ namespace PerkeleRim.Game
         {
             if (money == null) money = FsmVariables.GlobalVariables.FindFsmFloat("PlayerMoney");
             if (money == null) return;
-            float price = pump.Price;
+            float price = v.Petrol ? petrol.Price : diesel.Price;
             float cash = money.Value;
             float covered = Fuel.Pay(gained, price, ref cash);
             money.Value = cash;
@@ -144,15 +152,16 @@ namespace PerkeleRim.Game
             }
         }
 
-        // The call keys ([, ], ;): a vehicle with fuel comes as before; a dry one is towed onto the
+        // The Workshop's vehicle calls: a vehicle with fuel comes as before; a dry one is towed onto the
         // pump Kumpo stands near, for the fee, or stays where it is.
-        public void Call(VehicleLink v, Transform player, Vector3 feet)
+        // summon: how one with fuel comes, false when it didn't (the Satsuma's SummonClear); null: VehicleLink.Summon.
+        // True when the vehicle came or was towed; false when it stays where it is (the HUD says why).
+        public bool Call(VehicleLink v, Transform player, Vector3 feet, Func<bool> summon = null)
         {
             float level, capacity;
             if (v.EndlessFuel || !v.Tank(out level, out capacity) || !Fuel.Dry(level))
             {
-                v.Summon(player, feet);
-                return;
+                return summon != null ? summon() : v.Summon(player, feet);
             }
             var at = island.IslandToSkyrim(new Vec3(feet.x, feet.y, feet.z));
             int near = Fuel.Nearest(pumps, at, Fuel.TowReach);
@@ -160,7 +169,7 @@ namespace PerkeleRim.Game
             {
                 log($"fuel: the {v.Name} is dry, no pump within {Fuel.TowReach / 70f:0} m, not calling it");
                 Flash(Fuel.DryLine);
-                return;
+                return false;
             }
             var vehicleAt = v.Position;
             float fee = Fuel.TowFeeFrom(island.IslandToSkyrim(new Vec3(vehicleAt.x, vehicleAt.y, vehicleAt.z)), pumps[near]);
@@ -169,7 +178,7 @@ namespace PerkeleRim.Game
             {
                 log($"fuel: the {v.Name} is dry and towing costs {fee:0}, the player has {(money != null ? money.Value : 0f):0.00}");
                 Flash(Fuel.NoTowMoneyLine);
-                return;
+                return false;
             }
             int side;
             float forward;
@@ -181,32 +190,50 @@ namespace PerkeleRim.Game
             v.TowTo(player, spot, heading);
             last.Remove(v);
             Flash(Fuel.TowedLine(fee));
+            return true;
         }
 
-        void Flash(string line)
+        // Shows line on the fuel line for a few seconds (a refused call: SatsumaCall).
+        public int Flashes { get; private set; }  // lines flashed so far: whether an entry said anything
+
+        public void Flash(string line)
         {
+            Flashes++;
             flash = line;
             flashUntil = Time.realtimeSinceStartup + FlashShown;
         }
 
-        string Line(VehicleLink driven)
+        // flags: the driven tank's state (Fuel.LineFlags), whatever the line says.
+        string Line(VehicleLink driven, out uint flags)
         {
+            float level = 0f, capacity = 0f;
+            bool drivenTank = driven != null && !driven.EndlessFuel && driven.Tank(out level, out capacity);
+            flags = drivenTank ? Fuel.LineFlags(level, capacity) : 0u;
             float now = Time.realtimeSinceStartup;
-            if (flash != null && now < flashUntil) return flash;
-            float level, capacity;
-            if (poured > 0f && now - lastPour < PourShown && filling != null && filling.Tank(out level, out capacity))
-                return Fuel.PourLine(poured, paid, level, capacity);
-            if (driven != null && !driven.EndlessFuel && driven.Tank(out level, out capacity) && Fuel.Low(level, capacity))
-                return Fuel.LowLine(level, capacity);
-            return "";
+            if (flash != null && now < flashUntil)
+            {
+                flags &= ~Wire.FuelTextLow;  // a message, not the low line
+                return flash;
+            }
+            float fillLevel, fillCapacity;
+            if (poured > 0f && now - lastPour < PourShown && filling != null && filling.Tank(out fillLevel, out fillCapacity))
+            {
+                flags &= ~Wire.FuelTextLow;
+                return Fuel.PourLine(poured, paid, fillLevel, fillCapacity);
+            }
+            return (flags & Wire.FuelTextLow) != 0 ? Fuel.LowLine(level, capacity) : "";
         }
 
-        void Send(Link link, bool playing, string text)
+        void Send(Link link, bool playing, string text, uint flags)
         {
             if (!playing && sent == null) return;
-            if (text == sent) return;
-            var payload = LookAt.Encode(text);
-            if (link.Send(MessageType.FuelText, payload, payload.Length)) sent = playing ? text : null;
+            if (text == sent && flags == sentFlags) return;
+            var payload = LookAt.Encode(text, flags);
+            if (link.Send(MessageType.FuelText, payload, payload.Length))
+            {
+                sent = playing ? text : null;
+                sentFlags = flags;
+            }
         }
     }
 }
