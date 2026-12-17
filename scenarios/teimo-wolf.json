@@ -45,9 +45,9 @@
       "expect": ["drawn == true", "offSpot < 5", "fighting == false", "fleeing == false", "hostile == false", "kumpoFights == 0"] },
     { "label": "the dead wolf gone", "cmd": "console", "ref": "name:Wolf", "command": "disable" },
 
-    // Kumpo punches him (MSC's Hit key at the counter): the punch lands, he drops the fight at once and stays put.
+    // Kumpo punches him (MSC's Hit key from just in front of the counter): the punch lands, he drops the fight at once and stays put.
     { "label": "Kumpo at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "label": "just in front of it", "cmd": "pr.teimo.front", "distance": 120 },
+    { "label": "just in front of it", "cmd": "pr.teimo.front", "distance": 135 },
     { "cmd": "wait", "seconds": 2 },
     { "cmd": "pr.msc", "expect": "msc == true" },
     { "cmd": "pr.send", "line": "event DROP_PART" },

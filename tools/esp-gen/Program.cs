@@ -741,9 +741,10 @@ float StallGround(float x, float y) { var w = StallWorld(x, y); return terrain.H
 // Where Teimo stands in the frame: just behind the market stall's table, his belly and feet clear of it and
 // his hands at its back edge. RTMarketStall01's table top (70 to 78 up) reaches from about 3 behind the
 // frame's origin to 88 ahead of it, its base from 6 behind; MSC's Teimo is drawn about 15 deep in front of his
-// ref, so further forward the top cuts through his belly and his feet show in front of the base.
+// ref, so further forward the top cuts through his belly and his feet show in front of the base. His Skyrim
+// body's collision stops him here too: put any further forward, the stall pushes him back to it.
 // protocol/cpp/teimo_shop.h kTeimoSpotY lays the goods out from it.
-const float teimoSpotY = -22f;
+const float teimoSpotY = -27f;
 var teimoAt = StallWorld(0f, teimoSpotY);
 
 nextId = 0xB00;

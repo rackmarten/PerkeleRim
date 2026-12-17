@@ -60,7 +60,7 @@ namespace PerkeleRim::Teimo
     // Where Teimo stands in that frame (tools/esp-gen's teimoSpotY): just behind the table, his belly
     // and feet clear of it and his hands at its back edge (further forward, its top cuts through his
     // belly). His ref is placed at the frame origin's height, so his spot's z is the frame's.
-    inline constexpr float kTeimoSpotY = -22.0f;
+    inline constexpr float kTeimoSpotY = -27.0f;
 
     inline constexpr float kStallReach = 3500.0f;  // units (50 m) from Teimo within which MSC gets the stall's goods
 
