@@ -101,11 +101,16 @@ namespace PerkeleRim.Game
                 return rig;
             }
 
-            // His neck and head in the copy as his mesh was bound to them (sharedMesh.bindposes): straight on his
-            // shoulders. As he stands in his shop they may be turned aside (at whatever MSC's Teimo watches); Skyrim
-            // turns them toward Kumpo from straight (Teimo.cpp's look). A clip that moves them still does.
+            // His neck and head in the copy as his mesh was bound to them (sharedMesh.bindposes), against the lowest
+            // bound bone above them (his pelvis): upright on his hips as he was bound, his face level and to his front.
+            // As he stands in his shop they may be turned aside (at whatever MSC's Teimo watches) and his upper back is
+            // bent forward, so straight on his shoulders alone would leave his face pointing down at Kumpo's chest;
+            // Skyrim turns them toward Kumpo from there (Teimo.cpp's look). A clip that moves them still does. Not
+            // against the mesh's own frame: skinning leaves it out, so it needn't be the frame it was bound in.
             static void Straighten(Transform source, Dictionary<Transform, Transform> map, Action<string> log)
             {
+                Transform body;
+                if (!map.TryGetValue(source, out body)) return;
                 foreach (var r in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
                     if (r == null || r.sharedMesh == null || r.bones == null) continue;
@@ -120,24 +125,36 @@ namespace PerkeleRim.Game
                     straighten.Sort((a, b) => Depth(a).CompareTo(Depth(b)));  // a neck before the head on it
                     foreach (var bone in straighten)
                     {
-                        // Against the nearest bone above it the mesh is bound to (his head hangs on a plain transform).
-                        var above = bone.parent;
-                        while (above != null && !index.ContainsKey(above)) above = above.parent;
-                        Transform copy, aboveCopy;
-                        if (above == null || !map.TryGetValue(bone, out copy) || !map.TryGetValue(above, out aboveCopy))
+                        Transform copy;
+                        if (!map.TryGetValue(bone, out copy)) continue;
+                        // The bound bones above it, nearest first (his head hangs on a plain transform), not a neck or head.
+                        var above = new List<Transform>();
+                        for (var t = bone.parent; t != null; t = t.parent)
+                            if (index.ContainsKey(t) && !RigidSkin.IsNeckOrHead(t.name) && map.ContainsKey(t)) above.Add(t);
+                        if (above.Count == 0)
                         {
-                            log($"teimo: moves: {bone.name} has no bound bone above it: left as he stands");
+                            log($"teimo: moves: {bone.name}: no bound bone above it: left as he stands");
                             continue;
                         }
-                        // A bindpose is the mesh's frame in the bone's as bound: the bone in the one above's is that
-                        // one's bindpose times the inverse of its own.
-                        var relative = binds[index[above]] * binds[index[bone]].inverse;
-                        var bound = aboveCopy.rotation * Quaternion.LookRotation(relative.GetColumn(2), relative.GetColumn(1));
-                        log($"teimo: moves: {bone.name} straightened against {above.name}, {Quaternion.Angle(copy.rotation, bound):0} degrees from how he stands");
+                        // On a bone below it as bound: that bone's turn times the bone in its frame (bindposes: the
+                        // mesh's frame in each bone's, so bind[a] * bind[b]^-1 is b in a's).
+                        Func<Transform, Quaternion> on = a => map[a].rotation * Turn(binds[index[a]] * binds[index[bone]].inverse);
+                        var hips = above[above.Count - 1];
+                        var bound = on(hips);
+                        // For the log: how much higher his face points than straight on the nearest one (his upper back).
+                        var nearest = on(above[0]);
+                        var level = body.rotation * Vector3.forward;
+                        var raised = bound * Quaternion.Inverse(nearest) * level;
+                        var up = Mathf.Asin(Mathf.Clamp(Vector3.Dot(raised, body.rotation * Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
+                        log($"teimo: moves: {bone.name} straightened on {hips.name}, {Quaternion.Angle(copy.rotation, bound):0} degrees from how he stands, " +
+                            $"his face about {up:0} degrees higher than straight on {above[0].name}");
                         copy.rotation = bound;
                     }
                 }
             }
+
+            // A matrix's rotation (its scale left out).
+            static Quaternion Turn(Matrix4x4 m) => Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
 
             static int Depth(Transform t)
             {

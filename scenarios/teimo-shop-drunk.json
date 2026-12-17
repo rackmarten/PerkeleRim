@@ -40,7 +40,7 @@
     { "label": "he pays for both", "cmd": "pr.teimo.talk" },
     { "cmd": "wait", "seconds": 1.5 },
     { "label": "drunk, beer: both paid, Teimo's line for a drunk ordering (msc.log: two paid for ..., now beercase<n>, each its own)", "cmd": "pr.teimo",
-      "expect": ["paid == 3", "paidTotal ~ 313.09 +- 0.01", "lastTopic == drunkbuy", "caption contains Teimo:"] },
+      "expect": ["paid == 3", "lastPaid ~ 298 +- 0.01", "lastTopic == drunkbuy", "caption contains Teimo:"] },
     { "label": "his line's caption", "cmd": "screenshot", "name": "drunk-buy", "hud": true },
     { "label": "sober again", "cmd": "pr.send", "line": "drunk 0" }
   ]

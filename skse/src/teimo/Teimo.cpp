@@ -64,6 +64,7 @@ namespace PerkeleRim::Teimo
             float                     billTotal = 0.0f;
             std::uint32_t             paid = 0;
             float                     paidTotal = 0.0f;
+            float                     lastPaid = 0.0f;
             std::uint32_t             stolen = 0;
             std::uint32_t             bounty = 0;
             std::uint32_t             shorts = 0;
@@ -93,6 +94,7 @@ namespace PerkeleRim::Teimo
             std::size_t               hipLeft = kNone;
             std::size_t               hipRight = kNone;
             Look                      look;
+            float                     kumpoPitch = 0.0f;  // radians up from his eyes to Kumpo's, unlimited
             bool                      mismatchLogged = false;
             bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
             // His spot (teimo_talk.h Spot): put back on it, idle off it; a fight he was pulled into, left.
@@ -391,6 +393,7 @@ namespace PerkeleRim::Teimo
             const float  c = std::cos(state.heading), s = std::sin(state.heading);
             const RE::NiPoint3 eyes(a_at.x + c * local.x + s * local.y, a_at.y - s * local.x + c * local.y, a_at.z + local.z);
             const auto   to = RE::NiPoint3(a_kumpo.x, a_kumpo.y, a_kumpo.z + kEyeHeight) - eyes;
+            state.kumpoPitch = std::atan2(to.z, std::hypot(to.x, to.y));
             const Look   target = FlatDistance(a_at, a_kumpo) <= kTurnRange ? LookToward(to.x, to.y, to.z, state.heading) : Look{};
             state.look = TurnLook(state.look, target, a_delta);
             const bool both = !state.neck.empty() && !state.head.empty();
@@ -401,18 +404,30 @@ namespace PerkeleRim::Teimo
             }
             if (!state.head.empty()) {
                 // The rest of the look, about the head where the neck took it: all of it, less the neck's share.
-                float whole[3][3], rest[3][3];
-                LookMatrix(state.look, 1.0f, whole);
-                for (int r = 0; r < 3; r++) {
-                    for (int col = 0; col < 3; col++) {
-                        rest[r][col] = 0.0f;
-                        for (int k = 0; k < 3; k++) {
-                            rest[r][col] += whole[r][k] * (both ? neckTurn[col][k] : (k == col ? 1.0f : 0.0f));  // whole * neckTurn^T
-                        }
-                    }
-                }
+                float rest[3][3];
+                HeadTurn(state.look, both ? kNeckShare : 0.0f, rest);
                 Turn(state.head, rest, state.nodes[state.head.front()]->local.translate);
             }
+        }
+
+        // How far up (radians) his face is turned as drawn from his head as baked (FrontPitch: the look's pitch as it
+        // lands on his head, whether the bake itself is level is MSC's TeimoMoves.Straighten). 0 without a head or neck.
+        float FacePitch()
+        {
+            const auto& pivot = !state.head.empty() ? state.head : state.neck;
+            if (pivot.empty() || pivot.front() >= state.restTurn.size()) {
+                return 0.0f;
+            }
+            const auto& rest = state.restTurn[pivot.front()];
+            const auto& now = state.nodes[pivot.front()]->local.rotate;
+            float       r[3][3], n[3][3];
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    r[i][j] = rest.entry[i][j];
+                    n[i][j] = now.entry[i][j];
+                }
+            }
+            return FrontPitch(r, n);
         }
 
         // How far (radians, seen from above) his face points from Kumpo's eyes as drawn: his face's way is from his head
@@ -587,6 +602,7 @@ namespace PerkeleRim::Teimo
         state.billTotal = 0.0f;
         state.paid = 0;
         state.paidTotal = 0.0f;
+        state.lastPaid = 0.0f;
         state.stolen = 0;
         state.hits = 0;
         state.arrivals = 0;
@@ -923,6 +939,7 @@ namespace PerkeleRim::Teimo
             {
                 state.paid += shop.count;
                 state.paidTotal += shop.total;
+                state.lastPaid = shop.total;
                 state.money = shop.money;
                 state.billCount = 0;
                 state.billTotal = 0.0f;
@@ -1047,6 +1064,7 @@ namespace PerkeleRim::Teimo
         s.billTotal = state.billTotal;
         s.paid = state.paid;
         s.paidTotal = state.paidTotal;
+        s.lastPaid = state.lastPaid;
         s.stolen = state.stolen;
         s.bounty = state.bounty;
         s.shorts = state.shorts;
@@ -1072,6 +1090,8 @@ namespace PerkeleRim::Teimo
         s.moved = state.moved;
         s.lookYaw = state.look.yaw;
         s.lookPitch = state.look.pitch;
+        s.facePitch = state.shown ? FacePitch() : 0.0f;
+        s.kumpoPitch = state.kumpoPitch;
         s.lookBones = static_cast<std::uint32_t>(state.neck.size() + state.head.size());
         s.bodyOff = BodyOff();
         s.hipsOff = HipsOff();

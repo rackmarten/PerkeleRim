@@ -73,6 +73,7 @@ namespace PerkeleRim::Teimo
         float         billTotal = 0.0f;
         std::uint32_t paid = 0;        // goods paid for since the game loaded
         float         paidTotal = 0.0f;
+        float         lastPaid = 0.0f;  // the last payment's total
         std::uint32_t stolen = 0;      // goods carried off unpaid since the game loaded
         std::uint32_t bounty = 0;      // gold of bounty they cost
         std::uint32_t shorts = 0;      // payments he couldn't make
@@ -108,6 +109,8 @@ namespace PerkeleRim::Teimo
         float         bodyOff = -1.0f;   // flat units between his pelvis as drawn and his model's root; -1: not drawn, no pelvis
         float         hipsOff = -1.0f;   // radians between the way his hips face as drawn and his model's heading; -1: not
                                          // drawn, no hips
+        float         facePitch = 0.0f;  // radians up his face points as drawn (from his head as baked, level)
+        float         kumpoPitch = 0.0f; // and up from his head to Kumpo's eyes, unlimited
     };
     Status       Describe();
     RE::NiNode*  Node();  // what he's drawn with, while he is
