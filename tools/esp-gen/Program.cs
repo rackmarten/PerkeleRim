@@ -724,9 +724,11 @@ if (stationsNextId > 0xB00) throw new InvalidOperationException($"the gas statio
 // open (no load door), his cart behind it, crates and a barrel around, Teimo behind the counter. The
 // SKSE plugin draws him as My Summer Car's own Teimo (skse/src/teimo/Teimo.cpp) and finds him at a
 // fixed id. His own voice type has no lines, so Skyrim never speaks for him (MSC does); he holds his
-// spot (a vanilla hold-position package) and runs from a fight instead of joining it. The stall's
-// frame: origin where Teimo stands, +Y the way he faces (toward the customers), heading stallHeading.
-// docs/DESIGN.md has the spots compared; move it by changing stallAt and stallHeading.
+// spot (a copy of a vanilla hold-position package that ignores combat) and minds his stall through a
+// fight nearby, a wolf after Kumpo or a punch from Kumpo himself: no running, no fighting back. The stall's
+// frame: origin at the back of the market stall's table, +Y the way he faces (toward the customers), heading
+// stallHeading; Teimo stands teimoSpotY from it (less than 0: behind it). docs/DESIGN.md has the spots
+// compared; move the stall by changing stallAt and stallHeading.
 var stallAt = (X: 24960f, Y: -41990f);
 const float stallHeading = 290f * MathF.PI / 180f;  // the way Teimo faces, clockwise from north: across the road
 (float X, float Y) StallWorld(float x, float y)
@@ -736,6 +738,14 @@ const float stallHeading = 290f * MathF.PI / 180f;  // the way Teimo faces, cloc
     return (stallAt.X + x * c + y * s, stallAt.Y - x * s + y * c);
 }
 float StallGround(float x, float y) { var w = StallWorld(x, y); return terrain.HeightAt(w.X, w.Y); }
+// Where Teimo stands in the frame: just behind the market stall's table, his belly and feet clear of it and
+// his hands at its back edge. RTMarketStall01's table top (70 to 78 up) reaches from about 3 behind the
+// frame's origin to 88 ahead of it, its base from 6 behind; MSC's Teimo is drawn about 15 deep in front of his
+// ref, so further forward the top cuts through his belly and his feet show in front of the base. His Skyrim
+// body's collision stops him here too: put any further forward, the stall pushes him back to it.
+// protocol/cpp/teimo_shop.h kTeimoSpotY lays the goods out from it.
+const float teimoSpotY = -27f;
+var teimoAt = StallWorld(0f, teimoSpotY);
 
 nextId = 0xB00;
 var teimoVoice = new VoiceType(new FormKey(mod.ModKey, nextId++), SkyrimRelease.SkyrimSE) { EditorID = "PerkeleRimTeimoVoice" };  // 0xB00: no lines
@@ -752,8 +762,7 @@ teimo.Voice.SetTo(teimoVoice);
 teimo.Class.SetTo(Base(skyrim.Classes, "Citizen"));
 teimo.DefaultOutfit.SetTo(Base(skyrim.Outfits, "FarmClothesOutfit02"));
 teimo.Factions.Clear();
-teimo.Packages.Clear();
-teimo.Packages.Add(new FormLink<IPackageGetter>(Base(skyrim.Packages, "DefaultHoldPositionEditorLoc128")));
+teimo.Packages.Clear();  // his package comes after the stall's pieces (its id after theirs)
 teimo.Keywords = new ExtendedList<IFormLinkGetter<IKeywordGetter>> { skyrim.Keywords.First(k => k.EditorID == "ActorTypeNPC").ToLink() };
 teimo.AIData.Aggression = Aggression.Unaggressive;
 teimo.AIData.Confidence = Confidence.Cowardly;
@@ -765,7 +774,7 @@ var teimoRef = new PlacedNpc(new FormKey(mod.ModKey, nextId++), SkyrimRelease.Sk
     Base = new FormLinkNullable<INpcGetter>(teimo.FormKey),
     Placement = new Placement
     {
-        Position = new P3Float(stallAt.X, stallAt.Y, StallGround(0f, 0f) + 4f),
+        Position = new P3Float(teimoAt.X, teimoAt.Y, StallGround(0f, 0f) + 4f),  // the frame origin's height (the plugin lays the goods out from it), a few units over the ground he drops onto
         Rotation = new P3Float(0f, 0f, Normalize(stallHeading)),
     },
 };
@@ -778,7 +787,7 @@ persistentCell.Persistent.Add(teimoRef);
 // over the counter); DBBrokenWagon: a cart with a broken wheel (181 x 564), his ride here.
 var stallPieces = new (string Piece, float X, float Y, float Z, float Rot)[]
 {
-    ("RTMarketStall01", 0f, 40f, 0f, MathF.PI),
+    ("RTMarketStall01", 0f, 40f, 0f, MathF.PI),  // 0xB03, skse/src/teimo/Teimo.cpp kStallRef
     ("DBBrokenWagon", 480f, -50f, 0f, 1.75f),  // along the road, beside him, clear of the crates his goods stand on
     ("CrateSmallLong01", 135f, 30f, 24f, 0f),
     ("CrateSmall01", 135f, 60f, 72f, 0.4f),
@@ -800,10 +809,20 @@ foreach (var (piece, x, y, z, rot) in stallPieces)
     Override(ExteriorAt(w.X, w.Y)).Temporary.Add(placed);
 }
 Console.WriteLine($"  {teimoVoice.FormKey.ID:X3} {teimoVoice.EditorID}, {teimo.FormKey.ID:X3} {teimo.EditorID}, {teimoRef.FormKey.ID:X3} {teimoRef.EditorID} " +
-    $"({stallAt.X:0},{stallAt.Y:0},{teimoRef.Placement.Position.Z:0}) facing {stallHeading * 180f / MathF.PI:0}");
+    $"({teimoAt.X:0},{teimoAt.Y:0},{teimoRef.Placement.Position.Z:0}) facing {stallHeading * 180f / MathF.PI:0}");
 foreach (var p in stallRefs)
     Console.WriteLine($"  {p.FormKey.ID:X3} {cache.Resolve<IPlaceableObjectGetter>(p.Base.FormKey).EditorID,-20} ({p.Placement!.Position.X:0},{p.Placement.Position.Y:0},{p.Placement.Position.Z:0})");
+// His package: vanilla's hold position at his editor location (128 around it), ignoring combat. Without
+// it a fight by the stall (a wolf after Kumpo) sent him running as a coward, off his spot.
+var teimoHold = skyrim.Packages.First(p => p.EditorID == "DefaultHoldPositionEditorLoc128").Duplicate(new FormKey(mod.ModKey, nextId++));
+teimoHold.EditorID = "PerkeleRimTeimoHoldStall";
+teimoHold.Flags |= Package.Flag.IgnoreCombat | Package.Flag.NoCombatAlert;
+mod.Packages.Add(teimoHold);
+teimo.Packages.Add(new FormLink<IPackageGetter>(teimoHold.FormKey));
+Console.WriteLine($"  {teimoHold.FormKey.ID:X3} {teimoHold.EditorID} (flags {teimoHold.Flags})");
 uint teimoNextId = nextId;
+if (teimoNextId > 0xC00)
+    throw new InvalidOperationException($"Teimo's records ran to {teimoNextId:X3}, into the sites' ids at 0xC00");
 
 // ---- Drinks ----
 //

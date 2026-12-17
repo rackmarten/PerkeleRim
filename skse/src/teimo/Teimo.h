@@ -21,6 +21,7 @@ namespace PerkeleRim::Teimo
 
     // Every frame, whoever has the player: his talk's clock, and his MSC model on him, turned
     // toward Kumpo or his stall (his Skyrim body instead while he's down, fighting or off his spot).
+    // He stays out of fights and is put back on his spot when he's idle off it.
     void Draw(RE::PlayerCharacter* a_player, float a_delta);
 
     // Every frame MSC has the player, before that frame's Draw: what Teimo says to him. a_drunk is
@@ -79,8 +80,22 @@ namespace PerkeleRim::Teimo
         float         money = -1.0f;   // MSC's money after the last payment, or when short
         std::uint32_t stallSent = 0;   // the anchor generation the stall's goods last went to MSC for, 0 = none
         std::uint32_t hits = 0;        // punches and throws that reached him since the game loaded
-        bool          fighting = false;  // in combat (a fight he runs from counts)
+        bool          fighting = false;  // in combat (he's taken straight back out of one)
+        bool          fleeing = false;   // running off (a flee package: the horn, a vehicle coming at him)
+        float         offSpot = 0.0f;    // flat units from his spot behind the counter
+        float         angle = 0.0f;      // his Skyrim actor's angle z, radians
+        std::uint32_t snaps = 0;         // times put back on his spot since the game loaded
+        std::uint32_t stops = 0;         // fights he was taken out of since the game loaded
+        std::uint32_t kumpoFights = 0;   // of those, fights with Kumpo (angry with him, or him the target)
+        bool          hostile = false;   // hostile to the player (Skyrim's IsHostileToActor)
+        bool          angry = false;     // angry with the player (Skyrim's flag, set by an assault)
+        bool          dressed = false;   // something worn in his body slot (his outfit)
+        std::uint32_t dressings = 0;     // times his outfit was put back on since the game loaded
+        float         offHome = 0.0f;    // radians between the way his model faces and his counter's heading
+        float         stallFwd = 0.0f;   // how far ahead of his spot the market stall's middle is, along his counter's heading
+        std::uint32_t faceAgain = 0;     // 1 when the last load took his borrowed face off (it went back on)
         RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
+        std::uint32_t arrivals = 0;    // models of him read in since the game loaded (a new bake drawn)
         std::uint32_t poses = 0;       // MSC's poses put on his bones since the game loaded
         std::uint32_t frames = 0;      // frames drawn posed since the game loaded
         std::uint32_t between = 0;     // of them, frames drawn between two of MSC's poses (blended)
@@ -91,6 +106,9 @@ namespace PerkeleRim::Teimo
         float         faceOff = -1.0f;   // radians (seen from above) between where his face points as drawn (his
                                          // head to the glasses and cap on it) and Kumpo's eyes; -1: not drawn, or no
                                          // head (neck) node with a plain mesh on it
+        float         bodyOff = -1.0f;   // flat units between his pelvis as drawn and his model's root; -1: not drawn, no pelvis
+        float         hipsOff = -1.0f;   // radians between the way his hips face as drawn and his model's heading; -1: not
+                                         // drawn, no hips
         float         facePitch = 0.0f;  // radians up his face points as drawn (from his head as baked, level)
         float         kumpoPitch = 0.0f; // and up from his head to Kumpo's eyes, unlimited
     };

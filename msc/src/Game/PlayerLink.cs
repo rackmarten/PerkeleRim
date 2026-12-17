@@ -310,6 +310,9 @@ namespace PerkeleRim.Game
         // Spike "teimo say <variation>": one of Teimo's lines, from where the player stands.
         public void TeimoSay(string name) => teimo.Say(name, null);
         public TeimoMoves TeimoMoves => teimoMoves;  // the spike's "teimo play"
+        // The spike's "teimo pose" and "teimo shift": he's read again at his next ask, even under a key read
+        // before (Skyrim draws the newest model of his name, so an older id handed out again wouldn't reach it).
+        public void TeimoReadAgain() => models?.Renew(TeimoModel.Key);
         public StallGoods Stall => stall;  // the spike's "shop"
 
         // Spike "garage restart" (GarageMover.SimulateRestart).

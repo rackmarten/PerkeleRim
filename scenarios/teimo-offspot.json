@@ -1,0 +1,58 @@
+// Teimo is drawn on his spot facing Kumpo whatever MSC's Teimo is doing in his shop (msc/src/Game/TeimoModel.cs Stand,
+// msc/src/Link/StandFrame.cs): MSC bakes him around where he stands (his pelvis over the ground, his hips' front), not
+// around his shop's root. The spike's "teimo shift <right m> <ahead m> <turn deg>" bakes him again as if MSC's Teimo stood
+// that far off his usual place and turned; "teimo shift -" as he is. pr.teimo's "bodyOff" is how far (units, flat) his
+// pelvis is drawn from his model's root, "hipsOff" how far (degrees) his hips face from his model's heading; both near 0
+// on his usual spot and shifted alike. MSC's spike log names the shift and the bake: "teimo: stands with his pelvis ...".
+// pr.teimo's "arrivals" counts his models drawn since pr.teimo.reset, so each check waits for the new bake to arrive. The
+// shift stays on in MSC until "teimo shift -" (or MSC restarts): a run stopped halfway leaves him baked shifted.
+// The last part bakes him from a walking pose ("teimo pose fat_walk 0.5"), so his stand is measured with his legs mid-step,
+// then has him work his till: his body should stay over his root while MSC's own poses play.
+// scripts/skytest.ps1 run scenarios/teimo-offspot.json in a running session; scenarios/README.md.
+{
+  "name": "teimo-offspot",
+  "steps": [
+    { "label": "Skyrim takes Kumpo; the starter save again, so Teimo is calm behind his counter whatever ran before", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": "msc == true", "timeout": 120 },
+    { "label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15 },
+    { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
+    { "label": "Kumpo in front of Teimo's counter", "cmd": "pr.teimo.front", "distance": 250 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": "msc == true" },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "cmd": "wait", "seconds": 8 },
+    { "label": "his usual bake: standing on his model's root, his hips facing its front", "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "cmd": "pr.teimo", "expect": ["drawn == true", "bodyOff >= 0", "bodyOff < 8", "hipsOff >= 0", "hipsOff < 15", "offPlayer < 15", "faceOff < 20"] },
+    { "label": "Teimo as usual", "cmd": "screenshot", "name": "usual", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+
+    { "cmd": "pr.teimo.reset" },
+    { "label": "MSC's Teimo 1.5 m to his right, 0.8 m back and turned 70 degrees while baked (MSC's spike log: cmd: Teimo baked shifted ...)", "cmd": "pr.send", "line": "teimo shift 1.5 -0.8 70" },
+    { "label": "baked again and drawn (a few seconds)", "cmd": "wait", "until": "arrivals >= 1", "for": "pr.teimo", "timeout": 40 },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "label": "still drawn on his spot, his body over his root and his hips facing Kumpo", "cmd": "pr.teimo", "expect": ["drawn == true", "offSpot < 5", "bodyOff >= 0", "bodyOff < 8", "hipsOff >= 0", "hipsOff < 15", "offPlayer < 15", "faceOff < 20"] },
+    { "label": "Teimo baked off his usual place, from where Kumpo stands", "cmd": "screenshot", "name": "shifted", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "label": "and from above his counter", "cmd": "screenshot", "name": "shifted-above", "camera": "orbit pr.teimo: yaw=180 distance=200 pitch=50 height=0" },
+
+    { "cmd": "pr.teimo.reset" },
+    { "label": "his usual bake back", "cmd": "pr.send", "line": "teimo shift -" },
+    { "cmd": "wait", "until": "arrivals >= 1", "for": "pr.teimo", "timeout": 40 },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "wait", "until": "moved < 1", "for": "pr.teimo", "timeout": 10 },
+    { "cmd": "pr.teimo", "expect": ["drawn == true", "bodyOff >= 0", "bodyOff < 8", "hipsOff >= 0", "hipsOff < 15", "offPlayer < 15"] },
+
+    { "cmd": "pr.teimo.reset" },
+    { "label": "baked from mid-step (MSC's spike log: cmd: Teimo's pose fat_walk at 0.5)", "cmd": "pr.send", "line": "teimo pose fat_walk 0.5" },
+    { "cmd": "wait", "until": "arrivals >= 1", "for": "pr.teimo", "timeout": 40 },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "his till (MSC's spike log: teimo: moves: asked: teimo_cash_register)", "cmd": "pr.send", "line": "teimo play teimo_cash_register" },
+    { "cmd": "wait", "seconds": 1.5 },
+    { "label": "mid-clip his body stays over his root: a bake measured mid-step doesn't push MSC's own poses off it", "cmd": "pr.teimo", "expect": ["drawn == true", "bodyOff >= 0", "bodyOff < 15", "hipsOff >= 0", "hipsOff < 25", "offSpot < 5"] },
+    { "label": "Teimo at his till, baked from mid-step", "cmd": "screenshot", "name": "till-midstep", "camera": "orbit pr.teimo: yaw=180 distance=110 pitch=0 height=0" },
+    { "cmd": "pr.teimo.reset" },
+    { "label": "his usual bake back", "cmd": "pr.send", "line": "teimo pose -" },
+    { "cmd": "wait", "until": "arrivals >= 1", "for": "pr.teimo", "timeout": 40 },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

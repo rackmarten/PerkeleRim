@@ -253,3 +253,65 @@ TEST_CASE("he turns the short way round at his own pace")
     CHECK(Teimo::TurnToward(from, to, 10.0f) == doctest::Approx(to));
     CHECK(Teimo::TurnToward(1.0f, 1.0f, 0.016f) == doctest::Approx(1.0f));
 }
+
+TEST_CASE("he turns to Kumpo only as far as he can from behind his counter")
+{
+    constexpr float kPi = 3.14159265f;
+    constexpr float kDeg = kPi / 180.0f;
+    const float     home = 290.0f * kDeg;  // the stall's heading
+    // In front and to the side: he faces Kumpo.
+    CHECK(Teimo::FaceFrom(home, home) == doctest::Approx(home));
+    CHECK(Teimo::FaceFrom(home, 330.0f * kDeg) == doctest::Approx(330.0f * kDeg));
+    CHECK(Teimo::FaceFrom(home, 20.0f * kDeg) == doctest::Approx(20.0f * kDeg));    // 90 right, over north
+    CHECK(Teimo::FaceFrom(home, 200.0f * kDeg) == doctest::Approx(200.0f * kDeg));  // 90 left
+    // Further round he turns back toward the counter; straight behind him, he faces it.
+    CHECK(Teimo::FaceFrom(home, 65.0f * kDeg) == doctest::Approx(335.0f * kDeg));   // 135 right: 45 right
+    CHECK(Teimo::FaceFrom(home, 155.0f * kDeg) == doctest::Approx(245.0f * kDeg));  // 135 left: 45 left
+    CHECK(Teimo::FaceFrom(home, 110.0f * kDeg) == doctest::Approx(home));
+    // Never more than 90 degrees off the counter, whichever way Kumpo goes round.
+    for (int deg = 0; deg < 360; deg += 5) {
+        const float face = Teimo::FaceFrom(home, static_cast<float>(deg) * kDeg);
+        CHECK(std::abs(std::remainder(face - home, 2.0f * kPi)) <= kPi / 2 + 1e-4f);
+        CHECK(face >= 0.0f);
+        CHECK(face < 2.0f * kPi);
+    }
+}
+
+TEST_CASE("idle off his spot he's put back on it after a moment, never onto Kumpo")
+{
+    Teimo::Spot spot;
+    // On it, or nudged a little: left alone.
+    CHECK_FALSE(spot.Tick(5.0f, true, 0.0f, 500.0f));
+    CHECK_FALSE(spot.Tick(5.0f, true, Teimo::kSpotSlack, 500.0f));
+    // Off it among the crates: not at once, then once.
+    CHECK_FALSE(spot.Tick(1.0f, true, 90.0f, 500.0f));
+    CHECK(spot.Tick(1.0f, true, 90.0f, 500.0f));
+    CHECK_FALSE(spot.Tick(0.1f, true, 90.0f, 500.0f));
+    // Running (the horn) or fighting: the wait starts over once he's idle again.
+    Teimo::Spot run;
+    CHECK_FALSE(run.Tick(1.0f, true, 300.0f, 500.0f));
+    CHECK_FALSE(run.Tick(5.0f, false, 300.0f, 500.0f));
+    CHECK_FALSE(run.Tick(1.0f, true, 300.0f, 500.0f));
+    CHECK(run.Tick(1.0f, true, 300.0f, 500.0f));
+    // Kumpo standing on his spot: he waits for him to step off it.
+    Teimo::Spot kumpo;
+    CHECK_FALSE(kumpo.Tick(3.0f, true, 90.0f, 20.0f));
+    CHECK(kumpo.Tick(0.1f, true, 90.0f, 200.0f));
+}
+
+TEST_CASE("after a load he's put back at once, off his spot as the save had him")
+{
+    Teimo::Spot spot;
+    spot.Load();
+    CHECK(spot.Tick(0.016f, true, 300.0f, 500.0f));
+    // On his spot in the save: nothing to do, and the next time off it he waits as ever.
+    Teimo::Spot home;
+    home.Load();
+    CHECK_FALSE(home.Tick(0.016f, true, 0.0f, 500.0f));
+    CHECK_FALSE(home.Tick(0.016f, true, 300.0f, 500.0f));
+    // Still angry as the save had him (in a fight for a frame): put back once that's stopped.
+    Teimo::Spot angry;
+    angry.Load();
+    CHECK_FALSE(angry.Tick(0.016f, false, 300.0f, 500.0f));
+    CHECK(angry.Tick(0.016f, true, 300.0f, 500.0f));
+}

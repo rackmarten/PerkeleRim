@@ -18,9 +18,9 @@
 
 namespace PerkeleRim::Teimo
 {
-    // The stall's frame, as tools/esp-gen builds it: origin at Teimo's feet behind the counter, +y
-    // the way the stall faces (toward the customers), +x to Teimo's right, z up from his feet; rot
-    // turns a good about z from facing +y. Units.
+    // The stall's frame, as tools/esp-gen builds it: origin at the back of the market stall's table,
+    // -kTeimoSpotY ahead of Teimo's feet, +y the way the stall faces (toward the customers), +x to Teimo's right, z up from
+    // his feet; rot turns a good about z from facing +y. Units.
     struct StallSpot
     {
         std::uint32_t product;  // Protocol::kShop*
@@ -57,6 +57,11 @@ namespace PerkeleRim::Teimo
     };
     inline constexpr Box kCounterTop{ 0.0f, 55.0f, 80.0f, 40.0f, 25.0f, 40.0f };
 
+    // Where Teimo stands in that frame (tools/esp-gen's teimoSpotY): just behind the table, his belly
+    // and feet clear of it and his hands at its back edge (further forward, its top cuts through his
+    // belly). His ref is placed at the frame origin's height, so his spot's z is the frame's.
+    inline constexpr float kTeimoSpotY = -27.0f;
+
     inline constexpr float kStallReach = 3500.0f;  // units (50 m) from Teimo within which MSC gets the stall's goods
 
     struct Point
@@ -82,7 +87,8 @@ namespace PerkeleRim::Teimo
         stall.teimo[1] = a_at.y;
         stall.teimo[2] = a_at.z;
         stall.heading = a_heading;
-        const auto counter = StallToWorld(a_at, a_heading, kCounterTop.x, kCounterTop.y, kCounterTop.z);
+        const auto origin = StallToWorld(a_at, a_heading, 0.0f, -kTeimoSpotY, 0.0f);
+        const auto counter = StallToWorld(origin, a_heading, kCounterTop.x, kCounterTop.y, kCounterTop.z);
         stall.counter[0] = counter.x;
         stall.counter[1] = counter.y;
         stall.counter[2] = counter.z;
@@ -91,7 +97,7 @@ namespace PerkeleRim::Teimo
         stall.counterHalf[2] = kCounterTop.halfZ;
         for (std::size_t i = 0; i < kStallSpots.size(); i++) {
             const auto& spot = kStallSpots[i];
-            const auto  at = StallToWorld(a_at, a_heading, spot.x, spot.y, spot.z);
+            const auto  at = StallToWorld(origin, a_heading, spot.x, spot.y, spot.z);
             auto&       good = stall.goods[i];
             good.product = spot.product;
             good.position[0] = at.x;
