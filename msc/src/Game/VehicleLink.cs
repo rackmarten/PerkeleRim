@@ -433,35 +433,89 @@ namespace PerkeleRim.Game
         readonly List<Vector3> hungMass = new List<Vector3>();  // its centre of mass from the vehicle's, the vehicle's frame
         const float FarHung = 3f;  // meters below the vehicle's body: a loose body under it without a joint this low has fallen off  // its centre of mass from the vehicle's, the vehicle's frame
 
-        // MSC ties the Gifu's ShitTank and Engine to the world's origin with stiff springs (500000 N/m, no slack) that
-        // break at 250000 N. On the island, kilometres from that origin, the first free physics step pulled with about
-        // 1e9 N before they broke, and the truck flew off at 2000 m/s. A joint to the world this far from its body would
-        // break on that first step anyway, so it goes before the vehicle is moved.
-        const float FarWorldJoint = 10f;
+        // A joint with no connected body ties its body to a fixed point of the world. MSC's parking brakes are such
+        // springs (500000 N/m, no slack), added by the brake lever's Add Joint FSM once the vehicle is nearly still: the
+        // Kekmet's at BrakePoint1 and BrakePoint2 (30000 N to break), the Gifu's at its ShitTank and Engine (250000 N).
+        // Moving the vehicle left that point behind: on the island, kilometres away, the Gifu's first free physics step
+        // pulled with about 1e9 N before they broke, and the truck flew off at 2000 m/s; and a spring carried along
+        // with it held a called truck at its drop height, then let go of one end and flipped it. So a move lets each
+        // such spring go slack (spring and damper 0) until the vehicle has stood still BrakeStillFor, then anchors it
+        // where its body stands and gives it back its force, as MSC's own brake does: the brake holds where the
+        // vehicle came to rest. Any other joint to the world moves with the vehicle, keeping its place on it.
+        // (connectedAnchor reads zero while Unity works it out itself, so it is set by hand from here on.)
+        const float BrakeStillSpeed = 0.08f;  // MSC's Add Joint: MinimumRequiredVelocity
+        const float BrakeStillFor = 0.5f;
+        readonly List<Joint> worldJoints = new List<Joint>();
+        readonly List<Vector3> worldAt = new List<Vector3>();  // its world point, the vehicle's frame
+        readonly List<SpringJoint> slack = new List<SpringJoint>();
+        readonly List<Vector2> slackForce = new List<Vector2>();  // its spring and damper
+        float slackStillSince = -1f;
 
-        void DropWorldJoints()
+        void TakeWorldJoints(Vector3 from, Quaternion back)
         {
+            worldJoints.Clear();
+            worldAt.Clear();
             foreach (var joint in car.GetComponentsInChildren<Joint>(true))
             {
                 if (joint.connectedBody != null || OnPlayer(joint.transform)) continue;
-                float gap = (joint.connectedAnchor - joint.transform.TransformPoint(joint.anchor)).magnitude;
-                if (gap < FarWorldJoint) continue;
+                var own = joint.transform.TransformPoint(joint.anchor);
                 var spring = joint as SpringJoint;
-                if (spring != null && spring.spring <= 0f)
+                if (spring != null && !slack.Contains(spring))
                 {
-                    // Slack: it pulls on nothing now, and MSC may tighten it later (a brake), so it stays.
-                    log($"vehicle: the {driverName}'s {joint.name} is tied to the world {gap:0} m away by a slack SpringJoint, kept");
-                    continue;
+                    slack.Add(spring);
+                    slackForce.Add(new Vector2(spring.spring, spring.damper));
+                    spring.spring = 0f;
+                    spring.damper = 0f;
+                    log($"vehicle: the {driverName}'s {joint.name} brake spring let go until it stands still");
                 }
-                log($"vehicle: the {driverName}'s {joint.name} was tied to the world {gap:0} m away by a {joint.GetType().Name}{(spring != null ? $" of {spring.spring:G3} N/m" : "")}, dropped");
-                UnityEngine.Object.DestroyImmediate(joint);  // now: a move in FixedUpdate is followed by a physics step
+                worldJoints.Add(joint);
+                worldAt.Add(back * ((spring != null || joint.autoConfigureConnectedAnchor ? own : joint.connectedAnchor) - from));
             }
+            slackStillSince = -1f;
+        }
+
+        void PutWorldJoints(Vector3 position, Quaternion rotation)
+        {
+            for (int i = 0; i < worldJoints.Count; i++)
+            {
+                var joint = worldJoints[i];
+                if (joint == null) continue;
+                joint.autoConfigureConnectedAnchor = false;  // else Unity works it out again from where the body stands
+                joint.connectedAnchor = position + rotation * worldAt[i];
+            }
+            worldJoints.Clear();
+            worldAt.Clear();
+        }
+
+        // Every frame: the slack brake springs anchored where the vehicle has come to rest.
+        void KeepBrakes()
+        {
+            if (slack.Count == 0) return;
+            bool still = car != null && body != null && !body.isKinematic
+                && body.velocity.magnitude < BrakeStillSpeed && body.angularVelocity.magnitude < BrakeStillSpeed;
+            if (!still) { slackStillSince = -1f; if (car != null) return; }
+            else if (slackStillSince < 0f) { slackStillSince = Time.time; return; }
+            else if (Time.time - slackStillSince < BrakeStillFor) return;
+            int n = 0;
+            for (int i = 0; i < slack.Count; i++)
+            {
+                var spring = slack[i];
+                if (spring == null) continue;  // the brake let off meanwhile (MSC destroys the springs)
+                spring.connectedAnchor = spring.transform.TransformPoint(spring.anchor);
+                spring.spring = slackForce[i].x;
+                spring.damper = slackForce[i].y;
+                n++;
+            }
+            slack.Clear();
+            slackForce.Clear();
+            slackStillSince = -1f;
+            if (n > 0) log($"vehicle: the {driverName} stands still, its {n} brake springs hold it here");
         }
 
         void MoveTo(Vector3 position, Quaternion rotation, Vector3? velocity = null, Vector3? angular = null)
         {
             Moves++;
-            DropWorldJoints();
+            TakeWorldJoints(body != null ? body.position : car.position, Quaternion.Inverse(body != null ? body.rotation : car.rotation));
             hung.Clear();
             hungAt.Clear();
             hungTurn.Clear();
@@ -494,6 +548,7 @@ namespace PerkeleRim.Game
             }
             car.position = position;
             car.rotation = rotation;
+            PutWorldJoints(position, rotation);
             if (body == null) return;
             body.position = position;
             body.rotation = rotation;
@@ -1422,6 +1477,7 @@ namespace PerkeleRim.Game
             var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
             KeepSettling();
+            KeepBrakes();
             // A new anchor has cleared the island under a vehicle it placed: held where it is until the player is put down
             // on the new island and it is placed for it (PutHome). Left free it fell for those frames, a second at times,
             // and the parts hung on it with it.
