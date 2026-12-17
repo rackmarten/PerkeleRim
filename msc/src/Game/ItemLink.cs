@@ -81,6 +81,7 @@ namespace PerkeleRim.Game
             foreach (var e in entries)
             {
                 if (e.Transform == null) continue;  // destroyed since the scan (a bottle drunk)
+                if (bolt != null && e.Transform == bolt) continue;  // a bolt of this item with the wrench on it: drawn lit below
                 if (n >= Wire.ItemCapacity - 1 && bolt != null) break;  // room for the bolt
                 state.Set(n++, Pose(e, player));
             }
@@ -338,13 +339,24 @@ namespace PerkeleRim.Game
                     }
                     continue;
                 }
+                // The bolts of parts fitted onto this item (the bearings and pistons on a loose engine block): each a piece
+                // of its own, posed live, and left out of the models they sit in. A model has them as they were when it
+                // was read, unscrewed, and nothing turns them in again, so a bolt tightened with the wrench stayed
+                // sticking out of the block.
+                var bolts = new HashSet<Transform>(BoltMeshes(item, known));
                 Add(item, t => t == root);
                 foreach (Transform child in item)
                 {
                     if (entries.Count >= Wire.ItemCapacity) break;
                     if (known.Contains(child) || child.GetComponentInChildren<MeshRenderer>() == null) continue;
                     var piece = child;
-                    Add(child, t => t.IsChildOf(piece) && !InsideItem(t, piece, known));
+                    Add(child, t => t.IsChildOf(piece) && !InsideItem(t, piece, known) && !bolts.Contains(t));
+                }
+                foreach (var mesh in bolts)
+                {
+                    if (entries.Count >= Wire.ItemCapacity) break;
+                    var only = mesh;
+                    Add(mesh, t => t == only);
                 }
             }
             if (entries.Count != lastCount || shown != lastShown)
@@ -354,6 +366,22 @@ namespace PerkeleRim.Game
                 log($"items: {entries.Count} entries from {items.Count} items near the player" +
                     (shown < items.Count ? $", the farthest {items.Count - shown} left out: ItemState holds {Wire.ItemCapacity} entries" : ""));
             }
+        }
+
+        // The meshes of an item's bolts that show: the active ones of the Screw FSMs MSC turns in and out by moving their
+        // mesh (`<part>/Bolts/BoltPM`, its own mesh or the ones right below it), not those of another item nested in it.
+        // None for an item with no part fitted on it: a loose part's own bolts are hidden.
+        static List<Transform> BoltMeshes(Transform item, HashSet<Transform> known)
+        {
+            var meshes = new List<Transform>();
+            foreach (var f in item.GetComponentsInChildren<PlayMakerFSM>())
+            {
+                if (!SatsumaModel.IsBoltScrew(f.FsmName, f.name) || InsideItem(f.transform, item, known)) continue;
+                if (f.GetComponent<MeshRenderer>() != null) { meshes.Add(f.transform); continue; }
+                foreach (Transform below in f.transform)
+                    if (below.gameObject.activeInHierarchy && below.GetComponent<MeshRenderer>() != null) meshes.Add(below);
+            }
+            return meshes;
         }
 
         void Add(Transform t, Predicate<Transform> include)

@@ -1,0 +1,31 @@
+// The bolts of the parts fitted on a loose engine block are drawn turned in (docs/PROTOCOL.md, "Items"): the crankshaft, the
+// three main bearings and the four pistons put on the loose block through MSC's own Assembly FSMs (`satsuma take`), the
+// bearings' bolts turned in with MSC's TIGHTEN, the block pictured from above and from the
+// side in Skyrim and by MSC. Playtest of 17 December 2026: the bearings' bolts stayed sticking up out of the block as they were
+// when its model was read, and the middle bearing's stood turned in the air; only the bolt under the wrench moved. The items
+// dump (MSC's log, `items:` lines) lists each bolt as a piece of its own. Needs a fresh session.
+{
+  "name": "satsuma-engine-bolts",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "stripped: every part off, the engine's too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "label": "the loose parts home to the bay (the board's parts request, twice: right after a strip the doors can still be moving)", "cmd": "pr.garage.ask", "what": "parts" },
+    { "cmd": "wait", "seconds": 3 },
+    { "cmd": "pr.garage.ask", "what": "parts" },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the crankshaft and the first bearing on, bolted; then the other two bearings, bolted; then the pistons", "cmd": "pr.send",
+      "line": "satsuma take crankshaft(Clone), main bearing3(Clone); main bearing2(Clone), main bearing1(Clone); piston1(Clone), piston2(Clone), piston3(Clone), piston4(Clone)" },
+    { "cmd": "wait", "seconds": 110 },
+    { "label": "the middle bearing on and bolted", "cmd": "pr.part", "name": "crankbearing2", "expect": ["installed == true", "bolted == true"] },
+    { "label": "the loose block is on the island (brought home with the parts)", "cmd": "pr.part", "name": "block", "expect": ["placed == true", "installed == false"] },
+    { "cmd": "pr.send", "line": "items" },
+    { "label": "the block as Skyrim draws it from above: the bearings' bolts all the way in (MSC has them tight)", "cmd": "screenshot", "name": "block-top", "camera": "orbit pr.part:block yaw=0 distance=70 pitch=75" },
+    { "label": "and from the side", "cmd": "screenshot", "name": "block-side", "camera": "orbit pr.part:block yaw=40 distance=70 pitch=30" },
+    { "label": "MSC's own view of Kumpo's side", "cmd": "pr.mscshot", "name": "msc-block" },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "every vehicle home again, out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}
