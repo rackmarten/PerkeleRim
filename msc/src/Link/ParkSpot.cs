@@ -59,5 +59,17 @@ namespace PerkeleRim
                 if (g.HasValue && (!top.HasValue || g.Value > top.Value)) top = g.Value;
             return top;
         }
+
+        // Where along a footprint of halfLength the spheres of radius that look for something in its way go (its
+        // length, z): from end to end, no more than two radii apart, so nothing as thick as a wall slips between two.
+        // Three along the 9.2 m Gifu stood 4.1 m apart, and one called in the garage was set down through its wall.
+        public static List<float> Along(float halfLength, float radius)
+        {
+            float along = Math.Max(0f, halfLength - radius);
+            int steps = Math.Max(1, (int)Math.Ceiling(along / radius));
+            var list = new List<float>(steps + 1);
+            for (int j = 0; j <= steps; j++) list.Add(-along + 2f * along * j / steps);
+            return list;
+        }
     }
 }

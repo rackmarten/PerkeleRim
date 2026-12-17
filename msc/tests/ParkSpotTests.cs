@@ -80,5 +80,20 @@ namespace PerkeleRim.Tests
             Assert.That(ParkSpot.Highest(new float?[] { 875.3f, null, 877.1f, 874.0f }), Is.EqualTo(877.1f));
             Assert.That(ParkSpot.Highest(new float?[] { null, null }), Is.Null);
         }
+
+        [Test]
+        public void LooksAlongTheWholeLengthNoMoreThanASphereApart()
+        {
+            foreach (var half in new[] { GifuHalfLength, 2.3f, 0.4f })
+            {
+                var along = ParkSpot.Along(half, 0.5f);
+                float end = System.Math.Max(0f, half - 0.5f);
+                Assert.That(along.First(), Is.EqualTo(-end).Within(1e-4f), $"{half}");
+                Assert.That(along.Last(), Is.EqualTo(end).Within(1e-4f), $"{half}");
+                for (int i = 1; i < along.Count; i++)
+                    Assert.That(along[i] - along[i - 1], Is.LessThanOrEqualTo(1f + 1e-4f), $"{half}");
+            }
+            Assert.That(ParkSpot.Along(GifuHalfLength, 0.5f).Count, Is.EqualTo(10));
+        }
     }
 }

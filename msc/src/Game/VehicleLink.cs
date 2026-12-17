@@ -693,12 +693,11 @@ namespace PerkeleRim.Game
         // The name of what's in the way, null when nothing is.
         string Blocked(Vector3 ground, Quaternion yaw)
         {
-            float along = Mathf.Max(0f, ParkHalfSize.y - BlockRadius);
-            int steps = Mathf.Max(1, Mathf.CeilToInt(along / BlockRadius));  // 2 * along / steps <= 2 * BlockRadius
+            var along = ParkSpot.Along(ParkHalfSize.y, BlockRadius);
             for (int i = -1; i <= 1; i += 2)
-                for (int j = 0; j <= steps; j++)
+                foreach (var z in along)
                 {
-                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, -along + 2f * along * j / steps);
+                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, z);
                     foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
                     {
                         if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
