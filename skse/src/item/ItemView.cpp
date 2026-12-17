@@ -167,6 +167,21 @@ namespace PerkeleRim::ItemView
         }
     }
 
+    Shown Drawn()
+    {
+        Shown out;
+        for (const auto& [id, item] : state.items) {
+            if (!item.node) {
+                if ((item.model & 0xFFFFFFFFull) != 0) {  // an item with no model at all (0: nothing to draw) isn't waiting for one
+                    out.waiting++;
+                }
+            } else if (!item.node->GetAppCulled() && item.node->parent) {
+                out.drawn.push_back(item.node->local.translate);
+            }
+        }
+        return out;
+    }
+
     void Cover(bool a_covered)
     {
         state.covered = a_covered;

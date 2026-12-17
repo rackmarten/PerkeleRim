@@ -8,6 +8,7 @@
 #include "fuel/Fuel.h"
 #include "garage/Garage.h"
 #include "garage/GarageBoard.h"
+#include "item/ItemView.h"
 #include "link/LinkService.h"
 #include "look_at.h"
 #include "model/ModelView.h"
@@ -1080,6 +1081,29 @@ namespace PerkeleRim::TestKit
 
             SkseTestKit::AddCommand("pr.garage", "", "The Satsuma bay next to the garage: whether this save had the Satsuma's move, the bay requests sent since the load, and MSC's last answer (what it did, the car over the pit, parts on their slots, on the floor, off their slots, vehicles brought home)",
                 [](Call&) -> Json { return DescribeBay(); });
+
+            SkseTestKit::AddCommand("pr.items", "",
+                "MSC's physics items as Skyrim draws them: drawn (shown now), waiting (sent, their model hasn't arrived), and inHall: how many of the drawn "
+                "are over the garage hall's floor (the bay frame, SatsumaBay.FloorHalfX by FloorHalfY, up to 3 m above it: the shelves and the floor)",
+                [](Call&) -> Json {
+                    const auto shown = ItemView::Drawn();
+                    JsonObject json{ { "drawn", static_cast<double>(shown.drawn.size()) }, { "waiting", static_cast<double>(shown.waiting) } };
+                    if (const auto bay = Garage::Bay()) {
+                        constexpr float kHalfX = 768.0f, kHalfY = 572.0f;  // SatsumaBay.FloorHalfX, FloorHalfY
+                        const float     s = std::sin(bay->heading), c = std::cos(bay->heading);
+                        std::size_t     inHall = 0;
+                        for (const auto& at : shown.drawn) {
+                            // The bay frame (SatsumaBay.ToWorld backwards): +X along the heading, +Y a quarter turn to its left.
+                            const float dx = at.x - bay->position.x, dy = at.y - bay->position.y, dz = at.z - bay->position.z;
+                            const float bx = dx * s + dy * c, by = -dx * c + dy * s;
+                            if (std::fabs(bx) <= kHalfX && std::fabs(by) <= kHalfY && dz > -20.0f && dz < 210.0f) {
+                                inHall++;
+                            }
+                        }
+                        json["inHall"] = static_cast<double>(inHall);
+                    }
+                    return json;
+                });
 
             SkseTestKit::AddTask("pr.garage.ask", "<what>",
                 "Asks MSC for what the bay does (MSC has the player): move (the one-time move, again), parts (the garage board's bring loose car parts "

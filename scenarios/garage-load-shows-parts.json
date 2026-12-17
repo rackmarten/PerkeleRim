@@ -1,0 +1,39 @@
+// Every Satsuma part is drawn on its shelf right after a load, not only the ones near Kumpo (ItemReach, Game/ItemLink).
+// The starter save puts Kumpo by the bed in the garage's back corner, and MSC picked items up only within 15 m of him:
+// a load left the far shelves of the hall (22 m by 16 m) empty in Skyrim, though MSC had every part on its slot ("garage:
+// MSC did 10 ..., 114 parts on their slots"). Stripped bare first (every part loose, all home on their slots), then the
+// starter save loaded, and once MSC has Kumpo and the models have come over, `pr.items` has to show over 100 items over the
+// hall's floor (a part is one to several entries: 115 parts on their slots drew about 190), none still waiting for a model; and once more with Kumpo outside at the
+// open front, the whole hall 25 to 40 m away. Runs in any session (its start strips the Satsuma).
+// About 2 min.
+{
+  "name": "garage-load-shows-parts",
+  "steps": [
+    {"label": "Skyrim takes Kumpo: the starter save loaded, as a quickload does", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 120},
+    {"label": "MSC's wake-up holds him for about 10 s", "cmd": "wait", "seconds": 15},
+    {"label": "the Satsuma over its pit in the bay", "cmd": "wait", "until": "moved == true", "for": "pr.garage", "timeout": 30},
+    {"cmd": "wait", "until": "last.body == true", "for": "pr.garage", "timeout": 30},
+    {"label": "every part off the Satsuma, so every one is a loose part on a shelf", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"]},
+    {"label": "the board's parts request puts them all on their slots", "cmd": "pr.garage.ask", "what": "parts"},
+    {"cmd": "wait", "seconds": 3},
+    {"label": "MSC: every part on its slot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 100"]},
+
+    {"label": "the save loaded once more: MSC keeps its parts on their slots, Skyrim draws the items afresh", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "pr.load", "save": "PerkeleRim-Kumpo"},
+    {"label": "MSC has Kumpo again", "cmd": "pr.msc", "expect": ["msc == true"], "timeout": 120},
+    {"label": "its models come over (the vehicles first)", "cmd": "wait", "seconds": 40},
+    {"label": "MSC still has every part on its slot", "cmd": "pr.garage.ask", "what": "check", "expect": ["last.missed == 0", "last.slotted > 100"]},
+    {"label": "Skyrim draws them all on the shelves: none waiting for a model, over 100 over the hall's floor", "cmd": "pr.items", "expect": ["waiting == 0", "inHall > 100"]},
+
+    {"label": "Kumpo outside the hall, at its open front", "cmd": "pr.msc", "on": false, "expect": "msc == false"},
+    {"cmd": "console", "command": "player.setpos x 16300"},
+    {"cmd": "console", "command": "player.setpos y -15300"},
+    {"cmd": "console", "command": "player.setpos z -4650"},
+    {"cmd": "wait", "seconds": 5},
+    {"label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true"]},
+    {"cmd": "wait", "seconds": 20},
+    {"label": "the hall's parts still drawn from 25 m and more away", "cmd": "pr.items", "expect": ["waiting == 0", "inHall > 150"]}
+  ]
+}
