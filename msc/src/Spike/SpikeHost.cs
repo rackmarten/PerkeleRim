@@ -1329,12 +1329,16 @@ namespace PerkeleRim.Spike
                             PerkeleRim.Game.TeimoModel.ShiftAhead = back ? 0f : float.Parse(words[3], CultureInfo.InvariantCulture);
                             PerkeleRim.Game.TeimoModel.ShiftTurn = back ? 0f : float.Parse(words[4], CultureInfo.InvariantCulture);
                             SpikeLog.Write($"cmd: Teimo baked shifted {PerkeleRim.Game.TeimoModel.ShiftRight} m right, {PerkeleRim.Game.TeimoModel.ShiftAhead} m ahead, turned {PerkeleRim.Game.TeimoModel.ShiftTurn} degrees");
+                            var baker = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                            if (baker != null) baker.TeimoReadAgain();
                         }
                         else if (words.Length > 2 && words[1].ToLower() == "pose")
                         {
                             PerkeleRim.Game.TeimoModel.PoseClip = words[2] == "-" ? "" : words[2];
                             PerkeleRim.Game.TeimoModel.PoseTime = words.Length > 3 ? float.Parse(words[3], CultureInfo.InvariantCulture) : 0f;
                             SpikeLog.Write($"cmd: Teimo's pose {PerkeleRim.Game.TeimoModel.PoseClip} at {PerkeleRim.Game.TeimoModel.PoseTime}");
+                            var baker = FindObjectOfType<PerkeleRim.Game.PlayerLink>();
+                            if (baker != null) baker.TeimoReadAgain();
                         }
                         else if (words.Length > 2 && words[1].ToLower() == "say")
                         {

@@ -80,6 +80,7 @@ namespace PerkeleRim::Teimo
             Protocol::TeimoPose       pose{};
             bool                      posed = false;  // a pose arrived since the last Draw
             PoseBlend                 blend;
+            std::uint32_t             arrivals = 0;   // models of him read in since the game loaded (a new bake drawn)
             std::uint32_t             poses = 0;      // poses put on his nodes since the game loaded
             std::uint32_t             frames = 0;     // frames drawn posed since the game loaded
             std::uint32_t             between = 0;    // of them, frames drawn between two poses
@@ -285,6 +286,7 @@ namespace PerkeleRim::Teimo
             }
             state.node = node;
             state.nodes = std::move(nodes);
+            state.arrivals++;
             state.rest.clear();
             state.restTurn.clear();
             for (auto* bone : state.nodes) {
@@ -587,6 +589,7 @@ namespace PerkeleRim::Teimo
         state.paidTotal = 0.0f;
         state.stolen = 0;
         state.hits = 0;
+        state.arrivals = 0;
         state.poses = 0;
         state.frames = 0;
         state.between = 0;
@@ -1062,6 +1065,7 @@ namespace PerkeleRim::Teimo
             }
         }
         s.kumpoFights = state.kumpoFights;
+        s.arrivals = state.arrivals;
         s.poses = state.poses;
         s.frames = state.frames;
         s.between = state.between;

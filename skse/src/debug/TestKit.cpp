@@ -621,7 +621,7 @@ namespace PerkeleRim::TestKit
                 { "fleeing", s.fleeing }, { "offSpot", s.offSpot }, { "angle", s.angle * 57.29578 }, { "snaps", static_cast<double>(s.snaps) },
                 { "stops", static_cast<double>(s.stops) }, { "hostile", s.hostile }, { "angry", s.angry }, { "dressed", s.dressed },
                 { "dressings", static_cast<double>(s.dressings) }, { "faceAgain", static_cast<double>(s.faceAgain) }, { "offHome", s.offHome * 57.29578 }, { "stallFwd", s.stallFwd }, { "kumpoFights", static_cast<double>(s.kumpoFights) },
-                { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
+                { "arrivals", static_cast<double>(s.arrivals) }, { "poses", static_cast<double>(s.poses) }, { "frames", static_cast<double>(s.frames) }, { "between", static_cast<double>(s.between) },
                 { "moved", static_cast<double>(s.moved) }, { "lookYaw", s.lookYaw * 57.29578 }, { "lookPitch", s.lookPitch * 57.29578 },
                 { "lookBones", static_cast<double>(s.lookBones) }, { "faceOff", s.faceOff < 0.0f ? -1.0 : s.faceOff * 57.29578 },
                 { "bodyOff", s.bodyOff }, { "hipsOff", s.hipsOff < 0.0f ? -1.0 : s.hipsOff * 57.29578 } };

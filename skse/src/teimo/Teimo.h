@@ -94,6 +94,7 @@ namespace PerkeleRim::Teimo
         float         stallFwd = 0.0f;   // how far ahead of his spot the market stall's middle is, along his counter's heading
         std::uint32_t faceAgain = 0;     // 1 when the last load took his borrowed face off (it went back on)
         RE::FormID    faceNpc = 0;     // whose face his Skyrim body wears (his root face NPC)
+        std::uint32_t arrivals = 0;    // models of him read in since the game loaded (a new bake drawn)
         std::uint32_t poses = 0;       // MSC's poses put on his bones since the game loaded
         std::uint32_t frames = 0;      // frames drawn posed since the game loaded
         std::uint32_t between = 0;     // of them, frames drawn between two of MSC's poses (blended)
