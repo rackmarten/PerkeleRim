@@ -512,6 +512,9 @@ namespace PerkeleRim.Game
             log($"vehicle: the {driverName} waits to be called, put away for gen {island.Generation}");
         }
 
+        // The last Summon found no spot around the player clear of other vehicles and the island's statics.
+        public bool NoRoom { get; private set; }
+
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
         // Held far below the island while the player is in another space than the one it was left in (PutAway).
@@ -523,7 +526,7 @@ namespace PerkeleRim.Game
 
         // The player calls the vehicle: it is parked in front of the player wherever it was (another
         // worldspace, put away, far behind). Not while the player sits in it. False, leaving it where it is,
-        // when it isn't called (no car in MSC, no player, the player in it).
+        // when it isn't called (no car in MSC, no player, the player in it, NoRoom).
         public bool Summon(Transform player, Vector3 feet)
         {
             if (car == null || player == null) return false;
@@ -532,10 +535,24 @@ namespace PerkeleRim.Game
                 log($"vehicle: the player sits in the {driverName}, not calling it");
                 return false;
             }
-            Hold(false);
-            away = false;
+            NoRoom = false;
             calling = true;
-            try { Park(player, feet); }
+            try
+            {
+                var yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
+                bool noRoom;
+                var ground = FlatSpot(feet, yaw, out noRoom);
+                if (noRoom)
+                {
+                    // Every spot with ground under it has something on it: set down there anyway, it would be thrown.
+                    NoRoom = true;
+                    log($"vehicle: no room for the {driverName} around the player, not calling it");
+                    return false;
+                }
+                Hold(false);
+                away = false;
+                Park(player, feet, ground);
+            }
             finally { calling = false; }
             nextGroundCheck = 0f;  // let it go as soon as the ground under it is there
             log($"vehicle: called the {driverName}");
@@ -666,19 +683,22 @@ namespace PerkeleRim.Game
         }
 
         // A body in the way of a car standing on ground (the highest ground point under it): spheres over its footprint (2
-        // across by 3 along, 0.85 m up, BlockRadius: from about 0.35 to 1.35 m over the ground; MSC's Unity has no box
-        // overlap), any solid collider but the car's own and the player's that is the island's statics or on a body of
-        // VehicleMass or more (another vehicle, the engine hoist). Light loose things (a part, a bottle) are shoved aside.
+        // across, along it no more than a sphere apart, 0.85 m up, BlockRadius: from about 0.35 to 1.35 m over the ground;
+        // MSC's Unity has no box overlap; three along left a wall across the 9 m Gifu unseen), any solid collider but the
+        // car's own and the player's that is the island's statics or on a body of VehicleMass or more (another vehicle,
+        // the engine hoist). Light loose things (a part, a bottle) are shoved aside.
         const float VehicleMass = 80f;
         const float BlockRadius = 0.5f;
 
         // The name of what's in the way, null when nothing is.
         string Blocked(Vector3 ground, Quaternion yaw)
         {
+            float along = Mathf.Max(0f, ParkHalfSize.y - BlockRadius);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(along / BlockRadius));  // 2 * along / steps <= 2 * BlockRadius
             for (int i = -1; i <= 1; i += 2)
-                for (int j = -1; j <= 1; j++)
+                for (int j = 0; j <= steps; j++)
                 {
-                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, j * (ParkHalfSize.y - BlockRadius));
+                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, -along + 2f * along * j / steps);
                     foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
                     {
                         if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
@@ -1512,7 +1532,8 @@ namespace PerkeleRim.Game
             return IslandHold.AllThere(island.Cell, at.x, at.y, ParkHalfSize.x, ParkHalfSize.y, hasChunk);
         }
 
-        void Park(Transform player, Vector3 feet)
+        // called: the ground Summon already found for it (FlatSpot), if any.
+        void Park(Transform player, Vector3 feet, Vector3? called = null)
         {
             var below = ColliderBelow(car);
             if (below != null)
@@ -1531,7 +1552,8 @@ namespace PerkeleRim.Game
             {
                 yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
                 spot = feet + yaw * Offset;
-                ground = FlatSpot(feet, yaw) ?? HighestGround(spot, yaw) ?? findGround(spot);
+                bool noRoom;
+                ground = called ?? FlatSpot(feet, yaw, out noRoom) ?? HighestGround(spot, yaw) ?? findGround(spot);
             }
             spot = (ground ?? spot) + Vector3.up * clearance;
             MoveTo(spot, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it (the Satsuma called mid-build)
@@ -1566,8 +1588,10 @@ namespace PerkeleRim.Game
             return ClearSpot.Flat(low, high);
         }
 
-        Vector3? FlatSpot(Vector3 feet, Quaternion yaw)
+        // noRoom: every spot with ground under it had something on it.
+        Vector3? FlatSpot(Vector3 feet, Quaternion yaw, out bool noRoom)
         {
+            noRoom = false;
             var parkOffset = Offset;
             var offsets = ParkSpot.Offsets(new Vec3(parkOffset.x, parkOffset.y, parkOffset.z), ParkHalfSize.x, ParkHalfSize.y);
             int blocked = 0;
@@ -1605,7 +1629,8 @@ namespace PerkeleRim.Game
                 log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way), setting it down over the highest ground under it at offset {slopedOffset}");
                 return sloped;
             }
-            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way), setting it down over the highest ground at its usual spot");
+            noRoom = blocked > 0;
+            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
             return null;
         }
 
