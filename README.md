@@ -15,9 +15,9 @@
   <sub>▶ Watch the trailer on YouTube</sub>
 </p>
 
-**My Summer Car** and **Skyrim (Special or Anniversary Edition)** run at the same time. Skyrim owns the world and draws everything; My Summer Car runs hidden and simulates Kumpo, the vehicles, the beer and the piss. Drive the Hayosiko van across the Whiterun tundra, get drunk, punch a Thalmor, and take the Kekmet tractor up the Throat of the World.
+**My Summer Car** and **Skyrim (Special or Anniversary Edition)** run at the same time. Skyrim owns the world and draws everything; My Summer Car runs hidden and simulates Kumpo, the vehicles, the beer and the piss. Drive the Hayosiko van across the Whiterun tundra, get drunk, punch a Thalmor, take the Kekmet tractor up the Throat of the World, buy beer at Teimo's stall in Riverwood and build the Satsuma in the garage near Whiterun.
 
-**v0.2.2.** It's playable start to finish, but it's young: expect bugs, and please [report them](#reporting-bugs).
+**v0.3.0.** It's playable start to finish, but it's young: expect bugs, and please [report them](#reporting-bugs).
 
 ## Install and play
 
@@ -67,6 +67,21 @@ Tip: playing your own character? Make him a male Nord, like the starter save's K
   </tr>
 </table>
 
+New in 0.3: Teimo's stall in Riverwood and the Satsuma garage.
+
+![The Satsuma with its headlights on in front of Teimo's stall in Riverwood](docs/media/satsuma-riverwood.jpg)
+
+<table>
+  <tr>
+    <td><img src="docs/media/teimo-stall.jpg" alt="Teimo behind the counter of his stall"></td>
+    <td><img src="docs/media/satsuma-unbuilt.jpg" alt="The bare Satsuma shell in the garage, its parts all around"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/garage.jpg" alt="The garage near Whiterun with its ramps"></td>
+    <td><img src="docs/media/workshop-menu.jpg" alt="The PerkeleRim workshop menu"></td>
+  </tr>
+</table>
+
 ### Which Address Library file?
 
 This is the install problem people hit most. Steam's **Skyrim Special Edition** keeps updating itself, and it has run the Anniversary Edition runtime (Skyrim 1.6 or later) for years, with or without the Anniversary upgrade. So on Steam's current Skyrim you need Address Library's **All in one (Anniversary Edition)** file, even though Steam still calls the game Special Edition. Only a Skyrim downgraded to **1.5.97** needs **All in one (Special Edition)** (on Nexus it may be under Archived files).
@@ -108,7 +123,7 @@ Kumpo fights with his fists: weapons and spells can't be equipped while MSC has 
 
 ## Known issues
 
-- Followers get in the way and are easy to run over. We don't recommend taking one along in v0.1.
+- Followers get in the way and are easy to run over. We don't recommend taking one along for now.
 - Horses don't work properly, so don't ride them. Kumpo is a drunk, not a horse rider.
 - Water is mostly ignored: Kumpo walks on the bottom, Skyrim can drown him and vehicles drive through water. Wading in up to the waist washes him (dirtiness to 0), but there is no thirst from water.
 - Vehicles are solid in Skyrim only while they stand or crawl: parked, they stop arrows and spells and people walk around them, but from about 7 km/h they leave Skyrim's world so MSC can run people over, and arrows fly through them again. Melee and blasts can still reach Kumpo over the van's roof: Skyrim's body of him stands at full height in the seat. Kumpo is safe inside the van and the Kekmet anyway.
@@ -139,7 +154,8 @@ No dates, just intentions. What comes next depends a lot on what people enjoy, s
 
 **Next**
 
-- **Teimo in Riverwood**: he turns up with a makeshift stall, starting from scratch, and talks to Kumpo in Finnish the way he does in My Summer Car.
+- **A simple rally**: a stage to drive against the clock, like My Summer Car's rally weekend.
+- **Followers ride along**: take a follower in the van, on the moped or on the Kekmet, without running them over first.
 
 **Later, maybe**
 

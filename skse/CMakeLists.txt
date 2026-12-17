@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     PerkeleRim
-    VERSION 0.2.2
+    VERSION 0.3.0
     LANGUAGES CXX
 )
 
