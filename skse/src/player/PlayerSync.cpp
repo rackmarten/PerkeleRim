@@ -70,6 +70,9 @@ namespace PerkeleRim::PlayerSync
         constexpr int   kGarageSettleFrames = 30;
         constexpr float kGarageTimeout = 60.0f;
 
+        // How often Skyrim tells MSC it is in a game while MSC isn't (TellMscInGame), seconds.
+        constexpr float kSignalEvery = 2.0f;
+
         // Main thread only: the input and menu sinks and the Update hook all run there.
         struct State
         {
@@ -79,6 +82,7 @@ namespace PerkeleRim::PlayerSync
             int                garageFrames = 0;
             PlayMode::Machine  play;  // hands over by itself after a load (protocol/cpp/play_mode.h)
             bool               mscInGame = false;  // MSC's player exists (PlayerState kPlayerInGame)
+            float              inGameSignal = 0.0f;  // seconds until Skyrim tells MSC it is in a game again (SkyrimInGame)
             const char*        notReady = nullptr;  // why play mode last waited, for the log
             std::uint32_t  generation = 0;
             std::uint32_t  anchorWorldspace = 0;
@@ -481,6 +485,25 @@ namespace PerkeleRim::PlayerSync
             }
         }
 
+        // A game is loaded or started and MSC isn't in its game yet: tell it so, every kSignalEvery seconds, for as long as
+        // it takes (SkyrimInGame). MSC waiting at its main menu after Skyrim quit to its own continues its game on it. The
+        // LoadReset of the load or new game is sent once, and MSC's new link (made when its menu loads) may not be up
+        // yet, or may be just after Kumpo's Helgen intro starts, which lasts well past what MSC waits for.
+        void TellMscInGame(RE::UI* a_ui, float a_delta)
+        {
+            auto& link = LinkService::Get();
+            if (!link.IsUp() || state.mscInGame || (a_ui && a_ui->IsMenuOpen(RE::MainMenu::MENU_NAME))) {
+                return;
+            }
+            state.inGameSignal -= a_delta;
+            if (state.inGameSignal > 0.0f) {
+                return;
+            }
+            state.inGameSignal = kSignalEvery;
+            const std::uint8_t none = 0;
+            link.Send(Protocol::MessageType::SkyrimInGame, &none, 0);
+        }
+
         // Play mode (protocol/cpp/play_mode.h): after a load Skyrim hands the player to MSC by
         // itself, once the game has settled, Helgen is behind it and MSC is in its game.
         void Play(RE::PlayerCharacter* a_player, float a_delta)
@@ -493,6 +516,7 @@ namespace PerkeleRim::PlayerSync
                 return;
             }
             auto*           ui = RE::UI::GetSingleton();
+            TellMscInGame(ui, a_delta);
             auto*           cell = a_player->GetParentCell();
             auto*           controls = RE::ControlMap::GetSingleton();
             PlayMode::Frame frame;
