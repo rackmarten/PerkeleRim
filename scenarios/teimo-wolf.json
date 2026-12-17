@@ -47,7 +47,7 @@
 
     // Kumpo punches him (MSC's Hit key at the counter): the punch lands, he drops the fight at once and stays put.
     { "label": "Kumpo at the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "pr.teimo.front", "distance": 85 },
+    { "label": "just in front of it", "cmd": "pr.teimo.front", "distance": 120 },
     { "cmd": "wait", "seconds": 2 },
     { "cmd": "pr.msc", "expect": "msc == true" },
     { "cmd": "pr.send", "line": "event DROP_PART" },
@@ -71,7 +71,7 @@
     // Saved off his spot: Kumpo stands by it (he's not put back into Kumpo), Teimo 3 m off it, then the save is loaded
     // and Kumpo steps back to the counter.
     { "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "label": "Kumpo by Teimo's spot", "cmd": "pr.teimo.front", "distance": 40 },
+    { "label": "Kumpo by Teimo's spot, behind it (in front is the counter)", "cmd": "pr.teimo.front", "distance": -40 },
     { "label": "Teimo 3 m off it", "cmd": "console", "ref": "name:Teimo", "command": "setpos x 25260" },
     { "cmd": "wait", "seconds": 0.3 },
     { "cmd": "pr.teimo", "expect": ["offSpot > 210"] },

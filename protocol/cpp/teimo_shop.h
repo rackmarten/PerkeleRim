@@ -18,8 +18,8 @@
 
 namespace PerkeleRim::Teimo
 {
-    // The stall's frame, as tools/esp-gen builds it: origin behind the counter, kTeimoSpotY behind
-    // Teimo's feet, +y the way the stall faces (toward the customers), +x to Teimo's right, z up from
+    // The stall's frame, as tools/esp-gen builds it: origin at the back of the market stall's table,
+    // -kTeimoSpotY ahead of Teimo's feet, +y the way the stall faces (toward the customers), +x to Teimo's right, z up from
     // his feet; rot turns a good about z from facing +y. Units.
     struct StallSpot
     {
@@ -57,10 +57,10 @@ namespace PerkeleRim::Teimo
     };
     inline constexpr Box kCounterTop{ 0.0f, 55.0f, 80.0f, 40.0f, 25.0f, 40.0f };
 
-    // Where Teimo stands in that frame (tools/esp-gen's teimoSpotY): up at the counter, his hands on
-    // its top and his belly at its back edge (further in, the top cuts through his waist). His ref is
-    // placed at the frame origin's height, so his spot's z is the frame's.
-    inline constexpr float kTeimoSpotY = 15.0f;
+    // Where Teimo stands in that frame (tools/esp-gen's teimoSpotY): just behind the table, his belly
+    // and feet clear of it and his hands at its back edge (further forward, its top cuts through his
+    // belly). His ref is placed at the frame origin's height, so his spot's z is the frame's.
+    inline constexpr float kTeimoSpotY = -22.0f;
 
     inline constexpr float kStallReach = 3500.0f;  // units (50 m) from Teimo within which MSC gets the stall's goods
 

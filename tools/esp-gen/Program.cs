@@ -726,9 +726,9 @@ if (stationsNextId > 0xB00) throw new InvalidOperationException($"the gas statio
 // fixed id. His own voice type has no lines, so Skyrim never speaks for him (MSC does); he holds his
 // spot (a copy of a vanilla hold-position package that ignores combat) and minds his stall through a
 // fight nearby, a wolf after Kumpo or a punch from Kumpo himself: no running, no fighting back. The stall's
-// frame: origin behind the counter, +Y the way he faces (toward the customers), heading stallHeading;
-// Teimo stands teimoSpotY up from it, at the counter. docs/DESIGN.md has the spots compared; move the
-// stall by changing stallAt and stallHeading.
+// frame: origin at the back of the market stall's table, +Y the way he faces (toward the customers), heading
+// stallHeading; Teimo stands teimoSpotY from it (less than 0: behind it). docs/DESIGN.md has the spots
+// compared; move the stall by changing stallAt and stallHeading.
 var stallAt = (X: 24960f, Y: -41990f);
 const float stallHeading = 290f * MathF.PI / 180f;  // the way Teimo faces, clockwise from north: across the road
 (float X, float Y) StallWorld(float x, float y)
@@ -738,9 +738,12 @@ const float stallHeading = 290f * MathF.PI / 180f;  // the way Teimo faces, cloc
     return (stallAt.X + x * c + y * s, stallAt.Y - x * s + y * c);
 }
 float StallGround(float x, float y) { var w = StallWorld(x, y); return terrain.HeightAt(w.X, w.Y); }
-// Where Teimo stands in the frame: at the counter, hands on its top, belly at its back edge (further
-// in, the top cuts through his waist). protocol/cpp/teimo_shop.h kTeimoSpotY lays the goods out from it.
-const float teimoSpotY = 15f;
+// Where Teimo stands in the frame: just behind the market stall's table, his belly and feet clear of it and
+// his hands at its back edge. RTMarketStall01's table top (70 to 78 up) reaches from about 3 behind the
+// frame's origin to 88 ahead of it, its base from 6 behind; MSC's Teimo is drawn about 15 deep in front of his
+// ref, so further forward the top cuts through his belly and his feet show in front of the base.
+// protocol/cpp/teimo_shop.h kTeimoSpotY lays the goods out from it.
+const float teimoSpotY = -22f;
 var teimoAt = StallWorld(0f, teimoSpotY);
 
 nextId = 0xB00;

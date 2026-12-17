@@ -4,7 +4,7 @@
 // come out fresh (the spike's "shop" lists them bought, not "spoiled", condition 100; Kumpo can't reach the counter's far side for
 // MSC's prompt from in front of it), and a punch aimed at Teimo himself still lands while he stays out of the fight. Moved off
 // his spot he's drawn as Skyrim's actor with a vanilla Nord's face (faceNpc 0x13B9F, Ulfberth's), not a black head. He stands
-// at the counter (stallFwd: the market stall's middle about 25 units ahead of his spot) and with Kumpo behind the stall turns
+// just behind the counter, not in it (stallFwd: the market stall's middle about 62 units ahead of his spot) and with Kumpo behind the stall turns
 // no more than 90 degrees from it (offHome).
 // scripts/skytest.ps1 run scenarios/teimo-stall.json in a running session; scenarios/README.md.
 {
@@ -21,7 +21,7 @@
     { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
     { "cmd": "wait", "seconds": 6 },
     { "label": "the goods went to MSC; Teimo unhurt, not fighting, his Skyrim body wearing Ulfberth's face", "cmd": "pr.teimo",
-      "expect": ["stallSent > 0", "hits == 0", "fighting == false", "faceNpc == 80799", "stallFwd > 22", "stallFwd < 28"] },
+      "expect": ["stallSent > 0", "hits == 0", "fighting == false", "faceNpc == 80799", "stallFwd > 59", "stallFwd < 65"] },
 
     // Every good can be seen from around it, and the cart stands clear of the crates.
     { "label": "each good seen from around it (msc.log: stall: reach: ...)", "cmd": "pr.send", "line": "shop reach" },
@@ -77,7 +77,7 @@
 
     // A punch aimed at Teimo still lands, and he stays out of the fight: behind his counter, drawn as MSC's Teimo.
     { "label": "Kumpo closer to the counter", "cmd": "pr.msc", "on": false, "expect": "msc == false" },
-    { "cmd": "pr.teimo.front", "distance": 100 },
+    { "label": "just in front of it", "cmd": "pr.teimo.front", "distance": 125 },
     { "cmd": "wait", "seconds": 2 },
     { "cmd": "pr.msc", "expect": "msc == true" },
     { "cmd": "pr.send", "line": "event DROP_PART" },

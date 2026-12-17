@@ -36,12 +36,13 @@ TEST_CASE("the stall's message has every spot in world space, the counter and it
     CHECK(stall.count <= Protocol::kStallGoodsMax);
     CHECK(stall.teimo[0] == at.x);
     CHECK(stall.heading == heading);
-    // The stall's frame starts kTeimoSpotY behind him: at heading 5.06 (about 290 degrees, facing
-    // west-north-west) that's toward east-south-east, so its origin is east and south of his spot.
+    // He stands behind the table, so the stall's frame starts -kTeimoSpotY ahead of him: at heading 5.06
+    // (about 290 degrees, facing west-north-west), its origin is west and north of his spot.
+    static_assert(Teimo::kTeimoSpotY < 0.0f);
     const auto origin = Teimo::StallToWorld(at, heading, 0.0f, -Teimo::kTeimoSpotY, 0.0f);
-    CHECK(origin.x > at.x);
-    CHECK(origin.y < at.y);
-    CHECK(std::hypot(origin.x - at.x, origin.y - at.y) == doctest::Approx(Teimo::kTeimoSpotY).epsilon(0.001));
+    CHECK(origin.x < at.x);
+    CHECK(origin.y > at.y);
+    CHECK(std::hypot(origin.x - at.x, origin.y - at.y) == doctest::Approx(-Teimo::kTeimoSpotY).epsilon(0.001));
     const auto counter = Teimo::StallToWorld(origin, heading, Teimo::kCounterTop.x, Teimo::kCounterTop.y, Teimo::kCounterTop.z);
     CHECK(stall.counter[0] == doctest::Approx(counter.x));
     CHECK(stall.counter[1] == doctest::Approx(counter.y));
