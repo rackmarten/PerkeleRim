@@ -174,7 +174,7 @@ try {
         if ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $launched) {
             if ($place) { Set-GameWindowLayout }
             Write-Host 'Mod started (main menu reached).'
-            if ($NoContinue) { Start-Sleep -Seconds 5 }  # the mod looks for the marker 2 s after its menu is up
+            if ($NoContinue) { Start-Sleep -Seconds 10 }  # the mod looks for the marker (once a second) from 2 s after its menu is up
             return
         }
         if (-not $clicked) {
