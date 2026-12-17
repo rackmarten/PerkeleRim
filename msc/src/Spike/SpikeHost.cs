@@ -1433,7 +1433,7 @@ namespace PerkeleRim.Spike
                             foreach (var hit in Physics.RaycastAll(cam.ScreenPointToRay(Input.mousePosition), 3f))
                                 SpikeLog.Write($"cmd: hit {hit.collider.name} ({(hit.collider.transform.parent != null ? hit.collider.transform.parent.name : "")}) layer {hit.collider.gameObject.layer} at {hit.distance:0.00} m trigger {hit.collider.isTrigger}");
                         break;
-                    case "death":  // what a fatal crash sends; caught by DeathGuard while handed over
+                    case "death":  // what a fatal crash sends; caught by DeathGuard while the link is up
                         PlayMakerFSM.BroadcastEvent("DEATH");
                         break;
                     case "sink":  // "sink 3" pushes the player 3 m down, through the ground (PlayerLink catches the fall)

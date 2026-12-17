@@ -986,6 +986,7 @@ namespace PerkeleRim.Game
             MotorBoost.NeedScale = Needs.UrineSpeed(urine);  // a full bladder slows Kumpo
             blackout.Update(link, owned, player != null);
             DeathGuard.Active = owned;
+            DeathGuard.Linked = link.IsUp;
             DeathGuard.Update();
             SendDamage(link);
             ConsumeWatch.Active = owned;

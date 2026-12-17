@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A vehicle called onto a slope (the Gifu above all, being the longest) no longer lands with its ends in the hill and flips over: it looks further around Kumpo for level ground, and with none it's set down above the highest ground under it.
+- A vehicle called in the garage, or anywhere another vehicle stands, no longer lands inside it, throwing both away.
+- Getting into the Gifu no longer throws Kumpo into the air to fall to his death.
+- Loading a save after dying no longer leaves the view stuck falling in the sky: My Summer Car's own death can't start any more while Skyrim has Kumpo either.
+
 ## [0.3.0] - 2026-12-17
 
 Teimo and the Satsuma garage.
