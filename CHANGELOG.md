@@ -11,9 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 Teimo and the Satsuma garage.
 
 ![The Satsuma with its headlights on in front of Teimo's stall in Riverwood](docs/media/satsuma-riverwood.jpg)
+
 ![Teimo behind the counter of his stall](docs/media/teimo-stall.jpg)
+
 ![The bare Satsuma shell in the garage, its parts all around](docs/media/satsuma-unbuilt.jpg)
+
 ![The garage near Whiterun with its ramps](docs/media/garage.jpg)
+
 ![The PerkeleRim workshop menu](docs/media/workshop-menu.jpg)
 
 ### Added

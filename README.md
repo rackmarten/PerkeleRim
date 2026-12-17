@@ -67,7 +67,7 @@ Tip: playing your own character? Make him a male Nord, like the starter save's K
   </tr>
 </table>
 
-New in 0.3: Teimo's stall in Riverwood and the Satsuma garage.
+Teimo's stall in Riverwood and the Satsuma garage:
 
 ![The Satsuma with its headlights on in front of Teimo's stall in Riverwood](docs/media/satsuma-riverwood.jpg)
 

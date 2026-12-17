@@ -12,6 +12,7 @@ BeforeAll {
     $lines = @(
         '# Changelog', '', '## [1.2.3] - 2026-12-17', '',
         '![Teimo at his stall](docs/media/teimo-stall.jpg)', '',
+        '![The garage](docs/media/garage.jpg "Garage")', '',
         '- See [the guide](docs/GUIDE.md) and [Discord](https://discord.gg/x).',
         '![Already absolute](https://example.com/a.jpg)', '',
         '## [1.2.2] - 2026-11-23', '', '- Older.'
@@ -29,6 +30,7 @@ AfterAll { $env:GITHUB_REPOSITORY = $savedRepo }
 Describe 'release-notes.ps1' {
     It 'points pictures at the raw file on the tag' {
         $notes | Should -Match ([regex]::Escape('![Teimo at his stall](https://github.com/rackmarten/PerkeleRim/raw/v1.2.3/docs/media/teimo-stall.jpg)'))
+        $notes | Should -Match ([regex]::Escape('![The garage](https://github.com/rackmarten/PerkeleRim/raw/v1.2.3/docs/media/garage.jpg "Garage")'))
     }
     It 'points other relative links at the blob page on the tag' {
         $notes | Should -Match ([regex]::Escape('[the guide](https://github.com/rackmarten/PerkeleRim/blob/v1.2.3/docs/GUIDE.md)'))
