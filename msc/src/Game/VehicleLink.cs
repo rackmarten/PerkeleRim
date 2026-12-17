@@ -1531,7 +1531,7 @@ namespace PerkeleRim.Game
             {
                 yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
                 spot = feet + yaw * Offset;
-                ground = FlatSpot(feet, yaw) ?? findGround(spot);
+                ground = FlatSpot(feet, yaw) ?? HighestGround(spot, yaw) ?? findGround(spot);
             }
             spot = (ground ?? spot) + Vector3.up * clearance;
             MoveTo(spot, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it (the Satsuma called mid-build)
@@ -1542,8 +1542,11 @@ namespace PerkeleRim.Game
         // A spot next to the player whose ground is flat under the whole vehicle: the usual one, then
         // further ahead, further back, further out, all on the vehicle's own side so the van and the
         // moped never pick the same one; a vehicle parked ahead (called) tries further ahead, then
-        // ahead to either side, never behind. Parked over a rock, the vehicle spawned inside it and
-        // was thrown, sometimes into the player. Returns the highest ground point there, or null.
+        // ahead to either side, never behind; then rings further out (ParkSpot.Offsets). Parked over a
+        // rock, the vehicle spawned inside it and was thrown, sometimes into the player. A spot with
+        // another vehicle or an island static over it is skipped too (Blocked, InIsland). FlatSpot
+        // returns the highest ground point there; with no flat spot clear, the first clear one's
+        // (HighestGround); with none clear, null.
         Vector3 Offset => calling && callOffset.HasValue ? callOffset.Value : parkOffset;
 
         // Whether the ground is there and flat (ClearSpot.Flat) under the whole vehicle parked at
@@ -1566,34 +1569,59 @@ namespace PerkeleRim.Game
         Vector3? FlatSpot(Vector3 feet, Quaternion yaw)
         {
             var parkOffset = Offset;
-            var outward = new Vector3(Mathf.Sign(parkOffset.x) * 3f, 0f, 0f);
-            var offsets = parkOffset.x == 0f
-                ? new[]
-                {
-                    parkOffset,
-                    parkOffset + Vector3.forward * 3f,
-                    parkOffset + Vector3.right * 3f,
-                    parkOffset - Vector3.right * 3f,
-                }
-                : new[]
-                {
-                    parkOffset,
-                    parkOffset + Vector3.forward * 4f,
-                    parkOffset - Vector3.forward * 4f,
-                    parkOffset + outward,
-                };
-            foreach (var offset in offsets)
+            var offsets = ParkSpot.Offsets(new Vec3(parkOffset.x, parkOffset.y, parkOffset.z), ParkHalfSize.x, ParkHalfSize.y);
+            int blocked = 0;
+            Vector3? sloped = null;  // the first clear spot, flat or not: where it goes when no flat one is clear
+            Vector3 slopedOffset = Vector3.zero;
+            foreach (var o in offsets)
             {
+                var offset = new Vector3(o.x, o.y, o.z);
                 var center = feet + yaw * offset;
                 float high;
-                if (FlatGround(center, yaw, out high))
+                bool flat = FlatGround(center, yaw, out high);
+                if (!flat && sloped.HasValue) continue;
+                var top = flat ? new Vector3(center.x, high, center.z) : HighestGround(center, yaw);
+                if (!top.HasValue) continue;
+                var ground = top.Value;
+                // Not on another vehicle nor into a wall: the Gifu called in the garage was set down
+                // half inside the van, and both were thrown (findGround sees the island only).
+                var blocker = InIsland(ground + Vector3.up * clearance, yaw) ? "a wall or rock" : Blocked(ground, yaw);
+                if (blocker != null)
                 {
-                    if (offset != parkOffset) log($"vehicle: ground uneven where the {driverName} parks, parking it at offset {offset}");
-                    return new Vector3(center.x, high, center.z);
+                    if (blocked++ < 3) log($"vehicle: {blocker} in the way where the {driverName} would park at offset {offset}, trying further");
+                    continue;
                 }
+                if (!flat)
+                {
+                    sloped = ground;
+                    slopedOffset = offset;
+                    continue;
+                }
+                if (offset != parkOffset) log($"vehicle: ground uneven or taken where the {driverName} parks, parking it at offset {offset}");
+                return ground;
             }
-            log($"vehicle: no flat spot for the {driverName} around the player");
+            if (sloped.HasValue)
+            {
+                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way), setting it down over the highest ground under it at offset {slopedOffset}");
+                return sloped;
+            }
+            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way), setting it down over the highest ground at its usual spot");
             return null;
+        }
+
+        // The highest ground under the footprint parked at center (3 points across by 5 along), so no
+        // end of it starts inside a slope; null when none has arrived.
+        Vector3? HighestGround(Vector3 center, Quaternion yaw)
+        {
+            var grounds = new List<float?>();
+            for (int i = -1; i <= 1; i++)
+                for (int j = -2; j <= 2; j++)
+                {
+                    var g = findGround(center + yaw * new Vector3(i * ParkHalfSize.x, 0f, j * ParkHalfSize.y / 2f));
+                    grounds.Add(g.HasValue ? g.Value.y : (float?)null);
+                }
+            var top = ParkSpot.Highest(grounds);
+            return top.HasValue ? new Vector3(center.x, top.Value, center.z) : (Vector3?)null;
         }
 
         // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a

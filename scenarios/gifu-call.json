@@ -1,0 +1,67 @@
+// Calling the Gifu (VehicleLink.FlatSpot, docs/PROTOCOL.md "Parking"): a playtest's Gifu, called onto a slope with no
+// flat spot near, was set down tilted into the ground and flipped as it arrived; getting in then threw Kumpo into the
+// air, as the seat's pivot was put back on a pose it had left. Called in the garage, it was set down half inside the van
+// (the ground search sees the island only) and both were thrown. Here it's called in the garage beside the van, on the
+// Satsuma's ramp (about 7 degrees) and on the open grass: each time it stands on its wheels and still, and the van with
+// it. Then Kumpo gets in at its wheel, holds W 10 s, and is handed to Skyrim and back in the seat: he stays alive, sat
+// in it, and the truck stays on its wheels. MSC's log has no `the crash threw the driver out`. About 2 min.
+{
+  "name": "gifu-call",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "MSC has Kumpo, by the bed in the garage", "cmd": "pr.msc", "expect": ["msc == true"] },
+
+    { "label": "the Gifu called in the garage", "cmd": "pr.call", "vehicle": "gifu", "timeout": 90 },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "on its wheels and still", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95", "speed < 100"] },
+    { "label": "the van beside it as it was", "cmd": "pr.vehicle", "vehicle": "van", "expect": ["upZ > 0.95", "speed < 100"] },
+    { "label": "where it stands in the garage", "cmd": "screenshot", "name": "gifu-garage", "camera": "orbit pr.vehicle:gifu yaw=90 distance=900 pitch=20" },
+
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": ["msc == false"] },
+    { "label": "a quarter of the way down the Satsuma's ramp, facing down it", "cmd": "console", "command": "player.setpos x 15237" },
+    { "cmd": "console", "command": "player.setpos y -14837" },
+    { "cmd": "console", "command": "player.setpos z -4590" },
+    { "cmd": "console", "command": "player.setangle z 46.7" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "the Gifu called onto the slope", "cmd": "pr.call", "vehicle": "gifu", "timeout": 90 },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "on its wheels and still", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95", "speed < 100"] },
+    { "label": "where it stands by the ramp", "cmd": "screenshot", "name": "gifu-slope", "camera": "orbit pr.vehicle:gifu yaw=90 distance=900 pitch=10" },
+
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": ["msc == false"] },
+    { "label": "on the open grass south-east of the ramps", "cmd": "console", "command": "player.setpos x 16300" },
+    { "cmd": "console", "command": "player.setpos y -15300" },
+    { "cmd": "console", "command": "player.setpos z -4650" },
+    { "cmd": "console", "command": "player.setangle z 135" },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC takes him there", "cmd": "pr.msc", "expect": ["msc == true", "seated == false"] },
+    { "label": "the Gifu called onto the grass", "cmd": "pr.call", "vehicle": "gifu", "timeout": 90 },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "on its wheels and still", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95", "speed < 100"] },
+
+    // At the wheel: into its driving trigger, then Return, as a player gets in.
+    { "cmd": "pr.send", "line": "drive GIFU" },
+    { "cmd": "wait", "frames": 30 },
+    { "label": "Return gets him in", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "Kumpo at the Gifu's wheel", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["driven == true", "upZ > 0.95"] },
+    { "label": "W held 10 s", "cmd": "pr.key", "key": 119, "seconds": 10 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "still sat in it, alive", "cmd": "pr.msc", "expect": ["msc == true", "seated == true"] },
+    { "label": "alive in Skyrim", "cmd": "state", "ref": "player", "expect": ["dead == false"] },
+    { "label": "on its wheels", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95", "driven == true"] },
+    { "label": "at the wheel", "cmd": "pr.mscshot", "name": "gifu-seated" },
+
+    { "label": "Skyrim takes Kumpo in the seat", "cmd": "pr.msc", "on": false, "expect": ["msc == false"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "MSC takes him again", "cmd": "pr.msc", "expect": ["msc == true", "seated == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "alive, the truck on its wheels", "cmd": "state", "ref": "player", "expect": ["dead == false"] },
+    { "label": "still on its wheels", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95"] },
+
+    { "label": "out again", "cmd": "pr.key", "key": 13, "seconds": 0.3 },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "every vehicle home", "cmd": "pr.workshop", "entry": "vehicles", "expect": ["last.vehicles >= 1"] }
+  ]
+}
