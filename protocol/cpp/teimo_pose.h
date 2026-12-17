@@ -171,4 +171,31 @@ namespace PerkeleRim::Teimo
         m[2][1] = sp;
         m[2][2] = cp;
     }
+
+    // The rest of a_look his head turns about itself once his neck has turned a_neckShare of it (and the head with
+    // it): all of it, less the neck's turn (whole * neck transposed), so the two together are the whole look once.
+    inline void HeadTurn(const Look& a_look, float a_neckShare, float (&m)[3][3])
+    {
+        float whole[3][3], neck[3][3];
+        LookMatrix(a_look, 1.0f, whole);
+        LookMatrix(a_look, a_neckShare, neck);
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                m[r][c] = 0.0f;
+                for (int k = 0; k < 3; k++) {
+                    m[r][c] += whole[r][k] * neck[c][k];
+                }
+            }
+        }
+    }
+
+    // How far up (radians, down below 0) his face is turned from his head as baked: a_rest his head's turn in his
+    // model's frame as baked (his front +Y), a_now as drawn. Seen from any heading. Measured from the bake, so it is
+    // the look's pitch as drawn; that the baked head is level is MSC's (TeimoMoves.Straighten).
+    inline float FrontPitch(const float (&a_rest)[3][3], const float (&a_now)[3][3])
+    {
+        // His face's way in the head's own frame is the rest turn's inverse (its transpose) on +Y: its second row.
+        const float z = a_now[2][0] * a_rest[1][0] + a_now[2][1] * a_rest[1][1] + a_now[2][2] * a_rest[1][2];
+        return std::asin(std::clamp(z, -1.0f, 1.0f));
+    }
 }
