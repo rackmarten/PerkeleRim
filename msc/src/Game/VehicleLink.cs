@@ -433,9 +433,35 @@ namespace PerkeleRim.Game
         readonly List<Vector3> hungMass = new List<Vector3>();  // its centre of mass from the vehicle's, the vehicle's frame
         const float FarHung = 3f;  // meters below the vehicle's body: a loose body under it without a joint this low has fallen off  // its centre of mass from the vehicle's, the vehicle's frame
 
+        // MSC ties the Gifu's ShitTank and Engine to the world's origin with stiff springs (500000 N/m, no slack) that
+        // break at 250000 N. On the island, kilometres from that origin, the first free physics step pulled with about
+        // 1e9 N before they broke, and the truck flew off at 2000 m/s. A joint to the world this far from its body would
+        // break on that first step anyway, so it goes before the vehicle is moved.
+        const float FarWorldJoint = 10f;
+
+        void DropWorldJoints()
+        {
+            foreach (var joint in car.GetComponentsInChildren<Joint>(true))
+            {
+                if (joint.connectedBody != null || OnPlayer(joint.transform)) continue;
+                float gap = (joint.connectedAnchor - joint.transform.TransformPoint(joint.anchor)).magnitude;
+                if (gap < FarWorldJoint) continue;
+                var spring = joint as SpringJoint;
+                if (spring != null && spring.spring <= 0f)
+                {
+                    // Slack: it pulls on nothing now, and MSC may tighten it later (a brake), so it stays.
+                    log($"vehicle: the {driverName}'s {joint.name} is tied to the world {gap:0} m away by a slack SpringJoint, kept");
+                    continue;
+                }
+                log($"vehicle: the {driverName}'s {joint.name} was tied to the world {gap:0} m away by a {joint.GetType().Name}{(spring != null ? $" of {spring.spring:G3} N/m" : "")}, dropped");
+                UnityEngine.Object.DestroyImmediate(joint);  // now: a move in FixedUpdate is followed by a physics step
+            }
+        }
+
         void MoveTo(Vector3 position, Quaternion rotation, Vector3? velocity = null, Vector3? angular = null)
         {
             Moves++;
+            DropWorldJoints();
             hung.Clear();
             hungAt.Clear();
             hungTurn.Clear();

@@ -405,6 +405,8 @@ namespace PerkeleRim.Spike
                 string hinge = "";
                 var h = j as HingeJoint;
                 if (h != null) hinge = $", angle {h.angle:0.0}, limits {(h.useLimits ? $"{h.limits.min:0}..{h.limits.max:0}" : "off")}, spring {(h.useSpring ? $"{h.spring.spring:0}/{h.spring.targetPosition:0}" : "off")}, motor {(h.useMotor ? $"{h.motor.targetVelocity:0}/{h.motor.force:0}" : "off")}";
+                var sp = j as SpringJoint;
+                if (sp != null) hinge = $", spring {sp.spring:G3} damper {sp.damper:G3} distance {sp.minDistance:G3}..{sp.maxDistance:G3}, anchor at {j.transform.TransformPoint(j.anchor)}, other end {(j.connectedBody != null ? j.connectedBody.transform.TransformPoint(j.connectedAnchor) : j.connectedAnchor)}";
                 SpikeLog.Write($"cmd: joints: {path} {j.GetType().Name} #{j.GetInstanceID()} break {j.breakForce:G3}/{j.breakTorque:G3} to {(j.connectedBody != null ? j.connectedBody.name : "the world")}{hinge}");
             }
             if (n == 0) SpikeLog.Write($"cmd: joints: none with '{text}' in its path");

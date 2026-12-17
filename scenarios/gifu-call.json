@@ -55,7 +55,9 @@
 
     { "label": "Skyrim takes Kumpo in the seat", "cmd": "pr.msc", "on": false, "expect": ["msc == false"] },
     { "cmd": "wait", "seconds": 3 },
-    { "label": "MSC takes him again", "cmd": "pr.msc", "expect": ["msc == true", "seated == true"] },
+    { "label": "MSC takes him again", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "back in the seat (read once the truck's state for the new island has come)", "cmd": "pr.msc", "expect": ["msc == true", "seated == true"] },
     { "cmd": "wait", "seconds": 3 },
     { "label": "alive, the truck on its wheels", "cmd": "state", "ref": "player", "expect": ["dead == false"] },
     { "label": "still on its wheels", "cmd": "pr.vehicle", "vehicle": "gifu", "expect": ["upZ > 0.95"] },
