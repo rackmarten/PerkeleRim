@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <random>
 #include <string>
 #include <string_view>
@@ -23,9 +24,11 @@ namespace PerkeleRim::Teimo
     {
         constexpr auto          kPlugin = "PerkeleRim.esp"sv;
         constexpr RE::FormID    kTeimoRef = 0xB02;            // tools/esp-gen: Teimo standing at his stall
+        constexpr RE::FormID    kStallRef = 0xB03;            // tools/esp-gen: the market stall he stands at (RTMarketStall01)
         constexpr auto          kModelName = "PerkeleRim.Teimo"sv;  // msc/src/Game/TeimoModel.cs
         constexpr float         kHeadHeight = 120.0f;         // units above his feet his voice comes from
         constexpr float         kEyeHeight = 120.0f;          // units above Kumpo's feet his eyes are, where Teimo looks
+        constexpr std::size_t   kNone = static_cast<std::size_t>(-1);  // no such bone among his nodes
         constexpr float         kHideEvery = 1.0f;            // seconds between walks over his Skyrim body (its head may load late)
         // Whose face his Skyrim body wears: a vanilla Nord man of Skyrim.esm with FaceGen of his own
         // (meshes and tint in Skyrim's archives). Teimo's record (a farmer's copy) has none, and a Skyrim
@@ -78,6 +81,7 @@ namespace PerkeleRim::Teimo
             Protocol::TeimoPose       pose{};
             bool                      posed = false;  // a pose arrived since the last Draw
             PoseBlend                 blend;
+            std::uint32_t             arrivals = 0;   // models of him read in since the game loaded (a new bake drawn)
             std::uint32_t             poses = 0;      // poses put on his nodes since the game loaded
             std::uint32_t             frames = 0;     // frames drawn posed since the game loaded
             std::uint32_t             between = 0;    // of them, frames drawn between two poses
@@ -85,25 +89,41 @@ namespace PerkeleRim::Teimo
             // His look at Kumpo: the nodes his neck and head turn (each bone and the ones below it), and the look now.
             std::vector<std::size_t>  neck;
             std::vector<std::size_t>  head;
+            // Where he stands as drawn (the probe's bodyOff, hipsOff): his pelvis and hips, kNone without them.
+            std::size_t               pelvis = kNone;
+            std::size_t               hipLeft = kNone;
+            std::size_t               hipRight = kNone;
             Look                      look;
             float                     kumpoPitch = 0.0f;  // radians up from his eyes to Kumpo's, unlimited
             bool                      mismatchLogged = false;
             bool                      badPoseLogged = false;  // a pose dropped as bad (logged once per model)
+            // His spot (teimo_talk.h Spot): put back on it, idle off it; a fight he was pulled into, left.
+            Spot                      spot;
+            std::uint32_t             snaps = 0;  // times put back on his spot since the game loaded
+            std::uint32_t             stops = 0;  // fights he was taken out of since the game loaded
+            bool                      inFight = false;  // in combat or angry with Kumpo at the last Draw (a fight counted once)
+            std::uint32_t             kumpoFights = 0;  // of those, fights with Kumpo (angry with him, or him the target)
+            std::uint32_t             dressings = 0;    // times his outfit was put back on since the game loaded
+            float                     dressCheck = 0.0f;  // seconds to the next look at whether he's dressed
+            std::uint32_t             bare = 0;         // looks in a row that found nothing on his body
+            std::uint32_t             faceAgain = 0;    // 1 when the last load took his borrowed face off (put back on)
+            bool                      faceReset = false;  // his 3D is to be built again, with the face put back on
         } state;
 
         constexpr RE::FormID kWhiterunCrime = 0x000267EA;  // Skyrim.esm CrimeFactionWhiterun: Riverwood is in Whiterun Hold
 
+        constexpr float kDressEvery = 2.0f;  // seconds between looks at whether he's dressed (two bare looks dress him)
+
         std::atomic<RE::FormID> teimoId{ 0 };  // for OnTalk on other threads
         std::atomic<bool>       talkedTo{ false };
         std::atomic<bool>       mscOwns{ false };  // PlayerSync::Owned(), mirrored each frame for OnTalk on the AI threads
-        constexpr float         kOffSpot = 210.0f;  // units off his spot (3 m) from which he's shown as Skyrim's actor: pushed, or running from a fight
+        constexpr float         kOffSpot = 210.0f;  // units off his spot (3 m) from which he's shown as Skyrim's actor: pushed, or running off
         constexpr float         kFacesFor = 1.3f;   // radians either side of where he looks that he sees the finger in
 
         bool Fleeing(RE::Actor* a_actor);  // below
 
-        // Times his MSC model can't show what his Skyrim actor does: down, ragdolled, fighting or
-        // running from a fight, or off his spot. His Skyrim body shows instead, until he's back.
-        const char* Busy(RE::Actor* a_teimo)
+        // His Skyrim actor doing what his MSC model can't show: down, ragdolled, fighting or running off.
+        const char* Moving(RE::Actor* a_teimo)
         {
             if (a_teimo->IsInRagdollState()) {
                 return "ragdolled";
@@ -116,6 +136,15 @@ namespace PerkeleRim::Teimo
             }
             if (Fleeing(a_teimo)) {
                 return "running off";  // the horn or a vehicle coming at him (People::Flee)
+            }
+            return nullptr;
+        }
+
+        // Those, or off his spot: his Skyrim body shows instead of his MSC model, until he's back.
+        const char* Busy(RE::Actor* a_teimo)
+        {
+            if (const char* moving = Moving(a_teimo)) {
+                return moving;
             }
             if (a_teimo->GetPosition().GetDistance(state.homeAt) > kOffSpot) {
                 return "off his spot";
@@ -221,6 +250,25 @@ namespace PerkeleRim::Teimo
             return out;
         }
 
+        // The node whose own name has every one of a_parts in it, the shortest such, never an end or nub; kNone if none.
+        std::size_t BoneNamed(std::initializer_list<std::string_view> a_parts)
+        {
+            std::size_t found = kNone, length = 0;
+            for (std::size_t i = 0; i < state.nodes.size(); i++) {
+                std::string own(OwnName(state.nodes[i]->name.c_str()));
+                std::transform(own.begin(), own.end(), own.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                bool all = own.find("end") == std::string::npos && own.find("nub") == std::string::npos;
+                for (const auto part : a_parts) {
+                    all = all && own.find(part) != std::string::npos;
+                }
+                if (all && (found == kNone || own.size() < length)) {
+                    found = i;
+                    length = own.size();
+                }
+            }
+            return found;
+        }
+
         bool LoadModel()
         {
             const auto model = ModelView::Find(kModelName);
@@ -240,6 +288,7 @@ namespace PerkeleRim::Teimo
             }
             state.node = node;
             state.nodes = std::move(nodes);
+            state.arrivals++;
             state.rest.clear();
             state.restTurn.clear();
             for (auto* bone : state.nodes) {
@@ -251,6 +300,9 @@ namespace PerkeleRim::Teimo
             std::string neck, head;
             state.neck = BoneAndBelow("neck", neck);
             state.head = BoneAndBelow("head", head);
+            state.pelvis = BoneNamed({ "pelvis" });
+            state.hipLeft = BoneNamed({ "thig", "left" });
+            state.hipRight = BoneNamed({ "thig", "right" });
             if (state.neck.empty() && state.head.empty()) {
                 SKSE::log::warn("teimo: no neck or head among his {} bones: he won't look at Kumpo", state.nodes.size());
             } else {
@@ -408,6 +460,31 @@ namespace PerkeleRim::Teimo
             return std::abs(std::remainder(std::atan2(face.x, face.y) - std::atan2(to.x, to.y), 6.2831853f));
         }
 
+        // Flat units between his pelvis as drawn and his model's root (MSC's side bakes him around where he stands, so
+        // about 0 whatever MSC's Teimo is doing in his shop); -1 when not drawn or without a pelvis.
+        float BodyOff()
+        {
+            if (state.pelvis == kNone || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            const auto d = state.nodes[state.pelvis]->world.translate - state.node->world.translate;
+            return std::sqrt(d.x * d.x + d.y * d.y);
+        }
+
+        // Radians (seen from above) between the way his hips face as drawn (his right hip from his left, turned a
+        // quarter) and the way his model faces; -1 when not drawn or without both hips.
+        float HipsOff()
+        {
+            if (state.hipLeft == kNone || state.hipRight == kNone || !state.node || !state.shown) {
+                return -1.0f;
+            }
+            const auto r = state.nodes[state.hipRight]->world.translate - state.nodes[state.hipLeft]->world.translate;
+            if (r.x * r.x + r.y * r.y < 1e-6f) {
+                return -1.0f;
+            }
+            return std::abs(std::remainder(std::atan2(-r.y, r.x) - state.heading, 6.2831853f));
+        }
+
         void HideModel()
         {
             if (state.node && state.shown) {
@@ -468,21 +545,26 @@ namespace PerkeleRim::Teimo
     {
         // His base record takes its face from kFaceNpc (as an NPC templated on another for its traits
         // does): FaceGen, head parts and tint, before his 3D first loads. His own race, voice and AI stay.
-        void WearFace(RE::Actor* a_teimo)
+        // True when it put the face on, false when he wore it already or has none to wear.
+        bool WearFace(RE::Actor* a_teimo)
         {
             auto* npc = a_teimo->GetActorBase();
             auto* face = RE::TESForm::LookupByID<RE::TESNPC>(kFaceNpc);
             if (!npc || !face || face == npc) {
                 SKSE::log::warn("teimo: no face to wear (his base {}, Skyrim.esm's {:08X} {}): his Skyrim head may be black",
                     npc ? "found" : "missing", kFaceNpc, face ? "found" : "missing");
-                return;
+                return false;
             }
             if (face->race != npc->race) {
                 SKSE::log::warn("teimo: {:08X} is of another race than his base: his own face kept", kFaceNpc);
-                return;
+                return false;
+            }
+            if (npc->faceNPC == face) {
+                return false;
             }
             npc->faceNPC = face;
             SKSE::log::info("teimo: his Skyrim body wears {:08X}'s face ({})", kFaceNpc, face->GetName());
+            return true;
         }
     }
 
@@ -523,6 +605,7 @@ namespace PerkeleRim::Teimo
         state.lastPaid = 0.0f;
         state.stolen = 0;
         state.hits = 0;
+        state.arrivals = 0;
         state.poses = 0;
         state.frames = 0;
         state.between = 0;
@@ -530,7 +613,94 @@ namespace PerkeleRim::Teimo
         state.bounty = 0;
         state.shorts = 0;
         state.money = -1.0f;
+        state.spot = {};
+        state.spot.Load();  // a save keeps him wherever he stood: off his spot, he's put back at once
+        state.snaps = 0;
+        state.stops = 0;
+        state.inFight = false;
+        state.kumpoFights = 0;
+        state.dressings = 0;
+        state.dressCheck = kDressEvery;  // his outfit may not be on yet as his 3D comes in
+        state.bare = 0;
+        // A load reverts his base record to the plugin's, the face with it, when a save before it had changed
+        // that record (his outfit, an actor reset): put the face back on, and build his 3D again if it was
+        // built with his own (a black head).
+        state.faceReset = false;
+        state.faceAgain = 0;
+        auto* teimo = state.id ? RE::TESForm::LookupByID<RE::Actor>(state.id) : nullptr;
+        if (teimo && WearFace(teimo)) {
+            state.faceAgain++;
+            state.faceReset = teimo->Is3DLoaded();  // not loaded yet: it's built with the face on
+            SKSE::log::info("teimo: the load took his borrowed face off, put back on{}", state.faceReset ? ", his 3D to be built again" : "");
+        }
         state.stallSent = 0;  // a load hands over again: send the stall for that anchor (MSC starts the stall over)
+    }
+
+    namespace
+    {
+        // A fight by his stall isn't his: his package ignores combat, and one he's pulled into anyway
+        // (Kumpo punched him: in combat, or angry with the player) he's taken back out of, alarm and all.
+        // Idle off his spot (pushed, back from running off at the horn, or where a save had him), he's put
+        // back on it, facing his counter (teimo_talk.h Spot). Undressed (an actor reset), his outfit goes
+        // back on. Idle here is only what Moving() says: a push while he's talking to Kumpo is put right too.
+        // False when his 3D was just built again (the face put back on after a load): nothing more this frame.
+        bool Mind(RE::Actor* a_teimo, RE::PlayerCharacter* a_player, float a_delta)
+        {
+            if (state.faceReset) {
+                state.faceReset = false;
+                SKSE::log::info("teimo: his 3D built again, with the face put back on");
+                HideModel();
+                if (state.hiddenRoot) {
+                    ShowBody();
+                    state.hiddenRoot = nullptr;
+                }
+                a_teimo->DoReset3D(false);
+                return false;
+            }
+            if (a_teimo->IsDead()) {
+                return true;
+            }
+            const bool fighting = a_teimo->IsInCombat();
+            const bool angry = a_teimo->IsAngryWithPlayer();
+            if (fighting || angry) {
+                if (!state.inFight) {
+                    auto       target = a_teimo->GetActorRuntimeData().currentCombatTarget.get();
+                    const bool kumpo = angry || target.get() == a_player;
+                    state.stops++;
+                    state.kumpoFights += kumpo ? 1 : 0;
+                    SKSE::log::info("teimo: pulled into a fight (in combat {}, with {}, angry with the player {}), he stays out of it and minds his stall",
+                        fighting, target ? target->GetDisplayFullName() : "nobody", angry);
+                }
+                if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                    lists->StopCombatAndAlarmOnActor(a_teimo, false);
+                }
+                a_teimo->StopCombat();
+                a_teimo->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kAngryWithPlayer);
+            }
+            state.inFight = fighting || angry;
+            state.dressCheck -= a_delta;
+            if (state.dressCheck <= 0.0f) {
+                state.dressCheck = kDressEvery;
+                auto* npc = a_teimo->GetActorBase();
+                auto* outfit = npc ? npc->defaultOutfit : nullptr;
+                const bool bare = outfit && !a_teimo->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody);
+                state.bare = bare ? state.bare + 1 : 0;
+                if (state.bare >= 2) {
+                    state.bare = 0;
+                    state.dressings++;
+                    SKSE::log::info("teimo: nothing on his body (an actor reset?), his outfit {:08X} put back on", outfit->GetFormID());
+                    a_teimo->AddWornOutfit(outfit, true);
+                }
+            }
+            const auto at = a_teimo->GetPosition();
+            if (state.spot.Tick(a_delta, Moving(a_teimo) == nullptr, FlatDistance(at, state.homeAt), FlatDistance(a_player->GetPosition(), state.homeAt))) {
+                state.snaps++;
+                SKSE::log::info("teimo: {:.0f} units off his spot, put back on it", FlatDistance(at, state.homeAt));
+                a_teimo->SetPosition(state.homeAt, true);
+                a_teimo->SetAngle(RE::NiPoint3(0.0f, 0.0f, state.home));
+            }
+            return true;
+        }
     }
 
     void Draw(RE::PlayerCharacter* a_player, float a_delta)
@@ -543,6 +713,9 @@ namespace PerkeleRim::Teimo
         }
         auto* teimo = Find();
         auto* root = teimo && !teimo->IsDisabled() && teimo->Is3DLoaded() ? teimo->Get3D(false) : nullptr;
+        if (root && !Mind(teimo, a_player, a_delta)) {
+            return;  // his 3D is being built again: root is gone
+        }
         if (!root || !LoadModel()) {
             HideModel();
             return;
@@ -583,7 +756,7 @@ namespace PerkeleRim::Teimo
             state.heading = state.home;
             state.headingSet = true;
         }
-        const float target = FlatDistance(at, kumpo) <= kTurnRange ? HeadingTo(kumpo.x - at.x, kumpo.y - at.y) : state.home;
+        const float target = FlatDistance(at, kumpo) <= kTurnRange ? FaceFrom(state.home, HeadingTo(kumpo.x - at.x, kumpo.y - at.y)) : state.home;
         state.heading = TurnToward(state.heading, target, a_delta);
 
         auto& node = *state.node;
@@ -862,6 +1035,13 @@ namespace PerkeleRim::Teimo
             s.found = true;
             s.position = teimo->GetPosition();
             s.fighting = teimo->IsInCombat();
+            s.fleeing = Fleeing(teimo);
+            auto* pc = RE::PlayerCharacter::GetSingleton();
+            s.hostile = pc && teimo->IsHostileToActor(pc);
+            s.angry = teimo->IsAngryWithPlayer();
+            s.dressed = teimo->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody) != nullptr;
+            s.offSpot = FlatDistance(s.position, state.homeAt);
+            s.angle = teimo->GetAngleZ();
             if (auto* npc = teimo->GetActorBase()) {
                 s.faceNpc = npc->GetRootFaceNPC() ? npc->GetRootFaceNPC()->GetFormID() : 0;
             }
@@ -891,6 +1071,19 @@ namespace PerkeleRim::Teimo
         s.money = state.money;
         s.stallSent = state.stallSent;
         s.hits = state.hits;
+        s.snaps = state.snaps;
+        s.stops = state.stops;
+        s.dressings = state.dressings;
+        s.faceAgain = state.faceAgain;
+        s.offHome = std::abs(std::remainder(state.heading - state.home, 6.2831853f));
+        if (auto* data = RE::TESDataHandler::GetSingleton(); data && data->LookupLoadedModByName(kPlugin)) {
+            if (auto* stall = data->LookupForm<RE::TESObjectREFR>(kStallRef, kPlugin)) {
+                const auto at = stall->GetPosition();
+                s.stallFwd = (at.x - state.homeAt.x) * std::sin(state.home) + (at.y - state.homeAt.y) * std::cos(state.home);
+            }
+        }
+        s.kumpoFights = state.kumpoFights;
+        s.arrivals = state.arrivals;
         s.poses = state.poses;
         s.frames = state.frames;
         s.between = state.between;
@@ -900,6 +1093,8 @@ namespace PerkeleRim::Teimo
         s.facePitch = state.shown ? FacePitch() : 0.0f;
         s.kumpoPitch = state.kumpoPitch;
         s.lookBones = static_cast<std::uint32_t>(state.neck.size() + state.head.size());
+        s.bodyOff = BodyOff();
+        s.hipsOff = HipsOff();
         return s;
     }
 

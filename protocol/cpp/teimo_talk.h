@@ -361,6 +361,63 @@ namespace PerkeleRim::Teimo
         return out < 0.0f ? out + 2.0f * kPi : out;
     }
 
+    // Where his body turns to face a_toward (radians, as HeadingTo) from his counter's heading a_home:
+    // he stays behind his counter, so up to 90 degrees either side he turns to face it, and past that
+    // (Kumpo behind the stall) he turns back toward the counter as it gets further behind him, facing
+    // the counter with it straight behind. His head does the looking over his shoulder (LookToward).
+    // The result is always within 90 degrees of a_home, so TurnToward never swings him through his back.
+    inline float FaceFrom(float a_home, float a_toward)
+    {
+        constexpr float kPi = 3.14159265f;
+        float           off = std::remainder(a_toward - a_home, 2.0f * kPi);
+        if (off > kPi / 2) {
+            off = kPi - off;
+        } else if (off < -kPi / 2) {
+            off = -kPi - off;
+        }
+        float out = std::remainder(a_home + off, 2.0f * kPi);
+        return out < 0.0f ? out + 2.0f * kPi : out;
+    }
+
+    // Putting him back on his spot. His package holds him within 128 units of it, so after a push or a
+    // run (the horn) he can come back to stand among the crates or on the road, and a save keeps him
+    // wherever he was: idle off it, he's put back on the spot, facing his counter, once he's been off it
+    // a moment (at once after a load) and Kumpo isn't standing on it.
+    inline constexpr float kSpotSlack = 12.0f;   // units off his spot that still count as on it (a nudge)
+    inline constexpr float kSpotWait = 1.5f;     // seconds idle off it before he's put back
+    inline constexpr float kSpotClear = 60.0f;   // Kumpo this near the spot: not yet (he'd be put into him)
+
+    struct Spot
+    {
+        float off = 0.0f;     // seconds he's been idle off his spot
+        bool  loaded = false;  // just loaded: no wait, he's put back at the first idle moment
+
+        // A load: off his spot as the save had him, he's put back at the first idle moment.
+        void Load() { loaded = true; }
+
+        // a_delta seconds on: a_idle (not down, ragdolled, fighting or running), a_offBy units from his
+        // spot (flat), Kumpo a_kumpoToSpot units from it. True when he's to be put back now.
+        bool Tick(float a_delta, bool a_idle, float a_offBy, float a_kumpoToSpot)
+        {
+            if (a_offBy <= kSpotSlack) {
+                off = 0.0f;
+                loaded = false;
+                return false;
+            }
+            if (!a_idle) {
+                off = 0.0f;  // the wait starts over once he's idle (a load still needs none)
+                return false;
+            }
+            off += (std::max)(0.0f, a_delta);
+            if ((off < kSpotWait && !loaded) || a_kumpoToSpot < kSpotClear) {
+                return false;
+            }
+            off = 0.0f;
+            loaded = false;
+            return true;
+        }
+    };
+
     // The heading from Teimo toward something a_dx, a_dy units away (Skyrim space).
     inline float HeadingTo(float a_dx, float a_dy)
     {
