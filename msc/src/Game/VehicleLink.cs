@@ -771,15 +771,19 @@ namespace PerkeleRim.Game
         const float VehicleMass = 80f;
         const float BlockRadius = 0.5f;
 
-        // The name of what's in the way, null when nothing is.
-        string Blocked(Vector3 ground, Quaternion yaw)
+        // The name of what's in the way, null when nothing is. sloped: each sphere stands over the ground under it, not
+        // over ground's height (the highest under the footprint): down a 15 degree slope the Gifu's lower end is 1.2 m
+        // lower, and spheres that high would miss a car there.
+        string Blocked(Vector3 ground, Quaternion yaw, bool sloped = false)
         {
             var along = ParkSpot.Along(ParkHalfSize.y, BlockRadius);
             for (int i = -1; i <= 1; i += 2)
                 foreach (var z in along)
                 {
-                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, z);
-                    foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
+                    var at = ground + yaw * new Vector3(i * (ParkHalfSize.x - BlockRadius), 0f, z);
+                    var under = sloped ? findGround(at) : null;
+                    if (under.HasValue) at.y = under.Value.y;
+                    foreach (var c in Physics.OverlapSphere(at + Vector3.up * 0.85f, BlockRadius))
                     {
                         if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
                         if (c.transform.parent != null && c.transform.parent.name == IslandName) return c.name;
@@ -1669,13 +1673,14 @@ namespace PerkeleRim.Game
             return ClearSpot.Flat(low, high);
         }
 
-        // noRoom: every spot with ground under it had something on it.
+        // noRoom: every spot had something on it or was too uneven, and all had their ground (a spot whose ground hasn't
+        // arrived yet, after a load or at the island's edge, may still be a fine one: the vehicle is held there till it has).
         Vector3? FlatSpot(Vector3 feet, Quaternion yaw, out bool noRoom)
         {
             noRoom = false;
             var parkOffset = Offset;
             var offsets = ParkSpot.Offsets(new Vec3(parkOffset.x, parkOffset.y, parkOffset.z), ParkHalfSize.x, ParkHalfSize.y);
-            int blocked = 0, uneven = 0;
+            int blocked = 0, uneven = 0, missing = 0;
             Vector3? sloped = null;  // the first clear spot on a plain slope: where it goes when no flat one is clear
             Vector3 slopedOffset = Vector3.zero;
             foreach (var o in offsets)
@@ -1692,6 +1697,7 @@ namespace PerkeleRim.Game
                     // Not over a step or a steep bank: set down over its top it rolls off (the Gifu by the garage's
                     // stone foundation came to rest on its side).
                     var grounds = Grounds(center, yaw);
+                    if (grounds.Exists(g => !g.HasValue)) { missing++; continue; }
                     var why = ParkSpot.SettlesOn(grounds, ParkHalfSize.x, ParkHalfSize.y);
                     if (why != null)
                     {
@@ -1704,7 +1710,7 @@ namespace PerkeleRim.Game
                 var ground = top.Value;
                 // Not on another vehicle nor into a wall: the Gifu called in the garage was set down
                 // half inside the van, and both were thrown (findGround sees the island only).
-                var blocker = InIsland(ground + Vector3.up * clearance, yaw) ? "a wall or rock" : Blocked(ground, yaw);
+                var blocker = InIsland(ground + Vector3.up * clearance, yaw) ? "a wall or rock" : Blocked(ground, yaw, !flat);
                 if (blocker != null)
                 {
                     if (blocked++ < 3) log($"vehicle: {blocker} in the way where the {driverName} would park at offset {offset}, trying further");
@@ -1721,11 +1727,11 @@ namespace PerkeleRim.Game
             }
             if (sloped.HasValue)
             {
-                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven), setting it down over the highest ground under it at offset {slopedOffset}");
+                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven, {missing} without ground yet), setting it down over the highest ground under it at offset {slopedOffset}");
                 return sloped;
             }
-            noRoom = blocked + uneven > 0;
-            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
+            noRoom = missing == 0 && blocked + uneven > 0;
+            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven, {missing} without ground yet){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
             return null;
         }
 
