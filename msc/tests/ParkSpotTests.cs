@@ -81,6 +81,32 @@ namespace PerkeleRim.Tests
             Assert.That(ParkSpot.Highest(new float?[] { null, null }), Is.Null);
         }
 
+        static float?[] GroundsOf(System.Func<float, float, float?> height) =>
+            ParkSpot.Grid(GifuHalfWidth, GifuHalfLength).Select(p => height(p.Key, p.Value)).ToArray();
+
+        [Test]
+        public void StandsOnAPlainSlope()
+        {
+            float tan7 = (float)System.Math.Tan(7 * System.Math.PI / 180);
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => 100f + z * tan7), GifuHalfWidth, GifuHalfLength), Is.Null);
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => 100f + x * tan7 + z * 0.1f), GifuHalfWidth, GifuHalfLength), Is.Null);
+            // bumpy grass: a few centimeters off the plane
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => 100f + 0.1f * (float)System.Math.Sin(3 * x + 2 * z)), GifuHalfWidth, GifuHalfLength), Is.Null);
+        }
+
+        [Test]
+        public void NotOverAStepNorASteepBank()
+        {
+            // the garage's stone foundation under one side: 1.5 m up from x 0
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => x > 0f ? 101.5f : 100f), GifuHalfWidth, GifuHalfLength), Does.StartWith("a step"));
+            // across one end
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => z > 2f ? 101f : 100f), GifuHalfWidth, GifuHalfLength), Does.StartWith("a step"));
+            float tan20 = (float)System.Math.Tan(20 * System.Math.PI / 180);
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => 100f + x * tan20), GifuHalfWidth, GifuHalfLength), Does.StartWith("too steep across"));
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => 100f + z * tan20), GifuHalfWidth, GifuHalfLength), Does.StartWith("too steep along"));
+            Assert.That(ParkSpot.SettlesOn(GroundsOf((x, z) => z > 4f ? (float?)null : 100f), GifuHalfWidth, GifuHalfLength), Is.Not.Null);
+        }
+
         [Test]
         public void LooksAlongTheWholeLengthNoMoreThanASphereApart()
         {

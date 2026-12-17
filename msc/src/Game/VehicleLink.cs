@@ -1593,8 +1593,8 @@ namespace PerkeleRim.Game
             noRoom = false;
             var parkOffset = Offset;
             var offsets = ParkSpot.Offsets(new Vec3(parkOffset.x, parkOffset.y, parkOffset.z), ParkHalfSize.x, ParkHalfSize.y);
-            int blocked = 0;
-            Vector3? sloped = null;  // the first clear spot, flat or not: where it goes when no flat one is clear
+            int blocked = 0, uneven = 0;
+            Vector3? sloped = null;  // the first clear spot on a plain slope: where it goes when no flat one is clear
             Vector3 slopedOffset = Vector3.zero;
             foreach (var o in offsets)
             {
@@ -1603,7 +1603,21 @@ namespace PerkeleRim.Game
                 float high;
                 bool flat = FlatGround(center, yaw, out high);
                 if (!flat && sloped.HasValue) continue;
-                var top = flat ? new Vector3(center.x, high, center.z) : HighestGround(center, yaw);
+                Vector3? top;
+                if (flat) top = new Vector3(center.x, high, center.z);
+                else
+                {
+                    // Not over a step or a steep bank: set down over its top it rolls off (the Gifu by the garage's
+                    // stone foundation came to rest on its side).
+                    var grounds = Grounds(center, yaw);
+                    var why = ParkSpot.SettlesOn(grounds, ParkHalfSize.x, ParkHalfSize.y);
+                    if (why != null)
+                    {
+                        if (uneven++ < 3) log($"vehicle: {why} where the {driverName} would park at offset {offset}, trying further");
+                        continue;
+                    }
+                    top = HighestGround(center, grounds);
+                }
                 if (!top.HasValue) continue;
                 var ground = top.Value;
                 // Not on another vehicle nor into a wall: the Gifu called in the garage was set down
@@ -1625,27 +1639,34 @@ namespace PerkeleRim.Game
             }
             if (sloped.HasValue)
             {
-                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way), setting it down over the highest ground under it at offset {slopedOffset}");
+                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven), setting it down over the highest ground under it at offset {slopedOffset}");
                 return sloped;
             }
-            noRoom = blocked > 0;
-            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
+            noRoom = blocked + uneven > 0;
+            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
             return null;
         }
 
         // The highest ground under the footprint parked at center (3 points across by 5 along), so no
         // end of it starts inside a slope; null when none has arrived.
-        Vector3? HighestGround(Vector3 center, Quaternion yaw)
+        Vector3? HighestGround(Vector3 center, Quaternion yaw) => HighestGround(center, Grounds(center, yaw));
+
+        Vector3? HighestGround(Vector3 center, List<float?> grounds)
         {
-            var grounds = new List<float?>();
-            for (int i = -1; i <= 1; i++)
-                for (int j = -2; j <= 2; j++)
-                {
-                    var g = findGround(center + yaw * new Vector3(i * ParkHalfSize.x, 0f, j * ParkHalfSize.y / 2f));
-                    grounds.Add(g.HasValue ? g.Value.y : (float?)null);
-                }
             var top = ParkSpot.Highest(grounds);
             return top.HasValue ? new Vector3(center.x, top.Value, center.z) : (Vector3?)null;
+        }
+
+        // The ground's height under ParkSpot.Grid's points over the footprint, null where there is none.
+        List<float?> Grounds(Vector3 center, Quaternion yaw)
+        {
+            var grounds = new List<float?>();
+            foreach (var p in ParkSpot.Grid(ParkHalfSize.x, ParkHalfSize.y))
+            {
+                var g = findGround(center + yaw * new Vector3(p.Key, 0f, p.Value));
+                grounds.Add(g.HasValue ? g.Value.y : (float?)null);
+            }
+            return grounds;
         }
 
         // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a
