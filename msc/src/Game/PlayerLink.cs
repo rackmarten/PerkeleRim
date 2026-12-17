@@ -328,7 +328,8 @@ namespace PerkeleRim.Game
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
         // "satsuma tip [degrees]" rolls it onto its side (90) or roof (180) to fall where it stands (for the call's test),
-        // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
+        // "satsuma take <part>, <part>; <part>" puts only those loose parts on the loose engine block, a group at a time (SatsumaParts.Take),
+        // "satsuma hang" hangs that block from the hoist's hook as MSC's Hook leaves it, "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
         // "satsuma repair" repairs it as Fleetari's shop does (RepairSatsuma; "satsuma repair check" only logs the dented
@@ -383,6 +384,8 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what.StartsWith("halfmount ")) { satsumaParts.HalfMount(what.Substring(10)); return; }
+            if (what == "hang") { satsumaParts.Hang(satsuma.Car); return; }
+            if (what.StartsWith("take ")) { StartCoroutine(satsumaParts.Take(what.Substring(5).Split(';'))); return; }
             switch (what)
             {
                 case "here":

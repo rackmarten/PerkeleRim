@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The bolts of the parts you fit onto a loose engine block (the main bearings, the pistons) now turn in as you tighten them: they stayed sticking up out of the block as they were first seen, and the middle bearing's stood turned in the air, while only the bolt under the spanner moved.
+- Build the Satsuma now sees the places and the bolts of an engine block hanging on the engine hoist's hook (the crankshaft, bearings and pistons already on it) as it does those of one lying on the floor, so its pistons get bolted and the engine is built up in the usual order.
+
 ## [0.3.0] - 2026-12-17
 
 Teimo and the Satsuma garage.

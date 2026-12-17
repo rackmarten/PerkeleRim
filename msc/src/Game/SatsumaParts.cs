@@ -597,6 +597,61 @@ namespace PerkeleRim.Game
             return Building(AssembleSteps(triggers));
         }
 
+        // Spike command "satsuma take <part>, <part>; <part> ...": only those loose parts (by name: "crankshaft(Clone)",
+        // "main bearing1(Clone)"), each onto its place, a group at a time (the groups split by ";"): a loose engine block
+        // built up part by part, as a player does on the floor before its build (the block stays loose: nothing lifts it
+        // in). The parts of a group on a loose block are bolted before the next group goes on, as a player does with the
+        // wrench (the pistons want the crankshaft's bearings bolted); the last group stays as it went on.
+        public IEnumerator Take(string[] groups)
+        {
+            probing = false;
+            return Building(UnderHold(TakeSteps(groups)));
+        }
+
+        // Spike command "satsuma hang": the loose engine block hung on the hoist's hook (held still, under the hook as MSC's Hook
+        // parents it), for the build with the engine built up on the hoist (HungBlock).
+        public void Hang(Transform satsumaCar)
+        {
+            var items = GameObject.Find("ITEMS");
+            var hoist = items != null ? items.transform.Find(HoistItem) : null;
+            Transform hook = null;
+            if (hoist != null) foreach (var t in hoist.GetComponentsInChildren<Transform>(true)) if (t.name == "Hoist") hook = t;
+            Transform block = null;
+            foreach (var body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
+                if (body.name == EngineBlock && body.CompareTag("PART") && (satsumaCar == null || !body.transform.IsChildOf(satsumaCar))) block = body.transform;
+            if (hook == null || block == null) { log($"satsuma: hang: no {(hook == null ? "hoist hook" : "loose block")}"); return; }
+            block.GetComponent<Rigidbody>().isKinematic = true;
+            block.SetParent(hook, true);
+            log($"satsuma: hang: {block.name} hangs on {hook.name}");
+        }
+
+        IEnumerator TakeSteps(string[] groups)
+        {
+            var carparts = GameObject.Find("CARPARTS");
+            var own = GarageMover.PlayersOwn();
+            for (int g = 0; g < groups.Length && car != null; g++)
+            {
+                var take = new Dictionary<string, int>();
+                var loose = LooseParts();
+                foreach (var n in groups[g].Split(','))
+                {
+                    var name = n.Trim();
+                    if (name.Length == 0) continue;
+                    foreach (var known in loose.Keys)  // the spike line comes in lower case
+                        if (string.Equals(known, name, StringComparison.OrdinalIgnoreCase)) { name = known; break; }
+                    int have;
+                    take.TryGetValue(name, out have);
+                    take[name] = have + 1;
+                }
+                var steps = AssembleAllSteps(false, false, take);
+                while (steps.MoveNext()) yield return steps.Current;
+                if (g == groups.Length - 1) break;
+                var counts = new int[2];
+                foreach (var step in Turn(Bolts(carparts, p => false, b => b.name == EngineBlock && own(b.position)), "TIGHTEN", counts)) yield return step;
+                log($"satsuma: take: group {g + 1} on, {counts[0]} bolts of the block's parts turned in");
+            }
+        }
+
         // The parts MSC has hung on the car on a joint of their own (the doors, the bumpers, the muffler), for a Skyrim
         // save's snapshot (SaveSync): their bolts all the way in or not.
         public List<Snapshot.Hung> Hung()
@@ -1643,7 +1698,29 @@ namespace PerkeleRim.Game
             if (carparts != null)
                 foreach (var f in carparts.GetComponentsInChildren<PlayMakerFSM>())
                     if (f.FsmName == "Assembly" && (anyPlace || !SatsumaModel.NotStock(f.name)) && near(f.transform.position)) fsms.Add(f);
+            var hung = HungBlock();
+            if (hung != null)
+                foreach (var f in hung.GetComponentsInChildren<PlayMakerFSM>())
+                    if (f.FsmName == "Assembly" && (anyPlace || !SatsumaModel.NotStock(f.name)) && near(f.transform.position)) fsms.Add(f);
             return fsms;
+        }
+
+        const string HoistItem = "motor hoist(itemx)";
+
+        // The engine block while it hangs on the hoist's hook: MSC's Hook parents it to the hoist (ITEMS/motor hoist(itemx)/Hoist),
+        // not below CARPARTS with the loose parts. A player builds the engine up there as well as on the floor, and without
+        // it the build saw none of the block's own places (the oil pan, the engine plate, the cylinder head, the flywheel's
+        // below its crankshaft) and none of its parts' bolts until the block was in the car, so the first pass put the parts
+        // that hang on loose ones (the inspection cover onto the loose gearbox) before the places that hold them back were
+        // in sight, and the pistons stayed unbolted under the oil pan.
+        static Transform HungBlock()
+        {
+            var items = GameObject.Find("ITEMS");
+            var hoist = items != null ? items.transform.Find(HoistItem) : null;
+            if (hoist == null) return null;
+            foreach (var t in hoist.GetComponentsInChildren<Transform>())
+                if (t.name == EngineBlock && t.CompareTag("PART") && t.gameObject.activeInHierarchy) return t;
+            return null;
         }
 
         // The bolts of the fitted parts (their Screw FSMs, active ones: a loose part's bolts are hidden): every one on
@@ -1673,6 +1750,8 @@ namespace PerkeleRim.Game
                     foreach (Transform loose in group)
                         if (loose.gameObject.activeInHierarchy && (near(loose.position) || (also != null && also(loose))))
                             AddBolts(loose, loose, bolts);
+            var hung = HungBlock();  // the block on the hoist's hook: its parts' bolts as a block lying loose has them
+            if (hung != null && (near(hung.position) || (also != null && also(hung)))) AddBolts(hung, hung, bolts);
             return bolts;
         }
 
