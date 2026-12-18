@@ -15,8 +15,7 @@ namespace PerkeleRim.Game
     // deeper than that.
     public unsafe class ItemLink
     {
-        const float Radius = 15f;         // meters from the player's feet to pick an item up
-        const float KeepRadius = 50f;     // and to let it go again: a thrown bottle flies 35 m, the island reaches 58 m
+        const float KeepRadius = ItemReach.Bay;  // meters from the player's feet to let an item go: a thrown bottle flies 35 m, the island reaches 58 m
         const float ScanEvery = 0.5f;     // seconds between looking for new items
         const float HoldMax = 10f;        // seconds a carried item waits for its ground at most
         const float LooseMassMax = 30f;   // kg: heavier loose rigidbodies aren't items
@@ -38,7 +37,7 @@ namespace PerkeleRim.Game
         readonly List<Rigidbody> holding = new List<Rigidbody>();  // carried items waiting for their ground
         float holdUntil;
         readonly List<Transform> items = new List<Transform>();  // item roots
-        readonly List<Entry> entries = new List<Entry>();         // items and their pieces, closest first
+        readonly List<Entry> entries = new List<Entry>();         // items and their pieces, in ItemReach.Compare's order
         float nextScan;
         int lastCount = -1, lastShown = -1;
         Entry focus;           // the bolt MSC's tools are on (BoltFocus), sent last while there is one
@@ -81,6 +80,7 @@ namespace PerkeleRim.Game
             foreach (var e in entries)
             {
                 if (e.Transform == null) continue;  // destroyed since the scan (a bottle drunk)
+                if (bolt != null && e.Transform == bolt) continue;  // a bolt of this item with the wrench on it: drawn lit below
                 if (n >= Wire.ItemCapacity - 1 && bolt != null) break;  // room for the bolt
                 state.Set(n++, Pose(e, player));
             }
@@ -301,16 +301,35 @@ namespace PerkeleRim.Game
             float keep = KeepRadius * KeepRadius;
             items.RemoveAll(t => t == null || (t.position - feet).sqrMagnitude > keep || OnVehicle(t, player));
             var known = new HashSet<Transform>(items);
-            float radius = Radius * Radius;
+            int far = 0, held = 0;  // bay pieces picked up from beyond the usual reach, and held kinematic by the keeper
             foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType(typeof(Rigidbody)))
             {
                 var t = body.transform;
-                if (known.Contains(t) || !body.gameObject.activeInHierarchy || (t.position - feet).sqrMagnitude > radius) continue;
-                if (!IsItem(body, player)) continue;
+                if (known.Contains(t) || !body.gameObject.activeInHierarchy) continue;
+                float away = (t.position - feet).sqrMagnitude;
+                if (!ItemReach.Reaches(true, away)) continue;
+                bool near = ItemReach.Reaches(false, away);
+                // The bay's loose parts and tools lie in a hall wider than the usual reach: every shelf is stocked from
+                // wherever Kumpo stands in it. Held kinematic by the keeper until their surface is there, they lie on
+                // their shelves still.
+                bool bay = IsBayPiece(body, player);
+                if (!near && !bay) continue;
+                if (!bay && !IsItem(body, player)) continue;
+                if (bay && !near) far++;
+                if (bay && body.isKinematic) held++;
                 items.Add(t);
                 known.Add(t);
             }
-            items.Sort((a, b) => (a.position - feet).sqrMagnitude.CompareTo((b.position - feet).sqrMagnitude));
+            if (far > 0 || held > 0) log($"items: {far} bay parts and tools picked up from beyond {ItemReach.Near:0} m, {held} held in place by the keeper");
+            // What is near Kumpo first, then the bay's far parts and tools (ItemReach.Compare): ItemState holds Wire.ItemCapacity
+            // entries and the hall's parts (with their pieces) take most of them, so the far shelves mustn't be what falls off the end.
+            var bayItems = new HashSet<Transform>();
+            foreach (var item in items)
+            {
+                var body = item.GetComponent<Rigidbody>();
+                if (body != null && IsBayPiece(body, player)) bayItems.Add(item);
+            }
+            items.Sort((a, b) => ItemReach.Compare(bayItems.Contains(a), (a.position - feet).sqrMagnitude, bayItems.Contains(b), (b.position - feet).sqrMagnitude));
 
             entries.Clear();
             int shown = 0;
@@ -338,13 +357,24 @@ namespace PerkeleRim.Game
                     }
                     continue;
                 }
+                // The bolts of parts fitted onto this item (the bearings and pistons on a loose engine block): each a piece
+                // of its own, posed live, and left out of the models they sit in. A model has them as they were when it
+                // was read, unscrewed, and nothing turns them in again, so a bolt tightened with the wrench stayed
+                // sticking out of the block.
+                var bolts = new HashSet<Transform>(BoltMeshes(item, known));
                 Add(item, t => t == root);
                 foreach (Transform child in item)
                 {
                     if (entries.Count >= Wire.ItemCapacity) break;
                     if (known.Contains(child) || child.GetComponentInChildren<MeshRenderer>() == null) continue;
                     var piece = child;
-                    Add(child, t => t.IsChildOf(piece) && !InsideItem(t, piece, known));
+                    Add(child, t => t.IsChildOf(piece) && !InsideItem(t, piece, known) && !bolts.Contains(t));
+                }
+                foreach (var mesh in bolts)
+                {
+                    if (entries.Count >= Wire.ItemCapacity) break;
+                    var only = mesh;
+                    Add(mesh, t => t == only);
                 }
             }
             if (entries.Count != lastCount || shown != lastShown)
@@ -352,8 +382,24 @@ namespace PerkeleRim.Game
                 lastCount = entries.Count;
                 lastShown = shown;
                 log($"items: {entries.Count} entries from {items.Count} items near the player" +
-                    (shown < items.Count ? $", the farthest {items.Count - shown} left out: ItemState holds {Wire.ItemCapacity} entries" : ""));
+                    (shown < items.Count ? $", the last {items.Count - shown} left out: ItemState holds {Wire.ItemCapacity} entries" : ""));
             }
+        }
+
+        // The meshes of an item's bolts that show: the active ones of the Screw FSMs MSC turns in and out by moving their
+        // mesh (`<part>/Bolts/BoltPM`, its own mesh or the ones right below it), not those of another item nested in it.
+        // None for an item with no part fitted on it: a loose part's own bolts are hidden.
+        static List<Transform> BoltMeshes(Transform item, HashSet<Transform> known)
+        {
+            var meshes = new List<Transform>();
+            foreach (var f in item.GetComponentsInChildren<PlayMakerFSM>())
+            {
+                if (!SatsumaModel.IsBoltScrew(f.FsmName, f.name) || InsideItem(f.transform, item, known)) continue;
+                if (f.GetComponent<MeshRenderer>() != null) { meshes.Add(f.transform); continue; }
+                foreach (Transform below in f.transform)
+                    if (below.gameObject.activeInHierarchy && below.GetComponent<MeshRenderer>() != null) meshes.Add(below);
+            }
+            return meshes;
         }
 
         void Add(Transform t, Predicate<Transform> include)
@@ -369,6 +415,14 @@ namespace PerkeleRim.Game
                 Model = models.IdFor(t, include),
                 Renderers = renderers.ToArray(),
             });
+        }
+
+        // A Satsuma part lying loose or one of the bay's tools (GarageMover): not one in Kumpo's hands (MSC moves that).
+        static bool IsBayPiece(Rigidbody body, Transform player)
+        {
+            var t = body.transform;
+            if (t.IsChildOf(player)) return false;
+            return GarageMover.IsBayTool(t) || GarageMover.IsLoosePart(body);
         }
 
         static bool IsItem(Rigidbody body, Transform player)

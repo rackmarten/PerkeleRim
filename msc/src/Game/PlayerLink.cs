@@ -328,7 +328,8 @@ namespace PerkeleRim.Game
         // lines; "satsuma full noengine": its engine built on its block but left loose, for the hoist), "satsuma bare"
         // takes them off, "satsuma ready" builds it whole and makes it run as far as MSC allows (SatsumaReady),
         // "satsuma tip [degrees]" rolls it onto its side (90) or roof (180) to fall where it stands (for the call's test),
-        // "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
+        // "satsuma take <part>, <part>; <part>" puts only those loose parts on the loose engine block, a group at a time (SatsumaParts.Take),
+        // "satsuma hang" hangs that block from the hoist's hook as MSC's Hook leaves it, "satsuma remove <words>" takes the parts named like that off, "satsuma halfmount <words>" leaves them half
         // mounted as a handover did in the playtest (SatsumaParts.HalfMount, for testing the recovery), "satsuma fuel <litres>" sets its tank's level as
         // the fuel the money didn't cover is taken back (VehicleLink.SetFuel) and "satsuma tank" logs the tank's floats.
         // "satsuma repair" repairs it as Fleetari's shop does (RepairSatsuma; "satsuma repair check" only logs the dented
@@ -383,6 +384,8 @@ namespace PerkeleRim.Game
                 return;
             }
             if (what.StartsWith("halfmount ")) { satsumaParts.HalfMount(what.Substring(10)); return; }
+            if (what == "hang") { satsumaParts.Hang(satsuma.Car); return; }
+            if (what.StartsWith("take ")) { StartCoroutine(satsumaParts.Take(what.Substring(5).Split(';'))); return; }
             switch (what)
             {
                 case "here":
@@ -639,6 +642,20 @@ namespace PerkeleRim.Game
             return fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
         }
 
+        // The Workshop's call of the van, the moped, the Kekmet or the Gifu, on foot (FuelLink.Call): refused with a line
+        // when no spot around Kumpo is clear of other vehicles and the island's statics (VehicleLink.NoRoom).
+        bool CallVehicle(VehicleLink v)
+        {
+            var feet = Feet();
+            var who = player;
+            return fuel.Call(v, player, feet, () =>
+            {
+                if (v.Summon(who, feet)) return true;
+                if (v.NoRoom) fuel.Flash($"No room for the {v.Name} here: move to open ground");
+                return false;
+            });
+        }
+
         // An entry of Skyrim's Workshop menu (WorkshopOrders): refused with a line, or done here, then answered
         // with WorkshopDone for Skyrim (the test kit waits on it). The calls are the old call keys' code.
         void OnWorkshop(byte[] payload, int size)
@@ -677,10 +694,10 @@ namespace PerkeleRim.Game
         {
             switch (action)
             {
-                case Wire.WorkshopCallVan: return fuel.Call(van, player, Feet());
-                case Wire.WorkshopCallMoped: return fuel.Call(moped, player, Feet());
-                case Wire.WorkshopCallKekmet: return fuel.Call(kekmet, player, Feet());
-                case Wire.WorkshopCallGifu: return fuel.Call(gifu, player, Feet());
+                case Wire.WorkshopCallVan: return CallVehicle(van);
+                case Wire.WorkshopCallMoped: return CallVehicle(moped);
+                case Wire.WorkshopCallKekmet: return CallVehicle(kekmet);
+                case Wire.WorkshopCallGifu: return CallVehicle(gifu);
                 case Wire.WorkshopCallSatsuma: return CallSatsuma();
                 case Wire.WorkshopFillNeeds: return FillNeeds();
                 case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
@@ -986,6 +1003,7 @@ namespace PerkeleRim.Game
             MotorBoost.NeedScale = Needs.UrineSpeed(urine);  // a full bladder slows Kumpo
             blackout.Update(link, owned, player != null);
             DeathGuard.Active = owned;
+            DeathGuard.Linked = link.IsUp;
             DeathGuard.Update();
             SendDamage(link);
             ConsumeWatch.Active = owned;
@@ -1165,6 +1183,8 @@ namespace PerkeleRim.Game
             }
             else if (type == MessageType.SkyrimMainMenu)
                 LinkHost.SelfSave?.OnSkyrimMainMenu();
+            else if (type == MessageType.SkyrimInGame)
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is in a game", true);
             else if (type == MessageType.PlayerWashed)
                 rest.OnWashed();
             else if (type == MessageType.TimePassed)

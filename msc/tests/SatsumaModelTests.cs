@@ -54,6 +54,18 @@ namespace PerkeleRim.Tests
         }
 
         [Test]
+        public void OnlyABoltsOwnScrewMovesABoltMeshOfALooseItem()
+        {
+            // The bolts of parts fitted onto a loose engine block are drawn as pieces of their own (ItemLink): the Screw FSM on a BoltPM.
+            Assert.That(SatsumaModel.IsBoltScrew("Screw", "BoltPM"));
+            Assert.That(SatsumaModel.IsBoltScrew("Screw", "bolt1"));
+            Assert.That(SatsumaModel.IsBoltScrew("Screw", "wheel bolt"), "a wheel's nut");
+            Assert.That(SatsumaModel.IsBoltScrew("Screw", "OpenCap"), Is.False, "a filler cap's thread turns, but isn't a bolt");
+            Assert.That(SatsumaModel.IsBoltScrew("BoltCheck", "BoltPM"), Is.False, "the part's own bolt counter moves nothing");
+            Assert.That(SatsumaModel.IsBoltScrew("Screw", null), Is.False);
+        }
+
+        [Test]
         public void AnObjectMovedInsideAPartIsToldFromOneThatStayed()
         {
             var at = new Vec3(0.1f, -0.2f, 0.3f);

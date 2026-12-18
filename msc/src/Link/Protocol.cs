@@ -275,6 +275,7 @@ namespace PerkeleRim.Protocol
         SkyrimMainMenu = 45,
         Workshop = 46,
         WorkshopDone = 47,
+        SkyrimInGame = 48,
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

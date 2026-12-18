@@ -77,7 +77,8 @@ namespace PerkeleRim.Spike
     //                        token = KeyCode name (W, LeftShift, Mouse0), axis "Mouse X=3",
     //                        or virtual button "button:Fire1"
     //
-    // If <MSC>/PerkeleRim_autoload.txt exists, "continue" runs by itself on the main menu.
+    // If <MSC>/PerkeleRim_autoload.txt exists, "continue" runs by itself on the main menu (not on the one MSC waits at after
+    // Skyrim quit to its own menu: SelfSave continues that when Skyrim is in a game again).
     public class SpikeHost : MonoBehaviour
     {
         // "spawn <product> [n]": shop products in front of the player (ItemSpawner).
@@ -405,6 +406,8 @@ namespace PerkeleRim.Spike
                 string hinge = "";
                 var h = j as HingeJoint;
                 if (h != null) hinge = $", angle {h.angle:0.0}, limits {(h.useLimits ? $"{h.limits.min:0}..{h.limits.max:0}" : "off")}, spring {(h.useSpring ? $"{h.spring.spring:0}/{h.spring.targetPosition:0}" : "off")}, motor {(h.useMotor ? $"{h.motor.targetVelocity:0}/{h.motor.force:0}" : "off")}";
+                var sp = j as SpringJoint;
+                if (sp != null) hinge = $", spring {sp.spring:G3} damper {sp.damper:G3} distance {sp.minDistance:G3}..{sp.maxDistance:G3}, anchor at {j.transform.TransformPoint(j.anchor)}, other end {(j.connectedBody != null ? j.connectedBody.transform.TransformPoint(j.connectedAnchor) : j.connectedAnchor)}";
                 SpikeLog.Write($"cmd: joints: {path} {j.GetType().Name} #{j.GetInstanceID()} break {j.breakForce:G3}/{j.breakTorque:G3} to {(j.connectedBody != null ? j.connectedBody.name : "the world")}{hinge}");
             }
             if (n == 0) SpikeLog.Write($"cmd: joints: none with '{text}' in its path");
@@ -1147,6 +1150,7 @@ namespace PerkeleRim.Spike
             if (menuSince < 0f && Application.loadedLevelName == "MainMenu") menuSince = now;
             string marker = Path.Combine(SpikeLog.GameDir, AutoloadMarker.FileName);
             if (!autoloadDone && menuSince >= 0f && now - menuSince > 2f && Application.loadedLevelName == "MainMenu"
+                && !(LinkHost.SelfSave != null && LinkHost.SelfSave.OwnsMenu)  // waiting for Skyrim after its quit to its menu
                 && File.Exists(marker))
             {
                 autoloadDone = true;
@@ -1433,7 +1437,7 @@ namespace PerkeleRim.Spike
                             foreach (var hit in Physics.RaycastAll(cam.ScreenPointToRay(Input.mousePosition), 3f))
                                 SpikeLog.Write($"cmd: hit {hit.collider.name} ({(hit.collider.transform.parent != null ? hit.collider.transform.parent.name : "")}) layer {hit.collider.gameObject.layer} at {hit.distance:0.00} m trigger {hit.collider.isTrigger}");
                         break;
-                    case "death":  // what a fatal crash sends; caught by DeathGuard while handed over
+                    case "death":  // what a fatal crash sends; caught by DeathGuard while the link is up
                         PlayMakerFSM.BroadcastEvent("DEATH");
                         break;
                     case "sink":  // "sink 3" pushes the player 3 m down, through the ground (PlayerLink catches the fall)

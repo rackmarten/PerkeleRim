@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Writes a release's SHA256SUMS.txt (the zip and every file in it) next to the zip, and its release
-    notes: the version's CHANGELOG.md section, then how to check the download: the zip's SHA-256,
+    notes: the version's CHANGELOG.md section (a patch release's also carries the earlier releases of
+    its minor version, so the latest release's page shows all of it), then how to check the download: the zip's SHA-256,
     what the release workflow checked (-Checked, scripts/release-check.ps1) and the VirusTotal
     report (scripts/virustotal.ps1's JSON). The release workflow (.github/workflows/release.yml)
     runs it; -Changelog points it at the tag's CHANGELOG.md. With -DevCommit, the notes of the rolling
@@ -51,8 +52,22 @@ try {
 # The version's section of CHANGELOG.md (a dev build's: [Unreleased]), without its heading.
 $heading, $ref = if ($DevCommit) { 'Unreleased', $DevCommit } else { $version, "v$version" }
 $text = Get-Content -Raw -LiteralPath $Changelog
-$pattern = '(?ms)^## \[' + [regex]::Escape($heading) + '\][^\n]*\n(.*?)(?=^## \[|\z)'
-$section = if ($text -match $pattern) { $Matches[1].Trim() } else { "See [CHANGELOG.md](https://github.com/$repo/blob/$ref/CHANGELOG.md)." }
+function Get-Section([string] $name) {
+    $pattern = '(?ms)^## \[' + [regex]::Escape($name) + '\][^\n]*\n(.*?)(?=^## \[|\z)'
+    if ($text -match $pattern) { $Matches[1].Trim() }
+}
+$section = Get-Section $heading
+if (-not $section) { $section = "See [CHANGELOG.md](https://github.com/$repo/blob/$ref/CHANGELOG.md)." }
+# A patch release (1.2.3) also carries the earlier releases of its minor version (1.2.2 down to 1.2.0), newest first:
+# links point at the latest release, so its page has to show everything new in the minor version, pictures included.
+if (-not $DevCommit -and $version -match '^(\d+)\.(\d+)\.(\d+)$') {
+    $minor = "$($Matches[1]).$($Matches[2])"
+    for ($patch = [int] $Matches[3] - 1; $patch -ge 0; $patch--) {
+        $older = "$minor.$patch"
+        $body = Get-Section $older
+        if ($body) { $section += "`n`n## Also new in $older`n`n$body" }
+    }
+}
 # The changelog's links are relative to the repository's root, which a release page doesn't resolve (they 404): point them at the tag.
 # Pictures need the raw file (a blob link shows GitHub's page, not the image); other links get the blob page.
 $section = $section -replace '!\[([^\]]*)\]\((?!https?://)([^)\s]+)(\s+"[^"]*")?\)', "![`$1](https://github.com/$repo/raw/$ref/`$2`$3)"

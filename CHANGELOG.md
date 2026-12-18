@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+### Fixed
+
+- The bolts of the parts you fit onto a loose engine block (the main bearings, the pistons) now turn in as you tighten them: they stayed sticking up out of the block as they were first seen, and the middle bearing's stood turned in the air, while only the bolt under the spanner moved.
+- Build the Satsuma now sees the places and the bolts of an engine block hanging on the engine hoist's hook (the crankshaft, bearings and pistons already on it) as it does those of one lying on the floor, so its pistons get bolted and the engine is built up in the usual order.
+- Satsuma parts missing from the garage's shelves after loading a save. Skyrim drew only the parts within 15 m of Kumpo, and none of the ones My Summer Car was still holding in place until the shelf's floor was there, so the far shelves of the hall stood empty (while My Summer Car had every part on its slot) until you walked up to them or called the parts back. The bay's parts and tools are now drawn wherever Kumpo stands within 50 m, and come first when the link runs out of room for items.
+- A vehicle called onto a slope (the Gifu above all, being the longest) no longer lands with its ends in the hill and flips over: it looks further around Kumpo for level ground, and with none it's set down above the highest ground under it.
+- A vehicle called in the garage, or anywhere another vehicle stands, no longer lands inside it, a wall or over a step, throwing both away. With no room around you the call is refused and says so.
+- The Gifu no longer flies off kilometres or rolls over when it's called: its parking brake now takes hold where it comes to rest, not at its old spot. The Kekmet's parking brake holds where the tractor was called or towed to, too.
+- Getting into the Gifu no longer throws Kumpo into the air to fall to his death.
+- Loading a save after dying no longer leaves the view stuck falling in the sky: My Summer Car's own death can't start any more while Skyrim has Kumpo either.
+- Quitting Skyrim to its main menu and starting a new game now brings My Summer Car back into its game. It used to stay at its own main menu, because a new game never sent the signal it waits for (loading a save did).
+
 ## [0.3.0] - 2026-12-17
 
 Teimo and the Satsuma garage.
@@ -304,7 +318,8 @@ First public release.
 - The Kekmet no longer hops on the road like a solid block: MSC's tractor has 5 cm of travel on a 75000 N/m spring and sat on its bump stop under its own weight; it now has 30 cm of travel, a softer spring and matching damping. A bounce on its wheels counts half as a crash, so a fast run down a hill doesn't hurt.
 - The moped is easier to ride: it balances only near the lean its turn asks for (none at a crawl, at most 23 degrees) and falls over for real past 30 degrees instead of sliding along the ground trying to stand up (no air assist for a bike lying down either), has more travel and 1.2x to 1.3x grip, and small bumps no longer play MSC's crash sound or stall the engine (only an impact over 9 m/s does).
 
-[Unreleased]: https://github.com/rackmarten/PerkeleRim/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rackmarten/PerkeleRim/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/rackmarten/PerkeleRim/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/rackmarten/PerkeleRim/compare/v0.2.0...v0.2.1

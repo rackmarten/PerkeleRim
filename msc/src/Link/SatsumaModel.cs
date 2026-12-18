@@ -143,6 +143,10 @@ namespace PerkeleRim
         // Whether a Screw FSM's object is a bolt (BoltPM, a wheel's nut), not a filler cap's thread (OpenCap).
         public static bool IsBolt(string name) => name != null && name.IndexOf("bolt", System.StringComparison.OrdinalIgnoreCase) >= 0;
 
+        // Whether an FSM on an object named so is a bolt's own Screw: the one that moves the bolt's mesh in and out (a wheel's
+        // nut too), not a filler cap's thread (OpenCap).
+        public static bool IsBoltScrew(string fsmName, string objectName) => fsmName == "Screw" && IsBolt(objectName);
+
         // Whether a Screw FSM's object is turned in like a bolt when a car is built: a bolt, a spark plug or the oil
         // filter (their Screw takes MSC's TIGHTEN the same way). A plug left at 0 misfires half the time (MSC's
         // Cylinders: a plug's Tightness under 8), and the built engine, on two cylinders, stalled pulling away.
