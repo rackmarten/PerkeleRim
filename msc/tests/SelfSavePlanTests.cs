@@ -283,6 +283,54 @@ namespace PerkeleRim.Tests
             Assert.That(p.Then, Is.EqualTo(After.None));
         }
 
+        // A new Skyrim game after quitting to its main menu: its LoadReset came before MSC's new link was up (lost), the
+        // Helgen cart and its skip take about 80 s, and nothing else comes until MSC has the player. Skyrim's SkyrimInGame
+        // (every 2 s while MSC isn't in its game) is what continues it, however late.
+        [Test]
+        public void ANewGameLongAfterTheMenuLoadStillContinues()
+        {
+            var p = Plan();
+            p.Ask(After.Menu, 0f);
+            Tick(p, 0f);
+            Assert.That(p.Leaving(9f, 1234, out var carry), Is.EqualTo(SelfSavePlan.Leave.Carry));
+            Assert.That(carry.Continue, Is.False);  // no load seen: the new game's LoadReset went by while MSC had no link
+
+            var next = Plan();
+            Assert.That(next.Arrive(carry, 15f, "MainMenu"), Is.True);
+            for (float t = 15f; t < 95f; t += 1f)
+                Assert.That(next.Tick(t, "MainMenu", false, 0, true, Running), Is.EqualTo(Step.None), "waits at its menu at " + t);
+            Assert.That(next.AtMenuFromSave, Is.True);
+            Assert.That(next.ContinueWanted, Is.False);
+
+            next.InGame("Skyrim is in a game", true);  // the repeated SkyrimInGame
+            Assert.That(next.ContinueWanted, Is.True);
+            Assert.That(next.Tick(95f, "MainMenu", false, 0, true, Running), Is.EqualTo(Step.Continue));
+            next.InGame("Skyrim is in a game", true);  // the next ones before MSC's game is up change nothing
+            Assert.That(lines, Has.Exactly(1).Contains("MSC continues its game"));
+            next.Continued(true, 95f);
+            Assert.That(next.AtMenuFromSave, Is.False);
+            next.InGame("Skyrim is in a game", true);  // and once it continued, they are ignored
+            Assert.That(next.ContinueWanted, Is.False);
+        }
+
+        [Test]
+        public void SkyrimInAGameDuringTheSaveContinuesItAtTheMenu()
+        {
+            var p = Plan();
+            p.Ask(After.Menu, 0f);
+            Tick(p, 0f);
+            p.InGame("Skyrim is in a game", true);  // a new game started while MSC still saves
+            Assert.That(p.ContinueWanted, Is.True);
+        }
+
+        [Test]
+        public void SkyrimInAGameAloneContinuesNothing()
+        {
+            var p = Plan();
+            p.InGame("Skyrim is in a game", true);  // MSC never saved: it isn't at its menu from a save
+            Assert.That(p.ContinueWanted, Is.False);
+        }
+
         [Test]
         public void LeavingWithoutAnySaveCarriesNothing()
         {

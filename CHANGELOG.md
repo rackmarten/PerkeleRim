@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Quitting Skyrim to its main menu and starting a new game now brings My Summer Car back into its game. It used to stay at its own main menu, because a new game never sent the signal it waits for (loading a save did).
+
 ## [0.3.0] - 2026-12-17
 
 Teimo and the Satsuma garage.

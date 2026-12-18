@@ -1270,6 +1270,24 @@ namespace PerkeleRim::TestKit
                     };
                 });
 
+            SkseTestKit::AddTask("pr.newgame", "",
+                "Starts a new Skyrim game from the open main menu, as its New button does (after pr.mainmenu: MSC, waiting at its own "
+                "main menu, continues its game once Skyrim is in the new one); answers when the call went out, the intro takes "
+                "its own time",
+                [](Call& a_call) -> Step {
+                    auto* ui = RE::UI::GetSingleton();
+                    auto  menu = ui ? ui->GetMenu(RE::MainMenu::MENU_NAME) : nullptr;
+                    auto* callback = menu && menu->fxDelegate ? menu->fxDelegate->callbacks.GetAlt("StartNewGame") : nullptr;
+                    if (!callback || !callback->callback || !menu->uiMovie) {
+                        throw Error("the main menu isn't open (or has no StartNewGame callback)");
+                    }
+                    a_call.DefaultTimeout(10.0);
+                    SKSE::log::info("test kit: starting a new game (pr.newgame)");
+                    const RE::FxDelegateArgs args(RE::GFxValue(), callback->handler.get(), menu->uiMovie.get(), nullptr, 0);
+                    callback->callback(args);
+                    return [](Call&) -> std::optional<Json> { return JsonObject{ { "started", true } }; };
+                });
+
             SkseTestKit::AddTask("pr.travel", "<place> [map=1]",
                 "Fast travels to one of Tamriel's map markers by its name on the map (pr.travel Riverwood, a name of more words in "
                 "quotes): Papyrus' Game.FastTravel (no autosave), or with map=1 through the map: the map opened, the marker selected on "
