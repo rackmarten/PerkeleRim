@@ -313,8 +313,12 @@ if ($mo2 -and $mo2.LocalSaves) {
 }
 
 # The mod continues MSC's save by itself on its main menu, then deletes this file (only with this exact
-# text, AutoloadMarker.LauncherText in msc/src/Link), so MSC started without the launcher shows its menu.
-Set-Content -Path (Join-Path $msc 'PerkeleRim_autoload.txt') -Value 'Written by the PerkeleRim launcher.'
+# text, AutoloadMarker.LauncherText in msc/src/Link), so MSC started without the launcher shows its menu. A marker
+# that is already there is a developer's own (the dev loop's empty one, which stays): writing over it would turn it
+# into this one-shot and the mod would delete it.
+if (-not (Test-Path -LiteralPath (Join-Path $msc 'PerkeleRim_autoload.txt'))) {
+    Set-Content -Path (Join-Path $msc 'PerkeleRim_autoload.txt') -Value 'Written by the PerkeleRim launcher.'
+}
 
 if ($NoStart) { Write-Host 'Installed, not starting the games (-NoStart).'; return }
 

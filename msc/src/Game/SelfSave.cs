@@ -33,6 +33,10 @@ namespace PerkeleRim.Game
         // A save asked for or running: MSC keeps its own time through a Skyrim pause, and no restore pass starts.
         public bool Wants => plan != null && plan.Wants;
 
+        // This main menu is the one MSC waits at after a save here (Skyrim quit to its own menu): SelfSave continues it
+        // once Skyrim is in a game again, not the autoload marker (which the dev loop leaves in place).
+        public bool OwnsMenu { get; private set; }
+
         public void Init(Action<string> log)
         {
             this.log = log;
@@ -41,7 +45,8 @@ namespace PerkeleRim.Game
             if (carried == null) return;
             var carry = carried.Value;
             carried = null;
-            if (!plan.Arrive(carry, Time.realtimeSinceStartup, Application.loadedLevelName))
+            if (plan.Arrive(carry, Time.realtimeSinceStartup, Application.loadedLevelName)) OwnsMenu = true;
+            else
             {
                 carriedProcess?.Dispose();
                 carriedProcess = null;

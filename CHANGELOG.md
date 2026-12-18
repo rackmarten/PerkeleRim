@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Gifu no longer flies off kilometres or rolls over when it's called: its parking brake now takes hold where it comes to rest, not at its old spot. The Kekmet's parking brake holds where the tractor was called or towed to, too.
 - Getting into the Gifu no longer throws Kumpo into the air to fall to his death.
 - Loading a save after dying no longer leaves the view stuck falling in the sky: My Summer Car's own death can't start any more while Skyrim has Kumpo either.
+- Quitting Skyrim to its main menu and starting a new game now brings My Summer Car back into its game. It used to stay at its own main menu, because a new game never sent the signal it waits for (loading a save did).
 
 ## [0.3.0] - 2026-12-17
 

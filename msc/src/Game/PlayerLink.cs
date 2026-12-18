@@ -1180,6 +1180,8 @@ namespace PerkeleRim.Game
             }
             else if (type == MessageType.SkyrimMainMenu)
                 LinkHost.SelfSave?.OnSkyrimMainMenu();
+            else if (type == MessageType.SkyrimInGame)
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is in a game", true);
             else if (type == MessageType.PlayerWashed)
                 rest.OnWashed();
             else if (type == MessageType.TimePassed)

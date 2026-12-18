@@ -213,3 +213,67 @@ Describe 'A session''s own My Summer Car save' {
         Get-MscSavePaths (Join-Path $root 'none') (Join-Path $root 'none') | Should -BeNullOrEmpty  # no MSC save folder yet
     }
 }
+
+Describe 'The dev loop''s MSC autoload marker (Set-MscAutoload, Restore-MscAutoload)' {
+    BeforeEach {
+        $msc = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory -Force $msc | Out-Null
+        $marker = Join-Path $msc 'PerkeleRim_autoload.txt'
+    }
+
+    It 'creates an empty marker, which the mod leaves for the next start (AutoloadMarker.IsOneShot is false for it)' {
+        Set-MscAutoload $msc
+        (Get-Item $marker).Length | Should -Be 0
+    }
+
+    It 'leaves a marker that is there as it is, the launcher''s one-shot text included' {
+        [IO.File]::WriteAllText($marker, 'Written by the PerkeleRim launcher.')
+        Set-MscAutoload $msc
+        [IO.File]::ReadAllText($marker) | Should -Be 'Written by the PerkeleRim launcher.'
+    }
+
+    It 'sets the marker aside for -Aside (-NoContinue) and puts it back' {
+        Set-MscAutoload $msc
+        Set-MscAutoload $msc -Aside
+        Test-Path $marker | Should -BeFalse
+        Restore-MscAutoload $msc | Should -BeTrue
+        Test-Path $marker | Should -BeTrue
+        Test-Path "$marker.kept" | Should -BeFalse
+    }
+
+    It 'sets nothing aside, and puts nothing back, when there is no marker' {
+        Set-MscAutoload $msc -Aside
+        Test-Path $marker | Should -BeFalse
+        Restore-MscAutoload $msc | Should -BeFalse
+    }
+
+    It 'brings a marker left aside by a killed -NoContinue start back at the next start' {
+        Set-MscAutoload $msc
+        Set-MscAutoload $msc -Aside
+        Set-MscAutoload $msc  # the next, normal start
+        Test-Path $marker | Should -BeTrue
+        Test-Path "$marker.kept" | Should -BeFalse
+    }
+
+    It 'drops a stale set-aside copy when a marker is there again' {
+        [IO.File]::WriteAllText("$marker.kept", 'old')
+        [IO.File]::WriteAllText($marker, '')
+        Restore-MscAutoload $msc | Should -BeTrue
+        (Get-Item $marker).Length | Should -Be 0
+        Test-Path "$marker.kept" | Should -BeFalse
+    }
+}
+
+Describe 'launch-msc.ps1 and restart-games.ps1 continue MSC''s save' {
+    BeforeAll { $scripts = Join-Path $PSScriptRoot '..' }
+    It 'launch-msc.ps1 sets the marker for a normal start and takes -NoContinue' {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $scripts 'launch-msc.ps1')
+        $text | Should -Match '\[switch\] \$NoContinue'
+        $text | Should -Match 'Set-MscAutoload \$msc -Aside:\$NoContinue'
+    }
+    It 'restart-games.ps1 passes -NoContinue on and no longer warns about a missing marker' {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $scripts 'restart-games.ps1')
+        $text | Should -Match '-NoContinue:\$NoContinue'
+        $text | Should -Not -Match 'MSC will stay at its main menu'
+    }
+}
