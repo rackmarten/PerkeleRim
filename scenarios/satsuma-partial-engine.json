@@ -1,0 +1,37 @@
+// "satsuma full" on a car whose engine block was built up by hand first, as a player does on the floor (docs/PROTOCOL.md
+// "The Satsuma"): the Satsuma stripped over its pit, then the crankshaft, the three main bearings and the four pistons
+// put on the loose block (`satsuma take`: the same Assembly FSMs MSC's hand uses, the bearings' bolts turned in as a
+// player does with the wrench), then the build. It has to finish the whole car: the flywheel before the inspection cover
+// and the gearbox (the flywheel's own Assembly refuses its part once those are on), and with them the clutch, the drive gear
+// and the fan belt. Playtest of 17 December 2026 (not reproduced exactly: this emulation completes): the build left the gearbox, the clutch cover plate, the clutch disc and
+// the drive gear off (MSC's log: "empty, 2 waits for Flywheel to be on and bolted: trigger_gearbox, ..."), and the belt
+// had nowhere to go. Needs a fresh session (the Satsuma stays built); about 10 min, most of it the build.
+{
+  "name": "satsuma-partial-engine",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "the move happened at the handover", "cmd": "pr.garage", "expect": ["moved == true", "last.body == true"] },
+    { "label": "a clear day", "cmd": "scene", "presets": "day clear" },
+    { "label": "stripped: every part off, the engine's too", "cmd": "pr.satsuma", "what": "bare", "expect": ["drawn == true"] },
+    { "cmd": "wait", "seconds": 5 },
+    { "label": "the block's bearings, crankshaft and pistons put on by hand", "cmd": "pr.send",
+      "line": "satsuma take crankshaft(Clone), main bearing3(Clone); main bearing2(Clone), main bearing1(Clone); piston1(Clone), piston2(Clone), piston3(Clone), piston4(Clone)" },
+    { "cmd": "wait", "seconds": 110 },
+    { "label": "the crankshaft on", "cmd": "pr.part", "name": "crankshaft", "expect": ["installed == true"] },
+    { "label": "the middle bearing on and bolted", "cmd": "pr.part", "name": "crankbearing2", "expect": ["installed == true", "bolted == true"] },
+    { "label": "a piston on", "cmd": "pr.part", "name": "piston4", "expect": ["installed == true"] },
+    { "label": "the block hung on the hoist's hook, as a player builds an engine up there (it lies under CARPARTS on the floor)", "cmd": "pr.send", "line": "satsuma hang" },
+    { "label": "no flywheel yet", "cmd": "pr.part", "name": "flywheel", "expect": ["installed == false"] },
+
+    { "label": "the whole stock car goes on and is bolted", "cmd": "pr.satsuma", "what": "full", "expect": ["drawn == true", "attached > 105", "allDrawn == true"] },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "the flywheel on and bolted", "cmd": "pr.part", "name": "flywheel", "expect": ["installed == true", "bolted == true"] },
+    { "label": "the gearbox on", "cmd": "pr.part", "name": "gearbox", "expect": ["installed == true"] },
+    { "label": "the clutch cover plate on", "cmd": "pr.part", "name": "clutchcoverplate", "expect": ["installed == true"] },
+    { "label": "the engine in and bolted", "cmd": "pr.part", "name": "block", "expect": ["installed == true", "bolted == true"] },
+    { "label": "MSC's database: the parts on the car, bolted", "cmd": "pr.part", "expect": ["installed > 105", "loose <= 1"] },
+    { "cmd": "pr.send", "line": "satsuma" },
+    { "label": "every vehicle home again (the Satsuma over its pit), out of the other scenarios' way", "cmd": "pr.garage.ask", "what": "vehicles" },
+    { "cmd": "scene", "presets": "restore" }
+  ]
+}

@@ -7,16 +7,16 @@ using UnityEngine;
 
 namespace PerkeleRim.Game
 {
-    // Keeps MSC's player alive while Skyrim has handed it over: Skyrim's health is the only one, and
+    // Keeps MSC's player alive while Skyrim is linked, handed over or not: Skyrim's health is the only one, and
     // MSC's death (its death screen, a reload, permadeath deleting the save) would break the link's
     // game. What MSC would have died of becomes PlayerDamage for Skyrim instead, except hunger and
     // thirst, which stay at 200 for Skyrim to drain health on (protocol/cpp/needs.h).
     //
     // Vehicle crashes kill through the global DEATH event (FPSCamera :: Death turns it into the
     // Crash death and activates Systems/Death). A Harmony prefix on Fsm.ProcessEvent, which every
-    // PlayMaker event goes through, drops DEATH while Active. Other deaths (hunger, thirst, urine,
+    // PlayMaker event goes through, drops DEATH while Guarding. Other deaths (hunger, thirst, urine,
     // stress, drowning, wasps, the train) activate Systems/Death directly with PlayMaker's
-    // ActivateGameObject; a prefix on its OnEnter skips that while Active. It has to be before:
+    // ActivateGameObject; a prefix on its OnEnter skips that while Guarding. It has to be before:
     // Activate Dead Body destroys the player's CharacterController, CharacterMotor and
     // FPSInputController in its first frame, and the player can't be put back together after.
     // The watchdog in Update still switches Systems/Death off should anything else turn it on.
@@ -29,10 +29,19 @@ namespace PerkeleRim.Game
 
         // Set every frame by PlayerLink: true while Skyrim has handed the player to MSC.
         public static bool Active;
+        // Set every frame by PlayerLink: the link to Skyrim is up. MSC's player only stands in for
+        // Skyrim's then, handed over or not: a death while Skyrim had him back (a seat joint snapping
+        // as the hold let go) destroyed his controller, and the next handover had no player to move,
+        // the view stuck where it fell. MSC's deaths are kept from starting all that time; only a
+        // handed-over one costs Skyrim health.
+        public static bool Linked;
+
+        static bool Guarding => Active || Linked;
 
         static bool installed;
         static Action<string> log;
         static float lastHit = -100f;
+        static float lastKeptAlive = -100f;
         static uint pendingCause;
         static float pendingSeverity;
         // A crash MSC survives (CrashSensor), held back FatalWindow seconds: if MSC kills on the same hit,
@@ -56,7 +65,7 @@ namespace PerkeleRim.Game
             {
                 var harmony = HarmonyInstance.Create("PerkeleRim.DeathGuard");
                 harmony.Patch(target, new HarmonyMethod(typeof(DeathGuard).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)), null);
-                log("death: MSC's DEATH event is caught while Skyrim has handed the player over");
+                log("death: MSC's DEATH event is caught while Skyrim is linked");
             }
             catch (Exception e) { log("death: patching Fsm.ProcessEvent FAILED: " + e.Message); }
             try
@@ -64,14 +73,14 @@ namespace PerkeleRim.Game
                 var harmony = HarmonyInstance.Create("PerkeleRim.DeathGuard.Activate");
                 harmony.Patch(typeof(HutongGames.PlayMaker.Actions.ActivateGameObject).GetMethod("OnEnter"),
                     new HarmonyMethod(typeof(DeathGuard).GetMethod(nameof(ActivatePrefix), BindingFlags.Static | BindingFlags.NonPublic)), null);
-                log("death: MSC's own deaths (hunger, thirst, drowning, ...) are kept from starting while Skyrim has handed the player over");
+                log("death: MSC's own deaths (hunger, thirst, drowning, ...) are kept from starting while Skyrim is linked");
             }
             catch (Exception e) { log("death: patching ActivateGameObject FAILED, need deaths will break MSC's player: " + e.Message); }
         }
 
         static bool ActivatePrefix(HutongGames.PlayMaker.Actions.ActivateGameObject __instance)
         {
-            if (!Active || __instance.activate == null || !__instance.activate.Value) return true;
+            if (!Guarding || __instance.activate == null || !__instance.activate.Value) return true;
             var target = __instance.Fsm != null ? __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject) : null;
             if (target == null || target.name != "Death" || target.transform.parent == null || target.transform.parent.name != "Systems") return true;
             var starved = StarvedNeed(__instance.Fsm);
@@ -158,7 +167,7 @@ namespace PerkeleRim.Game
                 VehicleTune.EndBraces();
                 LinkHost.SelfSave?.OnSaveGame();
             }
-            if (!Active || fsmEvent == null || fsmEvent.Name != "DEATH") return true;
+            if (!Guarding || fsmEvent == null || fsmEvent.Name != "DEATH") return true;
             Hit(Wire.DamageCrash, $"DEATH to {__instance.GameObjectName} :: {__instance.Name}");
             // Which of MSC's FSMs take part in a death, for when one of them leaves something half done.
             if (Time.realtimeSinceStartup - lastHit < 0.1f && blockedLogged++ < 20)
@@ -181,6 +190,13 @@ namespace PerkeleRim.Game
         static void Hit(uint cause, string what)
         {
             float now = Time.realtimeSinceStartup;
+            if (!Active)
+            {
+                // Not counted as a hit: a real one just after MSC takes the player again still reaches Skyrim.
+                if (now - lastKeptAlive >= HitCooldown) log($"death: MSC's player would have died while Skyrim has him ({what}), kept alive");
+                lastKeptAlive = now;
+                return;
+            }
             if (now - lastHit < HitCooldown) return;
             lastHit = now;
             blockedLogged = 0;
@@ -201,6 +217,11 @@ namespace PerkeleRim.Game
             public Vector3 Position;
             public Quaternion Rotation;
             public bool HadBody;
+            // The joint DriverHeadPivot hangs by, when it is this pivot's: where the joint holds it is
+            // where it belongs. The pose seen at the scan isn't: the Gifu's was seen while it was still
+            // settling from a call, and putting it back there every frame against the held joint flung
+            // the truck when the player sat in, and snapped the joint once the hold let go.
+            public Joint Joint;
         }
 
         static readonly System.Collections.Generic.List<Seat> seats = new System.Collections.Generic.List<Seat>();
@@ -227,7 +248,7 @@ namespace PerkeleRim.Game
                 foreach (var c in t.GetComponentsInChildren<Transform>(true))
                     if (!InPlayer(c, t))
                     {
-                        seats.Add(new Seat { Pivot = c, Parent = c.parent, Position = c.localPosition, Rotation = c.localRotation, HadBody = c.GetComponent<Rigidbody>() != null });
+                        seats.Add(new Seat { Pivot = c, Parent = c.parent, Position = c.localPosition, Rotation = c.localRotation, HadBody = c.GetComponent<Rigidbody>() != null, Joint = HoldingJoint(c) });
                         pivots++;
                     }
                 string joints = "";
@@ -260,6 +281,7 @@ namespace PerkeleRim.Game
         // with a handover finds the seats afresh.
         static void HoldSeats(bool hold)
         {
+            if (!hold) SeatOnJoints();
             foreach (var held in heldJoints)
                 if (held.Joint != null)
                 {
@@ -305,6 +327,44 @@ namespace PerkeleRim.Game
             return false;
         }
 
+        // The pivot's own joint to a body (its vehicle), or null.
+        static Joint HoldingJoint(Transform pivot)
+        {
+            foreach (var joint in pivot.GetComponents<Joint>())
+                if (joint.connectedBody != null) return joint;
+            return null;
+        }
+
+        // How far the joint's anchor on the pivot is from where it is held on the vehicle (world, meters).
+        static Vector3 JointGap(Joint joint) =>
+            joint.connectedBody.transform.TransformPoint(joint.connectedAnchor) - joint.transform.TransformPoint(joint.anchor);
+
+        static bool OnJoint(Seat s) => s.Joint != null && s.Joint.connectedBody != null;
+
+        // Before the hold lets go: each seat on its joint, so a joint strained by a hit doesn't snap
+        // the moment MSC's break force is back (its Death FSM would then kill the player Skyrim has).
+        static void SeatOnJoints()
+        {
+            foreach (var s in seats)
+            {
+                if (s.Pivot == null || !OnJoint(s) || s.Pivot.parent != s.Parent) continue;
+                var gap = JointGap(s.Joint);
+                if (gap.sqrMagnitude < 0.01f) continue;
+                Place(s, gap);
+                log($"death: the {s.Parent.root.name} driver seat ({s.Pivot.name}) was {gap.magnitude:0.00} m off its joint, set on it before MSC's break force goes back");
+            }
+        }
+
+        // Moves a jointed pivot onto its joint, moving as its vehicle does.
+        static void Place(Seat s, Vector3 gap)
+        {
+            s.Pivot.position += gap;
+            var body = s.Pivot.GetComponent<Rigidbody>();
+            if (body == null || body.isKinematic) return;
+            body.velocity = s.Joint.connectedBody.GetPointVelocity(s.Pivot.TransformPoint(s.Joint.anchor));
+            body.angularVelocity = s.Joint.connectedBody.angularVelocity;
+        }
+
         static void PutDriversBack()
         {
             foreach (var s in seats)
@@ -312,9 +372,12 @@ namespace PerkeleRim.Game
                 if (s.Pivot == null || s.Parent == null) continue;
                 var body = s.Pivot.GetComponent<Rigidbody>();
                 bool loose = body != null && !s.HadBody;
-                if (s.Pivot.parent == s.Parent && !loose && (s.Pivot.localPosition - s.Position).sqrMagnitude < 1f) continue;  // a lean moves the inner pivots a little
+                bool jointed = OnJoint(s);
+                // A lean moves the inner pivots a little; a jointed one is where its joint holds it.
+                float off = jointed ? JointGap(s.Joint).magnitude : (s.Pivot.localPosition - s.Position).magnitude;
+                if (s.Pivot.parent == s.Parent && !loose && off < 1f) continue;
                 if (loose) UnityEngine.Object.Destroy(body);
-                else if (body != null && !body.isKinematic)
+                else if (body != null && !body.isKinematic && !jointed)
                 {
                     body.velocity = Vector3.zero;
                     body.angularVelocity = Vector3.zero;
@@ -327,13 +390,17 @@ namespace PerkeleRim.Game
                     }
                 }
                 s.Pivot.parent = s.Parent;
-                s.Pivot.localPosition = s.Position;
-                s.Pivot.localRotation = s.Rotation;
+                if (jointed && !loose) Place(s, JointGap(s.Joint));
+                else
+                {
+                    s.Pivot.localPosition = s.Position;
+                    s.Pivot.localRotation = s.Rotation;
+                }
                 if (Time.realtimeSinceStartup - lastSeatLog < 1f) continue;  // MSC may keep throwing it; once a second is plenty
                 lastSeatLog = Time.realtimeSinceStartup;
                 string states = "";
                 foreach (var fsm in s.Pivot.GetComponents<PlayMakerFSM>()) states += $" {fsm.FsmName}:{fsm.ActiveStateName}";
-                log($"death: the crash threw the driver out of {s.Parent.root.name} ({s.Pivot.name}), put back in the seat{(loose ? " (its loose body removed)" : "")}; FSMs{states}");
+                log($"death: the crash threw the driver out of {s.Parent.root.name} ({s.Pivot.name}, {off:0.00} m{(jointed ? " off its joint" : "")}), put back in the seat{(loose ? " (its loose body removed)" : "")}; FSMs{states}");
             }
         }
 
@@ -349,12 +416,15 @@ namespace PerkeleRim.Game
             {
                 pendingSeverity = 0f;  // Skyrim has the player back; an old hit must not land on the next handover
                 pendingCrash = 0f;
-                return;
             }
-            if (Time.realtimeSinceStartup >= nextSeatScan) FindNewSeats();
-            KeepJointsHeld();
-            SatsumaHold.Keep();
-            PutDriversBack();
+            else
+            {
+                if (Time.realtimeSinceStartup >= nextSeatScan) FindNewSeats();
+                KeepJointsHeld();
+                SatsumaHold.Keep();
+                PutDriversBack();
+            }
+            if (!Guarding) return;
             ResumeNeeds();
             if (death == null)
             {
