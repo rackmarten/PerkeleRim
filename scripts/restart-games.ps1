@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     The whole in-game test loop in one command: closes both games, optionally builds, deploys,
-    starts My Summer Car (launch-msc.ps1, continues the save if <MSC>/PerkeleRim_autoload.txt
-    exists), then starts Skyrim through SKSE (continues the most recent save if
+    starts My Summer Car (launch-msc.ps1, which continues the save: it leaves an empty
+    <MSC>/PerkeleRim_autoload.txt there; -NoContinue keeps MSC at its main menu), then starts Skyrim through SKSE (continues the most recent save if
     <Skyrim>/PerkeleRim_autoload.txt exists) and waits until both sides log "link up".
     Killing the games discards anything unsaved in them. Unless -NoPlace, both windows are moved to the
     dev layout: Skyrim in the top right corner of the primary screen, MSC directly left of it, tops aligned.
@@ -12,11 +12,13 @@
     scripts/restart-games.ps1           # deploy what's built and restart
     scripts/restart-games.ps1 -Build    # build first
     scripts/restart-games.ps1 -NoPlace  # leave the windows where Windows puts them
+    scripts/restart-games.ps1 -NoContinue  # MSC stays at its main menu
     powershell -ExecutionPolicy Bypass -File scripts/restart-games.ps1 -Build
 #>
 param(
     [switch] $Build,
     [switch] $NoPlace,
+    [switch] $NoContinue,
     [int] $LinkTimeoutSeconds = 180,
     [switch] $Force
 )
@@ -55,13 +57,10 @@ $skseLog = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Sky
 $mscLog = Join-Path $msc 'output_log.txt'
 $started = Get-Date
 
-if (-not (Test-Path (Join-Path $msc 'PerkeleRim_autoload.txt'))) {
-    Write-Host 'No PerkeleRim_autoload.txt: MSC will stay at its main menu.' -ForegroundColor Yellow
-}
 if (-not (Test-Path (Join-Path $skyrim 'PerkeleRim_autoload.txt'))) {
     Write-Host 'No PerkeleRim_autoload.txt in Skyrim: it will stay at its main menu.' -ForegroundColor Yellow
 }
-& "$PSScriptRoot/launch-msc.ps1" -NoPlace:$NoPlace -Force:$Force
+& "$PSScriptRoot/launch-msc.ps1" -NoPlace:$NoPlace -NoContinue:$NoContinue -Force:$Force
 
 Write-Host 'Starting Skyrim (SKSE)'
 Start-Process -WorkingDirectory $skyrim (Join-Path $skyrim 'skse64_loader.exe')

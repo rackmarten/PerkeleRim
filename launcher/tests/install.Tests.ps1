@@ -270,4 +270,8 @@ Describe "The launcher's autoload marker" {
         $ps -match "Set-Content -Path \(Join-Path \`$msc 'PerkeleRim_autoload.txt'\) -Value '([^']+)'" | Should -BeTrue
         $Matches[1] | Should -Be $text
     }
+    It 'never writes over a marker that is there (a developer''s empty one would become a one-shot the mod deletes)' {
+        $ps = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\PerkeleRim.ps1')
+        $ps | Should -Match "if \(-not \(Test-Path -LiteralPath \(Join-Path \`$msc 'PerkeleRim_autoload.txt'\)\)\) \{\s+Set-Content -Path \(Join-Path \`$msc 'PerkeleRim_autoload.txt'\)"
+    }
 }

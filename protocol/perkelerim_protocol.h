@@ -487,6 +487,7 @@ namespace PerkeleRim::Protocol
         SkyrimMainMenu = 45,   // Skyrim -> MSC (v64)
         Workshop = 46,         // Skyrim -> MSC (v65)
         WorkshopDone = 47,     // MSC -> Skyrim (v65)
+        SkyrimInGame = 48,     // Skyrim -> MSC (a new value of this enum: no version bump)
     };
 
     struct MessageHeader
@@ -670,6 +671,11 @@ namespace PerkeleRim::Protocol
     // (msc/src/Game/SelfSave.cs).
     // Skyrim quitting to the desktop sends nothing: its link detaches (PeerInfo.pid 0) or its process
     // ends, and MSC saves and closes itself on that.
+    // SkyrimInGame: a Skyrim game is loaded or started and MSC isn't in its game yet (PlayerState has no
+    // kPlayerInGame). No payload. Sent every 2 s while that holds, from the load or new game on, Kumpo's Helgen
+    // intro included. MSC waiting at its main menu after a SkyrimMainMenu save continues its game on it; MSC
+    // anywhere else ignores it. The LoadReset of a new game can be lost while MSC's new link isn't up yet, which
+    // is why this repeats.
 
     // TimePassed (v37): the player waited or slept in Skyrim (the Wait menu, a bed) while MSC has the
     // player. MSC advances its clock and its needs by that many hours (msc/src/Link/Rest.cs).

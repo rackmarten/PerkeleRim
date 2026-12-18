@@ -77,7 +77,8 @@ namespace PerkeleRim.Spike
     //                        token = KeyCode name (W, LeftShift, Mouse0), axis "Mouse X=3",
     //                        or virtual button "button:Fire1"
     //
-    // If <MSC>/PerkeleRim_autoload.txt exists, "continue" runs by itself on the main menu.
+    // If <MSC>/PerkeleRim_autoload.txt exists, "continue" runs by itself on the main menu (not on the one MSC waits at after
+    // Skyrim quit to its own menu: SelfSave continues that when Skyrim is in a game again).
     public class SpikeHost : MonoBehaviour
     {
         // "spawn <product> [n]": shop products in front of the player (ItemSpawner).
@@ -1147,6 +1148,7 @@ namespace PerkeleRim.Spike
             if (menuSince < 0f && Application.loadedLevelName == "MainMenu") menuSince = now;
             string marker = Path.Combine(SpikeLog.GameDir, AutoloadMarker.FileName);
             if (!autoloadDone && menuSince >= 0f && now - menuSince > 2f && Application.loadedLevelName == "MainMenu"
+                && !(LinkHost.SelfSave != null && LinkHost.SelfSave.OwnsMenu)  // waiting for Skyrim after its quit to its menu
                 && File.Exists(marker))
             {
                 autoloadDone = true;

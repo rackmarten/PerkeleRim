@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Satsuma parts missing from the garage's shelves after loading a save. Skyrim drew only the parts within 15 m of Kumpo, and none of the ones My Summer Car was still holding in place until the shelf's floor was there, so the far shelves of the hall stood empty (while My Summer Car had every part on its slot) until you walked up to them or called the parts back. The bay's parts and tools are now drawn wherever Kumpo stands within 50 m, and come first when the link runs out of room for items.
+- Quitting Skyrim to its main menu and starting a new game now brings My Summer Car back into its game. It used to stay at its own main menu, because a new game never sent the signal it waits for (loading a save did).
 
 ## [0.3.0] - 2026-12-17
 
