@@ -642,6 +642,20 @@ namespace PerkeleRim.Game
             return fuel.Call(satsuma, player, feet, come);  // further off a dry one is towed or refused; with fuel it comes the same way
         }
 
+        // The Workshop's call of the van, the moped, the Kekmet or the Gifu, on foot (FuelLink.Call): refused with a line
+        // when no spot around Kumpo is clear of other vehicles and the island's statics (VehicleLink.NoRoom).
+        bool CallVehicle(VehicleLink v)
+        {
+            var feet = Feet();
+            var who = player;
+            return fuel.Call(v, player, feet, () =>
+            {
+                if (v.Summon(who, feet)) return true;
+                if (v.NoRoom) fuel.Flash($"No room for the {v.Name} here: move to open ground");
+                return false;
+            });
+        }
+
         // An entry of Skyrim's Workshop menu (WorkshopOrders): refused with a line, or done here, then answered
         // with WorkshopDone for Skyrim (the test kit waits on it). The calls are the old call keys' code.
         void OnWorkshop(byte[] payload, int size)
@@ -680,10 +694,10 @@ namespace PerkeleRim.Game
         {
             switch (action)
             {
-                case Wire.WorkshopCallVan: return fuel.Call(van, player, Feet());
-                case Wire.WorkshopCallMoped: return fuel.Call(moped, player, Feet());
-                case Wire.WorkshopCallKekmet: return fuel.Call(kekmet, player, Feet());
-                case Wire.WorkshopCallGifu: return fuel.Call(gifu, player, Feet());
+                case Wire.WorkshopCallVan: return CallVehicle(van);
+                case Wire.WorkshopCallMoped: return CallVehicle(moped);
+                case Wire.WorkshopCallKekmet: return CallVehicle(kekmet);
+                case Wire.WorkshopCallGifu: return CallVehicle(gifu);
                 case Wire.WorkshopCallSatsuma: return CallSatsuma();
                 case Wire.WorkshopFillNeeds: return FillNeeds();
                 case Wire.WorkshopBuildSatsuma: return BuildSatsuma("full");
@@ -989,6 +1003,7 @@ namespace PerkeleRim.Game
             MotorBoost.NeedScale = Needs.UrineSpeed(urine);  // a full bladder slows Kumpo
             blackout.Update(link, owned, player != null);
             DeathGuard.Active = owned;
+            DeathGuard.Linked = link.IsUp;
             DeathGuard.Update();
             SendDamage(link);
             ConsumeWatch.Active = owned;
@@ -1168,6 +1183,8 @@ namespace PerkeleRim.Game
             }
             else if (type == MessageType.SkyrimMainMenu)
                 LinkHost.SelfSave?.OnSkyrimMainMenu();
+            else if (type == MessageType.SkyrimInGame)
+                LinkHost.SelfSave?.OnSkyrimInGame("Skyrim is in a game", true);
             else if (type == MessageType.PlayerWashed)
                 rest.OnWashed();
             else if (type == MessageType.TimePassed)

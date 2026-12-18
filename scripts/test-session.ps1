@@ -216,6 +216,29 @@ function Restore-MscDoorstop([string] $Msc) {
     return $true
 }
 
+# <MSC>/PerkeleRim_autoload.txt makes the mod continue MSC's save from its main menu (AutoloadMarker in msc/src/Link).
+# The dev loop (scripts/launch-msc.ps1, restart-games.ps1) keeps an empty one there, which the mod leaves alone. The
+# launcher's text is one-shot: the mod deletes it after using it, so a marker the launcher wrote over is gone after
+# one start. Set-MscAutoload makes sure the empty marker is there (a leftover set-aside one comes back first, never
+# overwritten); with -Aside (launch-msc.ps1 -NoContinue) it sets the marker aside instead, until Restore-MscAutoload.
+$MscAutoloadName = 'PerkeleRim_autoload.txt'
+function Restore-MscAutoload([string] $Msc) {
+    $kept = Join-Path $Msc "$MscAutoloadName.kept"
+    if (-not (Test-Path -LiteralPath $kept)) { return $false }
+    $marker = Join-Path $Msc $MscAutoloadName
+    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $kept -Force } else { Move-Item -LiteralPath $kept $marker }
+    return $true
+}
+function Set-MscAutoload([string] $Msc, [switch] $Aside) {
+    [void] (Restore-MscAutoload $Msc)
+    $marker = Join-Path $Msc $MscAutoloadName
+    if ($Aside) {
+        if (Test-Path -LiteralPath $marker) { Move-Item -LiteralPath $marker "$marker.kept" }
+    } elseif (-not (Test-Path -LiteralPath $marker)) {
+        [IO.File]::WriteAllText($marker, '', (New-Object Text.UTF8Encoding $false))
+    }
+}
+
 # $Text (an ini) with each of $Values set in [$Section], replacing a key that's there and adding one that isn't (at
 # the section's end, or in a new section at the end). Other lines stay as they are, line endings included.
 function Set-IniText([string] $Text, [string] $Section, [hashtable] $Values) {

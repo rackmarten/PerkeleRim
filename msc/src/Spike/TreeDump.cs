@@ -56,6 +56,12 @@ namespace PerkeleRim.Spike
             if (body != null) sb.Append($" body={body.mass:0.#}kg{(body.isKinematic ? ",kinematic" : "")}");
             int colliders = go.GetComponents<Collider>().Length;
             if (colliders > 0) sb.Append(" colliders=").Append(colliders);
+            foreach (var joint in go.GetComponents<Joint>())
+            {
+                var a = joint.anchor;
+                var c = joint.connectedAnchor;
+                sb.Append($" joint={joint.GetType().Name}(to {(joint.connectedBody != null ? joint.connectedBody.name : "world")}, anchor ({a.x:0.###},{a.y:0.###},{a.z:0.###}), connected ({c.x:0.###},{c.y:0.###},{c.z:0.###}), break {joint.breakForce}/{joint.breakTorque})");
+            }
             foreach (var fsm in go.GetComponents<PlayMakerFSM>()) sb.Append(" fsm=").Append(fsm.FsmName).Append('[').Append(fsm.ActiveStateName).Append(']');
             foreach (var c in go.GetComponents<Component>())
                 if (c is MonoBehaviour && !(c is PlayMakerFSM)) sb.Append(" mono=").Append(c.GetType().Name);
