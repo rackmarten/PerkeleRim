@@ -433,9 +433,96 @@ namespace PerkeleRim.Game
         readonly List<Vector3> hungMass = new List<Vector3>();  // its centre of mass from the vehicle's, the vehicle's frame
         const float FarHung = 3f;  // meters below the vehicle's body: a loose body under it without a joint this low has fallen off  // its centre of mass from the vehicle's, the vehicle's frame
 
-        void MoveTo(Vector3 position, Quaternion rotation, Vector3? velocity = null, Vector3? angular = null)
+        // A joint with no connected body ties its body to a fixed point of the world. MSC's parking brakes are such
+        // springs (500000 N/m, no slack), added by the brake lever's Add Joint FSM once the vehicle is nearly still: the
+        // Kekmet's at BrakePoint1 and BrakePoint2 (30000 N to break), the Gifu's at its ShitTank and Engine (250000 N).
+        // Moving the vehicle left that point behind: on the island, kilometres away, the Gifu's first free physics step
+        // pulled with about 1e9 N before they broke, and the truck flew off at 2000 m/s; and a spring carried along
+        // with it held a called truck at its drop height, then let go of one end and flipped it. So a move that sets
+        // the vehicle down somewhere new (a call, a park, back on its wheels) lets each such spring go slack (spring and
+        // damper 0) until the vehicle has stood still BrakeStillFor, then anchors it where its body stands and gives it
+        // back its force, as MSC's own brake does: the brake holds where the vehicle came to rest. A move that keeps
+        // its pose (back where it was left, put away, a shift of the island) carries every joint to the world along at
+        // full force, keeping its place on the vehicle: let go there, a vehicle braked on a slope would roll off. One
+        // whose world point is over FarWorldJoint from its body (MSC's load put the vehicle back at its own spot after it
+        // was put away) is carried at its body instead: kept, that stretch would throw it as before. (connectedAnchor reads zero while Unity works it out itself, so it is
+        // set by hand from here on.)
+        const float BrakeStillSpeed = 0.08f;  // MSC's Add Joint: MinimumRequiredVelocity
+        const float BrakeStillFor = 0.5f;
+        readonly List<Joint> worldJoints = new List<Joint>();
+        readonly List<Vector3> worldAt = new List<Vector3>();  // its world point, the vehicle's frame
+        readonly List<SpringJoint> slack = new List<SpringJoint>();
+        readonly List<Vector2> slackForce = new List<Vector2>();  // its spring and damper
+        float slackStillSince = -1f;
+        const float FarWorldJoint = 1f;  // meters from its body: a brake stretches centimetres, a world point this far was left behind
+
+        void TakeWorldJoints(Vector3 from, Quaternion back, bool setDown)
+        {
+            worldJoints.Clear();
+            worldAt.Clear();
+            foreach (var joint in car.GetComponentsInChildren<Joint>(true))
+            {
+                if (joint.connectedBody != null || OnPlayer(joint.transform)) continue;
+                var own = joint.transform.TransformPoint(joint.anchor);
+                var spring = joint as SpringJoint;
+                if (setDown && spring != null && !slack.Contains(spring))
+                {
+                    slack.Add(spring);
+                    slackForce.Add(new Vector2(spring.spring, spring.damper));
+                    spring.spring = 0f;
+                    spring.damper = 0f;
+                    log($"vehicle: the {driverName}'s {joint.name} brake spring let go until it stands still");
+                }
+                worldJoints.Add(joint);
+                bool atBody = (spring != null && slack.Contains(spring)) || joint.autoConfigureConnectedAnchor
+                    || (joint.connectedAnchor - own).magnitude > FarWorldJoint;
+                worldAt.Add(back * ((atBody ? own : joint.connectedAnchor) - from));
+            }
+            if (setDown) slackStillSince = -1f;
+        }
+
+        void PutWorldJoints(Vector3 position, Quaternion rotation)
+        {
+            for (int i = 0; i < worldJoints.Count; i++)
+            {
+                var joint = worldJoints[i];
+                if (joint == null) continue;
+                joint.autoConfigureConnectedAnchor = false;  // else Unity works it out again from where the body stands
+                joint.connectedAnchor = position + rotation * worldAt[i];
+            }
+            worldJoints.Clear();
+            worldAt.Clear();
+        }
+
+        // Every frame: the slack brake springs anchored where the vehicle has come to rest.
+        void KeepBrakes()
+        {
+            if (slack.Count == 0) return;
+            bool still = car != null && body != null && !body.isKinematic
+                && body.velocity.magnitude < BrakeStillSpeed && body.angularVelocity.magnitude < BrakeStillSpeed;
+            if (!still) { slackStillSince = -1f; if (car != null) return; }
+            else if (slackStillSince < 0f) { slackStillSince = Time.time; return; }
+            else if (Time.time - slackStillSince < BrakeStillFor) return;
+            int n = 0;
+            for (int i = 0; i < slack.Count; i++)
+            {
+                var spring = slack[i];
+                if (spring == null) continue;  // the brake let off meanwhile (MSC destroys the springs)
+                spring.connectedAnchor = spring.transform.TransformPoint(spring.anchor);
+                spring.spring = slackForce[i].x;
+                spring.damper = slackForce[i].y;
+                n++;
+            }
+            slack.Clear();
+            slackForce.Clear();
+            slackStillSince = -1f;
+            if (n > 0) log($"vehicle: the {driverName} stands still, its {n} brake springs hold it here");
+        }
+
+        void MoveTo(Vector3 position, Quaternion rotation, Vector3? velocity = null, Vector3? angular = null, bool setDown = false)
         {
             Moves++;
+            TakeWorldJoints(body != null ? body.position : car.position, Quaternion.Inverse(body != null ? body.rotation : car.rotation), setDown);
             hung.Clear();
             hungAt.Clear();
             hungTurn.Clear();
@@ -468,6 +555,7 @@ namespace PerkeleRim.Game
             }
             car.position = position;
             car.rotation = rotation;
+            PutWorldJoints(position, rotation);
             if (body == null) return;
             body.position = position;
             body.rotation = rotation;
@@ -512,6 +600,9 @@ namespace PerkeleRim.Game
             log($"vehicle: the {driverName} waits to be called, put away for gen {island.Generation}");
         }
 
+        // The last Summon found no spot around the player clear of other vehicles and the island's statics.
+        public bool NoRoom { get; private set; }
+
         // Called or not, whether Skyrim has it now (on the current island).
         public bool OnIsland => car != null && !away;
         // Held far below the island while the player is in another space than the one it was left in (PutAway).
@@ -523,7 +614,7 @@ namespace PerkeleRim.Game
 
         // The player calls the vehicle: it is parked in front of the player wherever it was (another
         // worldspace, put away, far behind). Not while the player sits in it. False, leaving it where it is,
-        // when it isn't called (no car in MSC, no player, the player in it).
+        // when it isn't called (no car in MSC, no player, the player in it, NoRoom).
         public bool Summon(Transform player, Vector3 feet)
         {
             if (car == null || player == null) return false;
@@ -532,10 +623,24 @@ namespace PerkeleRim.Game
                 log($"vehicle: the player sits in the {driverName}, not calling it");
                 return false;
             }
-            Hold(false);
-            away = false;
+            NoRoom = false;
             calling = true;
-            try { Park(player, feet); }
+            try
+            {
+                var yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
+                bool noRoom;
+                var ground = FlatSpot(feet, yaw, out noRoom);
+                if (noRoom)
+                {
+                    // No spot is clear (or its ground is still loading): set down there anyway, it would be thrown.
+                    NoRoom = true;
+                    log($"vehicle: no room for the {driverName} around the player, not calling it");
+                    return false;
+                }
+                Hold(false);
+                away = false;
+                Park(player, feet, ground);
+            }
             finally { calling = false; }
             nextGroundCheck = 0f;  // let it go as soon as the ground under it is there
             log($"vehicle: called the {driverName}");
@@ -587,13 +692,13 @@ namespace PerkeleRim.Game
             Hold(false);
             away = false;
             Settle("called");
-            MoveTo(found.Value, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it, so its drawn bottom can be measured
+            MoveTo(found.Value, yaw, Vector3.zero, Vector3.zero, setDown: true);  // with the parts hung on it, so its drawn bottom can be measured
             float bottom;
             var at = found.Value;
             if (GarageMover.CarBottom(car, out bottom))
             {
                 at.y += ground + SatsumaCall.Drop - bottom;
-                MoveTo(at, yaw, Vector3.zero, Vector3.zero);
+                MoveTo(at, yaw, Vector3.zero, Vector3.zero, setDown: true);
             }
             heldVelocity = heldAngular = Vector3.zero;
             nextGroundCheck = 0f;
@@ -666,20 +771,26 @@ namespace PerkeleRim.Game
         }
 
         // A body in the way of a car standing on ground (the highest ground point under it): spheres over its footprint (2
-        // across by 3 along, 0.85 m up, BlockRadius: from about 0.35 to 1.35 m over the ground; MSC's Unity has no box
-        // overlap), any solid collider but the car's own and the player's that is the island's statics or on a body of
-        // VehicleMass or more (another vehicle, the engine hoist). Light loose things (a part, a bottle) are shoved aside.
+        // across, along it no more than a sphere apart, 0.85 m up, BlockRadius: from about 0.35 to 1.35 m over the ground;
+        // MSC's Unity has no box overlap; three along left a wall across the 9 m Gifu unseen), any solid collider but the
+        // car's own and the player's that is the island's statics or on a body of VehicleMass or more (another vehicle,
+        // the engine hoist). Light loose things (a part, a bottle) are shoved aside.
         const float VehicleMass = 80f;
         const float BlockRadius = 0.5f;
 
-        // The name of what's in the way, null when nothing is.
-        string Blocked(Vector3 ground, Quaternion yaw)
+        // The name of what's in the way, null when nothing is. sloped: each sphere stands over the ground under it, not
+        // over ground's height (the highest under the footprint): down a 15 degree slope the Gifu's lower end is 1.2 m
+        // lower, and spheres that high would miss a car there.
+        string Blocked(Vector3 ground, Quaternion yaw, bool sloped = false)
         {
+            var along = ParkSpot.Along(ParkHalfSize.y, BlockRadius);
             for (int i = -1; i <= 1; i += 2)
-                for (int j = -1; j <= 1; j++)
+                foreach (var z in along)
                 {
-                    var local = new Vector3(i * (ParkHalfSize.x - BlockRadius), 0.85f, j * (ParkHalfSize.y - BlockRadius));
-                    foreach (var c in Physics.OverlapSphere(ground + yaw * local, BlockRadius))
+                    var at = ground + yaw * new Vector3(i * (ParkHalfSize.x - BlockRadius), 0f, z);
+                    var under = sloped ? findGround(at) : null;
+                    if (under.HasValue) at.y = under.Value.y;
+                    foreach (var c in Physics.OverlapSphere(at + Vector3.up * 0.85f, BlockRadius))
                     {
                         if (c.isTrigger || c.transform.IsChildOf(car) || OnPlayer(c.transform)) continue;
                         if (c.transform.parent != null && c.transform.parent.name == IslandName) return c.name;
@@ -700,7 +811,7 @@ namespace PerkeleRim.Game
             if (car == null) return;
             away = false;
             Hold(false);
-            MoveTo(position, rotation, Vector3.zero, Vector3.zero);
+            MoveTo(position, rotation, Vector3.zero, Vector3.zero, setDown: true);
             heldVelocity = heldAngular = Vector3.zero;
             spotGeneration = 0;
             Remember();
@@ -1337,7 +1448,7 @@ namespace PerkeleRim.Game
                 log($"vehicle: the {driverName} came back inside the island's statics and no clear spot is near, left as it is");
                 return false;
             }
-            MoveTo(placed, yaw, Vector3.zero, Vector3.zero);
+            MoveTo(placed, yaw, Vector3.zero, Vector3.zero, setDown: true);
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: the {driverName} came back inside the island's statics, stood upright {new Vector2(offset.Value.x, offset.Value.z).magnitude:0.0} m away on clear ground");
             return true;
@@ -1348,7 +1459,7 @@ namespace PerkeleRim.Game
         {
             var f = car.forward;
             var u = car.up;
-            MoveTo(new Vector3(ground.x, ground.y + clearance, ground.z), Quaternion.Euler(0f, Upright.Heading(f.x, f.z, u.x, u.z), 0f), Vector3.zero, Vector3.zero);
+            MoveTo(new Vector3(ground.x, ground.y + clearance, ground.z), Quaternion.Euler(0f, Upright.Heading(f.x, f.z, u.x, u.z), 0f), Vector3.zero, Vector3.zero, setDown: true);
         }
 
         // MSC's push key next to the vehicle (the player on foot): a rolled vehicle that has come to
@@ -1377,6 +1488,7 @@ namespace PerkeleRim.Game
             var state = new VehicleState { vehicle = wireId, generation = island.Generation, fuel = float.NaN };
             var partState = new VehicleParts { vehicle = wireId, generation = island.Generation };
             KeepSettling();
+            KeepBrakes();
             // A new anchor has cleared the island under a vehicle it placed: held where it is until the player is put down
             // on the new island and it is placed for it (PutHome). Left free it fell for those frames, a second at times,
             // and the parts hung on it with it.
@@ -1512,7 +1624,8 @@ namespace PerkeleRim.Game
             return IslandHold.AllThere(island.Cell, at.x, at.y, ParkHalfSize.x, ParkHalfSize.y, hasChunk);
         }
 
-        void Park(Transform player, Vector3 feet)
+        // called: the ground Summon already found for it (FlatSpot), if any.
+        void Park(Transform player, Vector3 feet, Vector3? called = null)
         {
             var below = ColliderBelow(car);
             if (below != null)
@@ -1531,10 +1644,11 @@ namespace PerkeleRim.Game
             {
                 yaw = Quaternion.Euler(0f, player.eulerAngles.y, 0f);
                 spot = feet + yaw * Offset;
-                ground = FlatSpot(feet, yaw) ?? findGround(spot);
+                bool noRoom;
+                ground = called ?? FlatSpot(feet, yaw, out noRoom) ?? HighestGround(spot, yaw) ?? findGround(spot);
             }
             spot = (ground ?? spot) + Vector3.up * clearance;
-            MoveTo(spot, yaw, Vector3.zero, Vector3.zero);  // with the parts hung on it (the Satsuma called mid-build)
+            MoveTo(spot, yaw, Vector3.zero, Vector3.zero, setDown: true);  // with the parts hung on it (the Satsuma called mid-build)
             heldVelocity = heldAngular = Vector3.zero;
             log($"vehicle: parked the {driverName} for gen {island.Generation} at ({spot.x:0.00},{spot.y:0.00},{spot.z:0.00}){(ground.HasValue ? "" : ", no ground yet, holding it")}");
         }
@@ -1542,8 +1656,11 @@ namespace PerkeleRim.Game
         // A spot next to the player whose ground is flat under the whole vehicle: the usual one, then
         // further ahead, further back, further out, all on the vehicle's own side so the van and the
         // moped never pick the same one; a vehicle parked ahead (called) tries further ahead, then
-        // ahead to either side, never behind. Parked over a rock, the vehicle spawned inside it and
-        // was thrown, sometimes into the player. Returns the highest ground point there, or null.
+        // ahead to either side, never behind; then rings further out (ParkSpot.Offsets). Parked over a
+        // rock, the vehicle spawned inside it and was thrown, sometimes into the player. A spot with
+        // another vehicle or an island static over it is skipped too (Blocked, InIsland). FlatSpot
+        // returns the highest ground point there; with no flat spot clear, the first clear one's
+        // (HighestGround); with none clear, null.
         Vector3 Offset => calling && callOffset.HasValue ? callOffset.Value : parkOffset;
 
         // Whether the ground is there and flat (ClearSpot.Flat) under the whole vehicle parked at
@@ -1563,37 +1680,89 @@ namespace PerkeleRim.Game
             return ClearSpot.Flat(low, high);
         }
 
-        Vector3? FlatSpot(Vector3 feet, Quaternion yaw)
+        // noRoom: no spot was clear: each had something on it, was too uneven or had no ground yet (after a load or at the
+        // island's edge). One without ground can't be checked for what's on it, so a call isn't set down there unchecked:
+        // with the rest taken, the Gifu called in the garage just after a load would land in the van.
+        Vector3? FlatSpot(Vector3 feet, Quaternion yaw, out bool noRoom)
         {
+            noRoom = false;
             var parkOffset = Offset;
-            var outward = new Vector3(Mathf.Sign(parkOffset.x) * 3f, 0f, 0f);
-            var offsets = parkOffset.x == 0f
-                ? new[]
-                {
-                    parkOffset,
-                    parkOffset + Vector3.forward * 3f,
-                    parkOffset + Vector3.right * 3f,
-                    parkOffset - Vector3.right * 3f,
-                }
-                : new[]
-                {
-                    parkOffset,
-                    parkOffset + Vector3.forward * 4f,
-                    parkOffset - Vector3.forward * 4f,
-                    parkOffset + outward,
-                };
-            foreach (var offset in offsets)
+            var offsets = ParkSpot.Offsets(new Vec3(parkOffset.x, parkOffset.y, parkOffset.z), ParkHalfSize.x, ParkHalfSize.y);
+            int blocked = 0, uneven = 0, missing = 0;
+            Vector3? sloped = null;  // the first clear spot on a plain slope: where it goes when no flat one is clear
+            Vector3 slopedOffset = Vector3.zero;
+            foreach (var o in offsets)
             {
+                var offset = new Vector3(o.x, o.y, o.z);
                 var center = feet + yaw * offset;
                 float high;
-                if (FlatGround(center, yaw, out high))
+                bool flat = FlatGround(center, yaw, out high);
+                if (!flat && sloped.HasValue) continue;
+                Vector3? top;
+                if (flat) top = new Vector3(center.x, high, center.z);
+                else
                 {
-                    if (offset != parkOffset) log($"vehicle: ground uneven where the {driverName} parks, parking it at offset {offset}");
-                    return new Vector3(center.x, high, center.z);
+                    // Not over a step or a steep bank: set down over its top it rolls off (the Gifu by the garage's
+                    // stone foundation came to rest on its side).
+                    var grounds = Grounds(center, yaw);
+                    if (grounds.Exists(g => !g.HasValue)) { missing++; continue; }
+                    var why = ParkSpot.SettlesOn(grounds, ParkHalfSize.x, ParkHalfSize.y);
+                    if (why != null)
+                    {
+                        if (uneven++ < 3) log($"vehicle: {why} where the {driverName} would park at offset {offset}, trying further");
+                        continue;
+                    }
+                    top = HighestGround(center, grounds);
                 }
+                if (!top.HasValue) continue;
+                var ground = top.Value;
+                // Not on another vehicle nor into a wall: the Gifu called in the garage was set down
+                // half inside the van, and both were thrown (findGround sees the island only).
+                var blocker = InIsland(ground + Vector3.up * clearance, yaw) ? "a wall or rock" : Blocked(ground, yaw, !flat);
+                if (blocker != null)
+                {
+                    if (blocked++ < 3) log($"vehicle: {blocker} in the way where the {driverName} would park at offset {offset}, trying further");
+                    continue;
+                }
+                if (!flat)
+                {
+                    sloped = ground;
+                    slopedOffset = offset;
+                    continue;
+                }
+                if (offset != parkOffset) log($"vehicle: ground uneven or taken where the {driverName} parks, parking it at offset {offset}");
+                return ground;
             }
-            log($"vehicle: no flat spot for the {driverName} around the player");
+            if (sloped.HasValue)
+            {
+                log($"vehicle: no flat, clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven, {missing} without ground yet), setting it down over the highest ground under it at offset {slopedOffset}");
+                return sloped;
+            }
+            noRoom = blocked + uneven + missing > 0;
+            log($"vehicle: no clear spot for the {driverName} around the player ({offsets.Count} tried, {blocked} in the way, {uneven} too uneven, {missing} without ground yet){(calling ? "" : ", setting it down over the highest ground at its usual spot")}");
             return null;
+        }
+
+        // The highest ground under the footprint parked at center (3 points across by 5 along), so no
+        // end of it starts inside a slope; null when none has arrived.
+        Vector3? HighestGround(Vector3 center, Quaternion yaw) => HighestGround(center, Grounds(center, yaw));
+
+        Vector3? HighestGround(Vector3 center, List<float?> grounds)
+        {
+            var top = ParkSpot.Highest(grounds);
+            return top.HasValue ? new Vector3(center.x, top.Value, center.z) : (Vector3?)null;
+        }
+
+        // The ground's height under ParkSpot.Grid's points over the footprint, null where there is none.
+        List<float?> Grounds(Vector3 center, Quaternion yaw)
+        {
+            var grounds = new List<float?>();
+            foreach (var p in ParkSpot.Grid(ParkHalfSize.x, ParkHalfSize.y))
+            {
+                var g = findGround(center + yaw * new Vector3(p.Key, 0f, p.Value));
+                grounds.Add(g.HasValue ? g.Value.y : (float?)null);
+            }
+            return grounds;
         }
 
         // Held kinematic (no ground under it, the island being rebuilt, put away), and every body hanging on it with it: a

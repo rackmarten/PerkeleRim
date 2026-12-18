@@ -1,0 +1,31 @@
+// MSC's death while Skyrim has Kumpo (DeathGuard while linked, docs/PROTOCOL.md "Damage"): a playtest's Gifu seat joint,
+// strained after Skyrim took Kumpo back at his death, snapped and its Death FSM sent DEATH; MSC's death then ran
+// (Activate Dead Body destroys the player's controller in its first frame), and after the quickload's handover the
+// view hung in the sky. Here Skyrim takes Kumpo, MSC is sent its DEATH (what a fatal crash sends), and the starter save
+// is loaded as a quickload does: MSC has Kumpo again within 2 s of the handover, standing on the ground where Skyrim
+// put him (not falling, by the garage at about -4550), and he walks. MSC's log has `death: MSC's player would have died
+// while Skyrim has him (DEATH to ...), kept alive` and no `MSC would have died` or `load reset: MSC isn't in its game`.
+// About 1 min.
+{
+  "name": "death-while-skyrim",
+  "steps": [
+    { "cmd": "wait", "seconds": 15 },
+    { "label": "MSC has Kumpo", "cmd": "pr.msc", "expect": ["msc == true"] },
+    { "label": "Skyrim takes Kumpo", "cmd": "pr.msc", "on": false, "expect": ["msc == false"] },
+    { "label": "MSC sent its DEATH while Skyrim has him", "cmd": "pr.send", "line": "death" },
+    { "cmd": "wait", "seconds": 3 },
+    { "label": "Skyrim's player is fine", "cmd": "state", "ref": "player", "expect": ["dead == false"] },
+
+    { "label": "the starter save loaded, as a quickload does", "cmd": "pr.load", "save": "PerkeleRim-Kumpo" },
+    { "label": "MSC has Kumpo again", "cmd": "pr.msc", "timeout": 120, "expect": ["msc == true"] },
+    { "cmd": "wait", "seconds": 2 },
+    { "label": "MSC's eye at his head, on the ground by the garage", "cmd": "state", "ref": "player",
+      "expect": ["dead == false", "position.z > -4700", "position.z < -4350"] },
+    { "label": "MSC's view 2 s after the handover", "cmd": "pr.mscshot", "name": "death-after-load" },
+    { "label": "Skyrim's view", "cmd": "screenshot", "name": "death-after-load", "hud": true },
+    { "cmd": "wait", "seconds": 12 },
+    { "label": "Kumpo walks forward (MSC's W)", "cmd": "pr.key", "key": 119, "seconds": 2 },
+    { "cmd": "wait", "seconds": 1 },
+    { "label": "still on the ground", "cmd": "state", "ref": "player", "expect": ["dead == false", "position.z > -4700", "position.z < -4350"] }
+  ]
+}
