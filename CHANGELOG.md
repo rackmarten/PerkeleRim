@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Satsuma parts missing from the garage's shelves after loading a save. Skyrim drew only the parts within 15 m of Kumpo, and none of the ones My Summer Car was still holding in place until the shelf's floor was there, so the far shelves of the hall stood empty (while My Summer Car had every part on its slot) until you walked up to them or called the parts back. The bay's parts and tools are now drawn wherever Kumpo stands within 50 m, and come first when the link runs out of room for items.
 - A vehicle called onto a slope (the Gifu above all, being the longest) no longer lands with its ends in the hill and flips over: it looks further around Kumpo for level ground, and with none it's set down above the highest ground under it.
 - A vehicle called in the garage, or anywhere another vehicle stands, no longer lands inside it, a wall or over a step, throwing both away. With no room around you the call is refused and says so.
 - The Gifu no longer flies off kilometres or rolls over when it's called: its parking brake now takes hold where it comes to rest, not at its old spot. The Kekmet's parking brake holds where the tractor was called or towed to, too.

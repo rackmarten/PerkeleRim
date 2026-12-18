@@ -11,6 +11,15 @@ namespace PerkeleRim::ItemView
     void Update(const Protocol::ItemState* a_state, std::uint32_t a_generation);
     void Clear();
 
+    // For the test kit: what is on screen. waiting: items MSC sent whose model hasn't arrived (no node yet); drawn: the
+    // positions (Skyrim world) of the ones shown.
+    struct Shown
+    {
+        std::size_t               waiting = 0;
+        std::vector<RE::NiPoint3> drawn;
+    };
+    Shown Drawn();
+
     // A Skyrim menu is over the view: the items hide (one in the hand would show through it).
     void Cover(bool a_covered);
 
